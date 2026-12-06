@@ -165,8 +165,9 @@ export default function App() {
   const [trailerLoading, setTrailerLoading] = useState<boolean>(false);
   const previousMatchesRef = useRef<Match[]>([]);
 
-  // External Feeds Integration (RapidAPI, ESPN, Standings)
-  const [selectedApiFeed, setSelectedApiFeed] = useState<"local" | "api-football" | "espn">("local");
+  // External Feeds Integration (ESPN Primary Default, RapidAPI, SportMonks)
+  const [selectedApiFeed, setSelectedApiFeed] = useState<"espn" | "local" | "api-football">("espn");
+  const [activeDataSource, setActiveDataSource] = useState<string>("ESPN");
   const [apiLeagues, setApiLeagues] = useState<any[]>([]);
   const [apiFeatures, setApiFeatures] = useState<any[]>([]);
   const [apiLoading, setApiLoading] = useState<boolean>(false);
@@ -263,7 +264,7 @@ export default function App() {
   useEffect(() => {
     fetchInitialData();
     // Refresh scores and commentary periodically to create real-time ticker
-    const interval = setInterval(refreshMatches, 8000);
+    const interval = setInterval(() => refreshMatches(false), 8000);
     return () => clearInterval(interval);
   }, []);
 
@@ -367,7 +368,13 @@ export default function App() {
 
       await Promise.allSettled([
         fetchSleepMoodAndReferrals(),
-        refreshMatches(),
+        refreshMatches(false),
+        fetch("/api/external/leagues?provider=espn")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (Array.isArray(d)) setApiLeagues(d); }),
+        fetch("/api/external/features?provider=espn")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (Array.isArray(d)) setApiFeatures(d); }),
         fetchAdminConfig()
       ]);
     } catch (err) {
@@ -375,11 +382,12 @@ export default function App() {
     }
   };
 
-  const refreshMatches = async () => {
+  const refreshMatches = async (force: boolean = false) => {
     try {
-      const matchesUrl = selectedApiFeedRef.current === "local"
-        ? "/api/matches"
-        : `/api/external/matches?provider=${selectedApiFeedRef.current}`;
+      const feed = selectedApiFeedRef.current;
+      const matchesUrl = feed === "local"
+        ? "/api/matches?provider=local"
+        : `/api/external/matches?provider=${feed}${force ? "&force=true" : ""}`;
 
       const [alertRes, userRes, smRes, matchesRes] = await Promise.allSettled([
         fetch("/api/broadcast/active"),
@@ -403,8 +411,12 @@ export default function App() {
       }
 
       if (matchesRes.status === "fulfilled" && matchesRes.value.ok) {
+        const headerSource = matchesRes.value.headers.get("x-data-source");
         const data = await matchesRes.value.json();
         if (!Array.isArray(data)) return;
+
+        const resolvedSource = headerSource || data[0]?.dataSource || (feed === "espn" ? "ESPN" : feed === "api-football" ? "RapidAPI" : "SportMonks");
+        setActiveDataSource(resolvedSource);
 
         // Real-time score change checking for subscribed matches
         const prevData = previousMatchesRef.current;
@@ -442,11 +454,9 @@ export default function App() {
         // Auto select active match if none or update existing selected match state
         if (data.length > 0) {
           const currentActive = activeMatchRef.current;
-          if (currentActive) {
-            const updated = data.find((m: Match) => m.id === currentActive.id);
-            if (updated) {
-              setActiveMatch(updated);
-            }
+          const updated = currentActive ? data.find((m: Match) => m.id === currentActive.id) : null;
+          if (updated) {
+            setActiveMatch(updated);
           } else {
             const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
             setActiveMatch(firstLive || data[0]);
@@ -458,46 +468,75 @@ export default function App() {
     }
   };
 
-  const selectApiFeed = async (feed: "local" | "api-football" | "espn") => {
+  const handleManualRefetch = async () => {
+    setApiLoading(true);
+    try {
+      await refreshMatches(true);
+      const feed = selectedApiFeedRef.current;
+      if (feed !== "local") {
+        const [leaguesRes, featuresRes] = await Promise.allSettled([
+          fetch(`/api/external/leagues?provider=${feed}`),
+          fetch(`/api/external/features?provider=${feed}`)
+        ]);
+        if (leaguesRes.status === "fulfilled" && leaguesRes.value.ok) {
+          setApiLeagues(await leaguesRes.value.json());
+        }
+        if (featuresRes.status === "fulfilled" && featuresRes.value.ok) {
+          setApiFeatures(await featuresRes.value.json());
+        }
+      }
+    } finally {
+      setApiLoading(false);
+    }
+  };
+
+  const selectApiFeed = async (feed: "espn" | "local" | "api-football") => {
     setSelectedApiFeed(feed);
+    selectedApiFeedRef.current = feed;
     setApiLoading(true);
     try {
       if (feed === "local") {
-        const res = await fetch("/api/matches");
+        const res = await fetch("/api/matches?provider=local");
         if (res.ok) {
+          const headerSource = res.headers.get("x-data-source");
           const data = await res.json();
+          setActiveDataSource(headerSource || data[0]?.dataSource || "SportMonks");
+          previousMatchesRef.current = data;
           setMatches(data);
           if (data.length > 0) {
-            setActiveMatch(data[0]);
+            const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
+            setActiveMatch(firstLive || data[0]);
           }
         }
         setApiLeagues([]);
         setApiFeatures([]);
       } else {
-        // Fetch matches
-        const matchesRes = await fetch(`/api/external/matches?provider=${feed}`);
-        if (matchesRes.ok) {
-          const data = await matchesRes.json();
+        const [matchesRes, leaguesRes, featuresRes] = await Promise.allSettled([
+          fetch(`/api/external/matches?provider=${feed}&force=true`),
+          fetch(`/api/external/leagues?provider=${feed}`),
+          fetch(`/api/external/features?provider=${feed}`)
+        ]);
+
+        if (matchesRes.status === "fulfilled" && matchesRes.value.ok) {
+          const headerSource = matchesRes.value.headers.get("x-data-source");
+          const data = await matchesRes.value.json();
+          setActiveDataSource(headerSource || data[0]?.dataSource || (feed === "espn" ? "ESPN" : "RapidAPI"));
+          previousMatchesRef.current = data;
           setMatches(data);
           if (data.length > 0) {
-            setActiveMatch(data[0]);
+            const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
+            setActiveMatch(firstLive || data[0]);
           }
         }
-        // Fetch leagues
-        const leaguesRes = await fetch(`/api/external/leagues?provider=${feed}`);
-        if (leaguesRes.ok) {
-          const data = await leaguesRes.json();
-          setApiLeagues(data);
+        if (leaguesRes.status === "fulfilled" && leaguesRes.value.ok) {
+          setApiLeagues(await leaguesRes.value.json());
         }
-        // Fetch features
-        const featuresRes = await fetch(`/api/external/features?provider=${feed}`);
-        if (featuresRes.ok) {
-          const data = await featuresRes.json();
-          setApiFeatures(data);
+        if (featuresRes.status === "fulfilled" && featuresRes.value.ok) {
+          setApiFeatures(await featuresRes.value.json());
         }
       }
     } catch (e) {
-      console.error("Error switching API Feed:", e);
+      console.warn("Error switching API Feed:", e);
     } finally {
       setApiLoading(false);
     }
@@ -1079,14 +1118,14 @@ export default function App() {
         <nav className="hidden lg:flex items-center gap-1 text-sm font-medium">
           <button 
             id="nav-tab-stream"
-            onClick={() => { setActiveTab("stream"); refreshMatches(); }}
+            onClick={() => { setActiveTab("stream"); refreshMatches(false); }}
             className={`px-4 py-2 rounded-lg transition-all ${activeTab === "stream" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
           >
             📺 Matches
           </button>
           <button 
             id="nav-tab-scores"
-            onClick={() => { setActiveTab("scores"); refreshMatches(); }}
+            onClick={() => { setActiveTab("scores"); refreshMatches(false); }}
             className={`px-4 py-2 rounded-lg transition-all ${activeTab === "scores" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
           >
             📋 Live Scores
@@ -1943,9 +1982,20 @@ export default function App() {
 
               {/* OTHER FIXTURES MONITORING CORE GRID */}
               <div className="bg-gradient-to-b from-brand-dark to-[#040817] p-4 rounded-xl border border-white/5 space-y-4">
-                <div className="flex justify-between items-center">
-                  <h4 className="font-bold text-sm tracking-wide text-white font-display">🗓️ Fixtures on AdSLiveTv</h4>
-                  <button className="text-[10px] text-primary-blue underline" onClick={refreshMatches}>Refresh</button>
+                <div className="flex justify-between items-center gap-2">
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-bold text-sm tracking-wide text-white font-display">🗓️ Fixtures on AdSLiveTv</h4>
+                    <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full font-bold uppercase ${
+                      activeDataSource.includes("Fallback")
+                        ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                        : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                    }`}>
+                      {activeDataSource}
+                    </span>
+                  </div>
+                  <button type="button" className="text-[10px] text-primary-blue underline cursor-pointer" onClick={() => handleManualRefetch()}>
+                    {apiLoading ? "Syncing..." : "Refresh"}
+                  </button>
                 </div>
 
                 <div className="space-y-3">
@@ -2011,40 +2061,47 @@ export default function App() {
           <div className="space-y-6">
             <div className="bg-brand-dark/40 border border-white/5 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[9px] uppercase font-mono tracking-widest text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded-full font-extrabold animate-pulse">
                     Live Feed Active
                   </span>
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-zinc-400 bg-white/5 px-2 py-0.5 rounded-full font-bold">
-                    Provider: {selectedApiFeed === "local" ? "Local SportMonks" : selectedApiFeed === "api-football" ? "RapidAPI" : "ESPN Sports Data"}
+                  <span className={`text-[9px] uppercase font-mono tracking-widest px-2 py-0.5 rounded-full font-bold ${
+                    activeDataSource.includes("Fallback")
+                      ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                      : "bg-white/5 text-zinc-300"
+                  }`}>
+                    Source: {activeDataSource}
                   </span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold font-display text-white">AdSLiveTv Live Match Center</h3>
                 <p className="text-xs text-zinc-400">
-                  Select your live football data feed. Connect directly to official public endpoints or RapidAPI relays.
+                  ESPN Scoreboard CDN is prioritized first across all views, with automatic SportMonks & RapidAPI failover.
                 </p>
               </div>
               <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 font-mono text-[10px] sm:text-xs font-bold shrink-0">
                 <button
+                  id="btn-feed-espn"
+                  type="button"
+                  onClick={() => selectApiFeed("espn")}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "espn" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                >
+                  🔥 ESPN Scoreboard
+                </button>
+                <button
+                  id="btn-feed-local"
                   type="button"
                   onClick={() => selectApiFeed("local")}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${selectedApiFeed === "local" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "local" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
                 >
                   🚀 SportMonks
                 </button>
                 <button
+                  id="btn-feed-rapidapi"
                   type="button"
                   onClick={() => selectApiFeed("api-football")}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${selectedApiFeed === "api-football" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "api-football" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
                 >
                   ⚡ RapidAPI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectApiFeed("espn")}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${selectedApiFeed === "espn" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-                >
-                  🔥 ESPN Soccernet
                 </button>
               </div>
             </div>
@@ -2052,19 +2109,20 @@ export default function App() {
             <div className="flex justify-between items-center sm:bg-white/5 sm:p-3 sm:rounded-xl">
               <div>
                 <h4 className="text-sm font-bold font-sans">
-                  {selectedApiFeed === "local" ? "SportMonks Integrated Match Telemetry" : selectedApiFeed === "api-football" ? "RapidAPI Live Fixtures List" : "ESPN live Scoreboard CDN Feed"}
+                  {selectedApiFeed === "espn" ? "ESPN Live Scoreboard CDN Feed" : selectedApiFeed === "local" ? "SportMonks Integrated Match Telemetry" : "RapidAPI Live Fixtures List"}
                 </h4>
                 <p className="text-[10px] text-zinc-500">
-                  Showing real-time matches from {selectedApiFeed === "local" ? "SportMonks Core Database" : selectedApiFeed === "api-football" ? "api-football-v1.p.rapidapi.com" : "site.api.espn.com scoreboard"}
+                  Showing real-time matches from {selectedApiFeed === "espn" ? `site.api.espn.com scoreboard (${activeDataSource})` : selectedApiFeed === "local" ? "SportMonks Core Database" : "api-football-v1.p.rapidapi.com"}
                 </p>
               </div>
               <button 
                 id="btn-scores-refresh"
-                onClick={refreshMatches} 
-                className="bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-white/10 px-4 py-2 rounded-xl text-xs font-bold font-mono text-zinc-300 flex items-center gap-2 transition-all shrink-0"
+                type="button"
+                onClick={() => handleManualRefetch()} 
+                className="bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-white/10 px-4 py-2 rounded-xl text-xs font-bold font-mono text-zinc-300 flex items-center gap-2 transition-all shrink-0 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${apiLoading ? "animate-spin" : ""}`} /> 
-                Refetch {selectedApiFeed === "local" ? "SportMonks" : selectedApiFeed === "api-football" ? "RapidAPI" : "ESPN"}
+                Refetch {selectedApiFeed === "espn" ? "ESPN" : selectedApiFeed === "local" ? "SportMonks" : "RapidAPI"}
               </button>
             </div>
 

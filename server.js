@@ -804,13 +804,297 @@ app.post("/api/user/subscribe", (req, res) => {
   });
 });
 
-// --- MATCHES & LIVE CENTER ROUTES ---
-app.get("/api/matches", (_req, res) => {
-  res.json(serverMatches);
+// --- ESPN-FIRST SPORTS DATA ENGINE (25s CACHE + SHORT TIMEOUT + FALLBACK CHAIN) ---
+const ESPN_CACHE_TTL_MS = 25000;
+const ESPN_LEAGUE_SLUGS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "fifa.world"];
+const espnMatchesCache = { data: [], source: "ESPN", fetchedAt: 0 };
+const espnStandingsCache = { data: [], fetchedAt: 0 };
+
+function formatEspnLeagueName(rawSlug, rawName) {
+  if (rawName && typeof rawName === "string") return rawName;
+  if (!rawSlug) return "Global Soccer";
+  return String(rawSlug)
+    .replace(/^\d{4}-\d{2}-/, "")
+    .split("-")
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
+    .join(" ");
+}
+
+function getStatValue(statsArr, statName, fallback = 0) {
+  if (!Array.isArray(statsArr)) return fallback;
+  const found = statsArr.find((s) => s.name === statName || s.abbreviation === statName);
+  if (!found || found.displayValue === undefined) return fallback;
+  const parsed = parseFloat(found.displayValue);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+function mapEspnEventToMatch(ev, idx) {
+  const comp = ev.competitions?.[0] || {};
+  const homeComp = (comp.competitors || []).find((c) => c.homeAway === "home") || {};
+  const awayComp = (comp.competitors || []).find((c) => c.homeAway === "away") || {};
+  const homeTeamId = String(homeComp.team?.id || "");
+  const state = ev.status?.type?.state || "pre";
+
+  let statusStr = MatchStatus.UPCOMING;
+  if (state === "in") statusStr = MatchStatus.LIVE;
+  else if (state === "post") statusStr = MatchStatus.FINISHED;
+
+  const displayClock = ev.status?.displayClock || "";
+  const parsedMinute = displayClock ? parseInt(displayClock.split("'")[0], 10) : NaN;
+  const minute = !Number.isNaN(parsedMinute) ? parsedMinute : statusStr === MatchStatus.LIVE ? 45 : undefined;
+
+  const homeStats = homeComp.statistics || [];
+  const awayStats = awayComp.statistics || [];
+  const homePoss = getStatValue(homeStats, "possessionPct", 50);
+  const awayPoss = getStatValue(awayStats, "possessionPct", Math.max(0, 100 - homePoss));
+
+  const rawDetails = Array.isArray(comp.details) ? comp.details : [];
+  const events = rawDetails
+    .slice()
+    .reverse()
+    .map((d, dIdx) => {
+      const minVal = parseInt(String(d.clock?.displayValue || "45").split("'")[0], 10) || 45;
+      const isHome = String(d.team?.id || "") === homeTeamId;
+      let evType = "SUBSTITUTION";
+      if (d.scoringPlay) evType = "GOAL";
+      else if (d.redCard) evType = "RED_CARD";
+      else if (d.yellowCard) evType = "YELLOW_CARD";
+      return {
+        id: `espn-ev-${ev.id}-${dIdx}`,
+        minute: minVal,
+        type: evType,
+        player: d.athletesInvolved?.[0]?.displayName || (isHome ? homeComp.team?.displayName : awayComp.team?.displayName) || "Player",
+        detail: d.type?.text || "Match event",
+        team: isHome ? "home" : "away",
+      };
+    });
+
+  const commentary = events.map((e) => ({
+    minute: e.minute,
+    text: `${e.type === "GOAL" ? "GOAL!" : e.type === "YELLOW_CARD" ? "YELLOW CARD:" : e.type === "RED_CARD" ? "RED CARD:" : "EVENT:"} ${e.player} (${e.detail})`,
+    type: e.type === "GOAL" ? "GOAL" : e.type === "YELLOW_CARD" || e.type === "RED_CARD" ? "CARD" : "INFO",
+  }));
+
+  if (commentary.length === 0) {
+    commentary.push({
+      minute: minute || 0,
+      text: `Live ESPN Scoreboard feed: ${ev.status?.type?.detail || ev.status?.type?.description || "Scheduled"}.`,
+      type: "INFO",
+    });
+  }
+
+  const venueParts = [comp.venue?.fullName, comp.venue?.address?.city].filter(Boolean);
+  const transponder = streamTransponders[idx % streamTransponders.length];
+
+  return {
+    id: "espn-" + ev.id,
+    league: formatEspnLeagueName(ev.season?.slug, comp.league?.name),
+    homeTeam: homeComp.team?.displayName || "Home Team",
+    homeLogo: homeComp.team?.logo || "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    awayTeam: awayComp.team?.displayName || "Away Team",
+    awayLogo: awayComp.team?.logo || "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    homeScore: parseInt(homeComp.score || "0", 10) || 0,
+    awayScore: parseInt(awayComp.score || "0", 10) || 0,
+    status: statusStr,
+    minute,
+    date: ev.date ? ev.date.split("T")[0] : new Date().toISOString().split("T")[0],
+    time: ev.date ? ev.date.split("T")[1]?.substring(0, 5) : "15:00",
+    venue: venueParts.join(", ") || "ESPN Broadcast Arena",
+    streamProvider: transponder?.protocol || "HLS",
+    streamUrl: transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+    highlightsUrl: comp.highlights?.[0]?.links?.web?.href || "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    events,
+    stats: {
+      possession: { home: homePoss, away: awayPoss },
+      shots: { home: getStatValue(homeStats, "totalShots", 0), away: getStatValue(awayStats, "totalShots", 0) },
+      shotsOnTarget: { home: getStatValue(homeStats, "shotsOnTarget", 0), away: getStatValue(awayStats, "shotsOnTarget", 0) },
+      xG: { home: Number((getStatValue(homeStats, "shotsOnTarget", 1) * 0.32).toFixed(2)), away: Number((getStatValue(awayStats, "shotsOnTarget", 1) * 0.32).toFixed(2)) },
+      corners: { home: getStatValue(homeStats, "wonCorners", 0), away: getStatValue(awayStats, "wonCorners", 0) },
+      fouls: { home: getStatValue(homeStats, "foulsCommitted", 0), away: getStatValue(awayStats, "foulsCommitted", 0) },
+      saves: { home: Math.max(0, getStatValue(awayStats, "shotsOnTarget", 0) - (parseInt(awayComp.score || "0", 10) || 0)), away: Math.max(0, getStatValue(homeStats, "shotsOnTarget", 0) - (parseInt(homeComp.score || "0", 10) || 0)) },
+      yellowCards: { home: events.filter((e) => e.team === "home" && e.type === "YELLOW_CARD").length, away: events.filter((e) => e.team === "away" && e.type === "YELLOW_CARD").length },
+      redCards: { home: events.filter((e) => e.team === "home" && e.type === "RED_CARD").length, away: events.filter((e) => e.team === "away" && e.type === "RED_CARD").length },
+    },
+    commentary,
+    lineups: {
+      home: { formation: "4-3-3", startingXI: [], substitutes: [] },
+      away: { formation: "4-2-3-1", startingXI: [], substitutes: [] },
+    },
+    dataSource: "ESPN",
+  };
+}
+
+function sortMatchesLiveFirst(list) {
+  const rank = { [MatchStatus.LIVE]: 0, [MatchStatus.UPCOMING]: 1, [MatchStatus.FINISHED]: 2 };
+  return [...list].sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
+}
+
+async function fetchEspnScoreboardMatches(force = false) {
+  const now = Date.now();
+  if (!force && espnMatchesCache.data.length > 0 && now - espnMatchesCache.fetchedAt < ESPN_CACHE_TTL_MS) {
+    return { matches: espnMatchesCache.data, source: espnMatchesCache.source, cached: true };
+  }
+
+  let events = [];
+  try {
+    const response = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard", {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (Array.isArray(data.events) && data.events.length > 0) {
+        events = data.events;
+      }
+    }
+  } catch (err) {
+    console.warn("ESPN all/scoreboard failed or timed out, checking major league endpoints:", err?.message || err);
+  }
+
+  // Parallel major-league fallback query if /all/scoreboard failed or was empty
+  if (events.length === 0) {
+    const results = await Promise.allSettled(
+      ESPN_LEAGUE_SLUGS.map(async (slug) => {
+        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`, {
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!res.ok) return [];
+        const json = await res.json();
+        return Array.isArray(json.events) ? json.events : [];
+      })
+    );
+    const seen = new Set();
+    results.forEach((r) => {
+      if (r.status === "fulfilled") {
+        r.value.forEach((ev) => {
+          if (ev?.id && !seen.has(ev.id)) {
+            seen.add(ev.id);
+            events.push(ev);
+          }
+        });
+      }
+    });
+  }
+
+  if (events.length > 0) {
+    const mapped = sortMatchesLiveFirst(events.slice(0, 48).map((ev, idx) => mapEspnEventToMatch(ev, idx)));
+    espnMatchesCache.data = mapped;
+    espnMatchesCache.source = "ESPN";
+    espnMatchesCache.fetchedAt = Date.now();
+    return { matches: mapped, source: "ESPN", cached: false };
+  }
+
+  return { matches: [], source: "ESPN_UNAVAILABLE", cached: false };
+}
+
+async function fetchRapidApiMatches() {
+  const keys = [
+    serverApiConfig.apiFootballKey,
+    ...(process.env.RAPIDAPI_BACKUP_KEYS ? process.env.RAPIDAPI_BACKUP_KEYS.split(",").map((k) => k.trim()) : []),
+  ].filter((k) => k && !k.startsWith("API_FTB") && !k.startsWith("YOUR_") && !k.includes("****"));
+
+  for (const apiKey of keys) {
+    try {
+      const response = await fetch("https://api-football-v1.p.rapidapi.com/v3/fixtures?live=all", {
+        signal: AbortSignal.timeout(3500),
+        headers: {
+          "x-rapidapi-key": apiKey,
+          "x-rapidapi-host": "api-football-v1.p.rapidapi.com",
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const mapped = (data.response || []).map((item) => ({
+          id: "apiftb-" + item.fixture.id,
+          league: item.league.name,
+          homeTeam: item.teams.home.name,
+          homeLogo: item.teams.home.logo,
+          awayTeam: item.teams.away.name,
+          awayLogo: item.teams.away.logo,
+          homeScore: item.goals.home ?? 0,
+          awayScore: item.goals.away ?? 0,
+          status: item.fixture.status.short === "FT" ? MatchStatus.FINISHED : MatchStatus.LIVE,
+          minute: item.fixture.status.elapsed ?? 45,
+          date: item.fixture.date.split("T")[0],
+          time: item.fixture.date.split("T")[1]?.substring(0, 5) || "20:00",
+          venue: item.fixture.venue?.name || "European Arena",
+          streamProvider: "HLS",
+          streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+          events: [],
+          stats: {
+            possession: { home: 50, away: 50 },
+            shots: { home: 10, away: 10 },
+            shotsOnTarget: { home: 4, away: 4 },
+            xG: { home: 1.1, away: 1.1 },
+            corners: { home: 5, away: 5 },
+            fouls: { home: 10, away: 10 },
+            saves: { home: 3, away: 3 },
+            yellowCards: { home: 1, away: 1 },
+            redCards: { home: 0, away: 0 },
+          },
+          commentary: [{ minute: item.fixture.status.elapsed || 45, text: `Live feed from API-Football (${item.league.name}).`, type: "INFO" }],
+          lineups: { home: { formation: "4-3-3", startingXI: [], substitutes: [] }, away: { formation: "4-3-3", startingXI: [], substitutes: [] } },
+          dataSource: "RapidAPI",
+        }));
+        if (mapped.length > 0) return mapped;
+      }
+    } catch (e) {
+      console.warn("API-Football key failed, trying next/fallback:", e?.message || e);
+    }
+  }
+  return [];
+}
+
+async function getEspnFirstMatches(force = false) {
+  // 1. Always try ESPN first
+  const espnResult = await fetchEspnScoreboardMatches(force);
+  if (espnResult.matches.length > 0) {
+    return { matches: espnResult.matches, source: "ESPN" };
+  }
+
+  // 2. Fall back to previously cached ESPN matches if fresh fetch failed transiently
+  if (espnMatchesCache.data.length > 0) {
+    return {
+      matches: espnMatchesCache.data.map((m) => ({ ...m, dataSource: "ESPN (Cached)" })),
+      source: "ESPN (Cached)",
+    };
+  }
+
+  // 3. Secondary provider fallback: RapidAPI
+  const rapidMatches = await fetchRapidApiMatches();
+  if (rapidMatches.length > 0) {
+    return { matches: rapidMatches, source: "RapidAPI (Fallback)" };
+  }
+
+  // 4. Tertiary fallback: SportMonks / Local curated matches
+  return {
+    matches: serverMatches.map((m) => ({ ...m, dataSource: "SportMonks (Fallback)" })),
+    source: "SportMonks (Fallback)",
+  };
+}
+
+function findMatchById(matchId) {
+  return (
+    espnMatchesCache.data.find((m) => m.id === matchId) ||
+    serverMatches.find((m) => m.id === matchId) ||
+    null
+  );
+}
+
+// --- MATCHES & LIVE CENTER ROUTES (ESPN-FIRST BY DEFAULT) ---
+app.get("/api/matches", async (req, res) => {
+  const force = req.query.force === "true";
+  const provider = String(req.query.provider || "espn").toLowerCase();
+  if (provider === "local") {
+    res.setHeader("X-Data-Source", "SportMonks");
+    return res.json(serverMatches.map((m) => ({ ...m, dataSource: "SportMonks" })));
+  }
+  const { matches, source } = await getEspnFirstMatches(force);
+  res.setHeader("X-Data-Source", source);
+  res.json(matches);
 });
 
 app.get("/api/matches/:id", (req, res) => {
-  const match = serverMatches.find((m) => m.id === req.params.id);
+  const match = findMatchById(req.params.id);
   if (!match) return res.status(404).json({ error: "Match not found" });
   res.json(match);
 });
@@ -854,7 +1138,7 @@ app.post("/api/matches/:id/goal", (req, res) => {
 
 // --- AI TRAILER ROUTES ---
 app.post("/api/matches/:id/trailer", async (req, res) => {
-  const match = serverMatches.find((m) => m.id === req.params.id);
+  const match = findMatchById(req.params.id);
   if (!match) return res.status(404).json({ error: "Match not found" });
   if (match.trailer) return res.json({ success: true, trailer: match.trailer });
 
@@ -911,7 +1195,7 @@ app.post("/api/matches/:id/trailer", async (req, res) => {
 
 app.post("/api/ai/generate-trailer", async (req, res) => {
   const { matchId } = req.body || {};
-  const match = serverMatches.find((m) => m.id === matchId) || serverMatches[0];
+  const match = findMatchById(matchId) || espnMatchesCache.data[0] || serverMatches[0];
   if (!match) return res.status(404).json({ error: "Match not found" });
 
   let trailer = null;
@@ -1481,7 +1765,7 @@ app.post("/api/admin/test-connection", (req, res) => {
 // --- GEMINI PREDICTOR, CHAT & SCHEDULES ---
 app.post("/api/gemini/predict", async (req, res) => {
   const { matchId } = req.body || {};
-  const match = serverMatches.find((m) => m.id === matchId);
+  const match = findMatchById(matchId);
   if (!match) return res.status(404).json({ error: "Match not found" });
 
   if (!ai) {
@@ -1575,70 +1859,25 @@ async function handleGroundedSchedules(req, res) {
 app.post("/api/gemini/soccer-schedules", handleGroundedSchedules);
 app.post("/api/ai/schedules-grounded", handleGroundedSchedules);
 
-// --- EXTERNAL SPORTS FEEDS (RAPIDAPI + ESPN) ---
+// --- EXTERNAL SPORTS FEEDS (ESPN-FIRST + RAPIDAPI + SPORTMONKS FALLBACK) ---
 app.get("/api/external/matches", async (req, res) => {
-  const provider = String(req.query.provider || "local").toLowerCase();
+  const provider = String(req.query.provider || "espn").toLowerCase();
+  const force = req.query.force === "true";
+
+  if (provider === "espn") {
+    const { matches, source } = await getEspnFirstMatches(force);
+    res.setHeader("X-Data-Source", source);
+    return res.json(matches);
+  }
 
   if (provider === "api-football") {
-    const keys = [
-      serverApiConfig.apiFootballKey,
-      ...(process.env.RAPIDAPI_BACKUP_KEYS ? process.env.RAPIDAPI_BACKUP_KEYS.split(",").map((k) => k.trim()) : []),
-    ].filter((k) => k && !k.startsWith("API_FTB") && !k.startsWith("YOUR_") && !k.includes("****"));
-
-    for (const apiKey of keys) {
-      try {
-        const response = await fetch("https://api-football-v1.p.rapidapi.com/v3/fixtures?live=all", {
-          signal: AbortSignal.timeout(5000),
-          headers: {
-            "x-rapidapi-key": apiKey,
-            "x-rapidapi-host": "api-football-v1.p.rapidapi.com",
-          },
-        });
-        if (response.ok) {
-          const data = await response.json();
-          const mappedMatches = (data.response || []).map((item) => ({
-            id: "apiftb-" + item.fixture.id,
-            league: item.league.name,
-            homeTeam: item.teams.home.name,
-            homeLogo: item.teams.home.logo,
-            awayTeam: item.teams.away.name,
-            awayLogo: item.teams.away.logo,
-            homeScore: item.goals.home ?? 0,
-            awayScore: item.goals.away ?? 0,
-            status: item.fixture.status.short === "FT" ? MatchStatus.FINISHED : MatchStatus.LIVE,
-            minute: item.fixture.status.elapsed ?? 45,
-            date: item.fixture.date.split("T")[0],
-            time: item.fixture.date.split("T")[1]?.substring(0, 5) || "20:00",
-            venue: item.fixture.venue?.name || "European Arena",
-            streamProvider: "HLS",
-            streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-            events: [],
-            stats: {
-              possession: { home: 50, away: 50 },
-              shots: { home: 10, away: 10 },
-              shotsOnTarget: { home: 4, away: 4 },
-              xG: { home: 1.1, away: 1.1 },
-              corners: { home: 5, away: 5 },
-              fouls: { home: 10, away: 10 },
-              saves: { home: 3, away: 3 },
-              yellowCards: { home: 1, away: 1 },
-              redCards: { home: 0, away: 0 },
-            },
-            commentary: [
-              { minute: item.fixture.status.elapsed || 45, text: `Live feed from API-Football (${item.league.name}).`, type: "INFO" },
-            ],
-            lineups: {
-              home: { formation: "4-3-3", startingXI: [], substitutes: [] },
-              away: { formation: "4-3-3", startingXI: [], substitutes: [] },
-            },
-          }));
-          return res.json(mappedMatches);
-        }
-      } catch (e) {
-        console.warn("API-Football key failed, trying next/fallback:", e?.message || e);
-      }
+    const rapidMatches = await fetchRapidApiMatches();
+    if (rapidMatches.length > 0) {
+      res.setHeader("X-Data-Source", "RapidAPI");
+      return res.json(rapidMatches);
     }
 
+    res.setHeader("X-Data-Source", "RapidAPI (Demo Fallback)");
     return res.json([
       {
         id: "ftb-1",
@@ -1673,120 +1912,24 @@ app.get("/api/external/matches", async (req, res) => {
           home: { formation: "3-5-2", startingXI: [], substitutes: [] },
           away: { formation: "4-3-3", startingXI: [], substitutes: [] },
         },
+        dataSource: "RapidAPI (Fallback)",
       },
     ]);
   }
 
-  if (provider === "espn") {
-    try {
-      const response = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard", {
-        signal: AbortSignal.timeout(5000),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const mappedMatches = (data.events || []).map((ev) => {
-          const comp = ev.competitions?.[0] || {};
-          const homeComp = (comp.competitors || []).find((c) => c.homeAway === "home") || {};
-          const awayComp = (comp.competitors || []).find((c) => c.homeAway === "away") || {};
-          const state = ev.status?.type?.state || "pre";
-
-          let statusStr = MatchStatus.UPCOMING;
-          if (state === "in") statusStr = MatchStatus.LIVE;
-          else if (state === "post") statusStr = MatchStatus.FINISHED;
-
-          return {
-            id: "espn-" + ev.id,
-            league: ev.season?.slug || "Global Soccer Match",
-            homeTeam: homeComp.team?.displayName || "Home Team",
-            homeLogo: homeComp.team?.logo || "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
-            awayTeam: awayComp.team?.displayName || "Away Team",
-            awayLogo: awayComp.team?.logo || "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
-            homeScore: parseInt(homeComp.score || "0", 10),
-            awayScore: parseInt(awayComp.score || "0", 10),
-            status: statusStr,
-            minute: ev.status?.displayClock ? parseInt(ev.status.displayClock.split("'")[0], 10) : 45,
-            date: ev.date ? ev.date.split("T")[0] : new Date().toISOString().split("T")[0],
-            time: ev.date ? ev.date.split("T")[1]?.substring(0, 5) : "15:00",
-            venue: comp.venue?.fullName || "ESPN Sport Park Arena",
-            streamProvider: "CLOUDFLARE",
-            streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-            events: [],
-            stats: {
-              possession: { home: 50, away: 50 },
-              shots: { home: 12, away: 12 },
-              shotsOnTarget: { home: 5, away: 5 },
-              xG: { home: 1.3, away: 1.3 },
-              corners: { home: 5, away: 5 },
-              fouls: { home: 8, away: 8 },
-              saves: { home: 4, away: 4 },
-              yellowCards: { home: 1, away: 1 },
-              redCards: { home: 0, away: 0 },
-            },
-            commentary: [
-              { minute: 45, text: `Live scoreboard from ESPN (${ev.status?.type?.detail || "SCHEDULED"}).`, type: "INFO" },
-            ],
-            lineups: {
-              home: { formation: "4-4-2", startingXI: [], substitutes: [] },
-              away: { formation: "4-4-2", startingXI: [], substitutes: [] },
-            },
-          };
-        });
-        if (mappedMatches.length > 0) return res.json(mappedMatches);
-      }
-    } catch (e) {
-      console.warn("ESPN Scoreboard CDN unavailable, using fallback:", e?.message || e);
-    }
-
-    return res.json([
-      {
-        id: "espn-1",
-        league: "La Liga Santander - Spain (ESPN Live)",
-        homeTeam: "Barcelona",
-        homeLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
-        awayTeam: "Athletic Bilbao",
-        awayLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
-        homeScore: 2,
-        awayScore: 1,
-        status: MatchStatus.LIVE,
-        minute: 73,
-        date: new Date().toISOString().split("T")[0],
-        time: "21:00",
-        venue: "Olympic Stadium, Barcelona",
-        streamProvider: "HLS",
-        streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-        events: [{ id: "ee3", minute: 67, type: "GOAL", player: "Lamine Yamal", detail: "Curled strike into top corner", team: "home" }],
-        stats: {
-          possession: { home: 62, away: 38 },
-          shots: { home: 14, away: 8 },
-          shotsOnTarget: { home: 6, away: 3 },
-          xG: { home: 1.88, away: 0.95 },
-          corners: { home: 7, away: 3 },
-          fouls: { home: 10, away: 13 },
-          saves: { home: 2, away: 4 },
-          yellowCards: { home: 1, away: 3 },
-          redCards: { home: 0, away: 0 },
-        },
-        commentary: [{ minute: 73, text: "Barcelona keeping solid possession.", type: "INFO" }],
-        lineups: {
-          home: { formation: "4-2-3-1", startingXI: [], substitutes: [] },
-          away: { formation: "4-2-3-1", startingXI: [], substitutes: [] },
-        },
-      },
-    ]);
-  }
-
-  res.json(serverMatches);
+  res.setHeader("X-Data-Source", "SportMonks");
+  return res.json(serverMatches.map((m) => ({ ...m, dataSource: "SportMonks" })));
 });
 
 app.get("/api/external/features", (req, res) => {
-  const provider = String(req.query.provider || "local").toLowerCase();
+  const provider = String(req.query.provider || "espn").toLowerCase();
   res.json([
     {
       id: "feat-1",
       title: provider === "espn" ? "ESPN Champions League Analytics Board" : "RapidAPI Champions League Analytics Board",
       description:
         provider === "espn"
-          ? "Go behind-the-scenes with ESPN experts breaking down Real Madrid's 4-3-3 counter-attack matrix."
+          ? "Go behind-the-scenes with ESPN experts breaking down Europe's top counter-attacking tactical setups."
           : "RapidAPI integration parses live odds and predicted rosters across European leagues.",
       thumbnail: "https://images.unsplash.com/photo-1540747737956-378724044432?w=600&h=400&fit=crop&q=80",
       url: provider === "espn" ? "https://www.espn.com/soccer" : "https://api-football.com",
@@ -1794,10 +1937,10 @@ app.get("/api/external/features", (req, res) => {
     },
     {
       id: "feat-2",
-      title: provider === "espn" ? "ESPN FC Highlights: La Liga Deciders" : "API-Football Highlights: Serie A Goal Rush",
+      title: provider === "espn" ? "ESPN FC Highlights: La Liga & EPL Deciders" : "API-Football Highlights: Serie A Goal Rush",
       description:
         provider === "espn"
-          ? "Catch clinical finishing clips from El Clásico analyzed live on ESPN+."
+          ? "Catch clinical finishing clips and live telemetry analyzed on ESPN FC."
           : "Automated highlights retrieval for top Italian Calcio fixtures.",
       thumbnail: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&h=400&fit=crop&q=80",
       url: provider === "espn" ? "https://www.espn.com/soccer" : "https://api-football.com",
@@ -1806,8 +1949,68 @@ app.get("/api/external/features", (req, res) => {
   ]);
 });
 
-app.get("/api/external/leagues", (req, res) => {
-  const provider = String(req.query.provider || "local").toLowerCase();
+async function fetchEspnLiveStandings() {
+  const now = Date.now();
+  if (espnStandingsCache.data.length > 0 && now - espnStandingsCache.fetchedAt < ESPN_CACHE_TTL_MS) {
+    return espnStandingsCache.data;
+  }
+
+  const targetLeagues = [
+    { slug: "eng.1", title: "ESPN FC Premier League Table" },
+    { slug: "esp.1", title: "ESPN FC Spanish La Liga Standings" },
+  ];
+
+  const results = await Promise.allSettled(
+    targetLeagues.map(async (lg) => {
+      const r = await fetch(`https://site.api.espn.com/apis/v2/sports/soccer/${lg.slug}/standings`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!r.ok) return null;
+      const json = await r.json();
+      const entries = json.children?.[0]?.standings?.entries || [];
+      if (entries.length === 0) return null;
+
+      const findStat = (stats, name) => Number(stats?.find((s) => s.name === name)?.value ?? 0);
+      const teams = entries.slice(0, 8).map((entry, idx) => ({
+        position: idx + 1,
+        teamName: entry.team?.displayName || "Team",
+        played: findStat(entry.stats, "gamesPlayed"),
+        won: findStat(entry.stats, "wins"),
+        drawn: findStat(entry.stats, "ties"),
+        lost: findStat(entry.stats, "losses"),
+        points: findStat(entry.stats, "points"),
+        goalsFor: findStat(entry.stats, "pointsFor"),
+        goalsAgainst: findStat(entry.stats, "pointsAgainst"),
+        goalDifference: findStat(entry.stats, "pointDifferential"),
+      }));
+
+      return { leagueName: lg.title, teams };
+    })
+  );
+
+  const tables = results
+    .filter((r) => r.status === "fulfilled" && r.value)
+    .map((r) => r.value);
+
+  if (tables.length > 0) {
+    espnStandingsCache.data = tables;
+    espnStandingsCache.fetchedAt = Date.now();
+  }
+  return tables;
+}
+
+app.get("/api/external/leagues", async (req, res) => {
+  const provider = String(req.query.provider || "espn").toLowerCase();
+
+  if (provider === "espn") {
+    try {
+      const liveTables = await fetchEspnLiveStandings();
+      if (liveTables.length > 0) return res.json(liveTables);
+    } catch (err) {
+      console.warn("ESPN live standings fallback:", err?.message || err);
+    }
+  }
+
   res.json([
     {
       leagueName: provider === "espn" ? "ESPN FC Premier League Table" : "RapidAPI European Premier League Table",

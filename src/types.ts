@@ -78,6 +78,7 @@ export interface Match {
   };
   commentary: CommentaryItem[];
   prediction?: string; // AI Prediction summary
+  dataSource?: string;
 }
 
 export interface GroupStandingTeam {
