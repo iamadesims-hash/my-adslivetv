@@ -5,12 +5,15 @@ import fs from "fs";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
+import { createAdSGamOnRouter } from "./server/adsgamon/routes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
+const APP_URL = (process.env.APP_URL || "https://app.adslivetv.xyz").replace(/\/+$/, "");
+const SERVER_IP = process.env.SERVER_IP || "93.127.141.254";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const STREAM_SIGNING_SECRET =
   process.env.STREAM_SIGNING_SECRET || crypto.randomBytes(32).toString("hex");
@@ -412,6 +415,54 @@ const mockAffiliates = [
 
 const app = express();
 app.set("trust proxy", 1);
+
+// CORS middleware supporting app.adslivetv.xyz, VPS IP, and local/preview origins
+const defaultAllowedOrigins = [
+  APP_URL,
+  "https://app.adslivetv.xyz",
+  "http://app.adslivetv.xyz",
+  "https://adslivetv.xyz",
+  "https://www.adslivetv.xyz",
+  `http://${SERVER_IP}`,
+  `https://${SERVER_IP}`,
+  `http://${SERVER_IP}:${PORT}`,
+  `http://localhost:${PORT}`,
+  `http://127.0.0.1:${PORT}`,
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+];
+const envCorsOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((s) => s.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+const allowedOrigins = new Set([...defaultAllowedOrigins, ...envCorsOrigins]);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (
+    origin &&
+    (allowedOrigins.has(origin) ||
+      origin.endsWith(".run.app") ||
+      origin.endsWith(".adslivetv.xyz"))
+  ) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-Admin-Token"
+    );
+  }
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.json({ limit: "2mb" }));
 
 // Handle malformed JSON request bodies cleanly
@@ -427,6 +478,8 @@ app.get("/health", (_req, res) => {
   res.status(200).json({
     status: "ok",
     service: "AdSLiveTv",
+    appUrl: APP_URL,
+    serverIp: SERVER_IP,
     port: PORT,
     uptime: Math.floor(process.uptime()),
     env: process.env.NODE_ENV || "development",
@@ -604,9 +657,10 @@ const streamTransponders = [
   },
   {
     id: "espn-plus",
-    name: "ESPN+",
+    name: "ESPN+ (Mux Live)",
     quality: "1080p Low-Latency",
-    streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+    streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
+    playbackId: "v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM",
     fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
     protocol: "MUX",
   },
@@ -1382,7 +1436,7 @@ app.post("/api/admin/sleepmood/toggle", requireAdminAuth, (req, res) => {
 app.get("/api/referrals/my-stats", (req, res) => {
   const uid = serverUser.id || "guest-id";
   const rec = getOrCreateReferralRecord(uid);
-  const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get("host")}`;
+  const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
   res.json({
     userId: uid,
     referralLink: `${baseUrl}/ref/${uid}`,
@@ -2032,6 +2086,15 @@ app.get("/api/external/leagues", async (req, res) => {
     },
   ]);
 });
+
+// Mount AdSGamOn Sportsbook & Retail Gaming API
+app.use(
+  "/api/adsgamon",
+  createAdSGamOnRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+    adminPassword: ADMIN_PASSWORD,
+  })
+);
 
 // Return clean JSON 404 for unknown API paths instead of falling through to SPA HTML
 app.use("/api", (_req, res) => {

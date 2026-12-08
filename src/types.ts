@@ -182,6 +182,12 @@ export interface StreamTransponder {
   fallbackMp4: string;
   protocol: "HLS" | "MUX";
   signedToken?: string;
+  playbackId?: string;
+  customDomain?: string;
+  muxPlaybackToken?: string;
+  muxPosterToken?: string;
+  muxStoryboardToken?: string;
+  muxDrmToken?: string;
 }
 
 export interface BettingAffiliate {

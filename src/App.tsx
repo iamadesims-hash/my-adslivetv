@@ -52,6 +52,7 @@ import {
   StreamTransponder
 } from "./types";
 import { HlsVideoPlayer } from "./components/HlsVideoPlayer";
+import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 
 export default function App() {
   // STATE MANAGEMENT
@@ -1161,9 +1162,9 @@ export default function App() {
           <button 
             id="nav-tab-partners"
             onClick={() => setActiveTab("partners")}
-            className={`px-4 py-2 rounded-lg transition-all ${activeTab === "partners" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white"}`}
+            className={`px-4 py-2 rounded-lg transition-all ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
           >
-            🎯 Betting Partner Rates
+            🎯 AdSGamOn Betting
           </button>
         </nav>
 
@@ -1233,7 +1234,7 @@ export default function App() {
         <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
         <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
-        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md ${activeTab === "partners" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🎯 Betting</button>
+        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎯 AdSGamOn</button>
       </div>
 
       {/* MAIN CONTAINER */}
@@ -1459,7 +1460,9 @@ export default function App() {
                           </div>
                         </div>
                       </div>
-                    ) : activeMatch.status === MatchStatus.FINISHED && activeMatch.highlightsUrl ? (
+                    ) : activeMatch.status === MatchStatus.FINISHED &&
+                      activeMatch.highlightsUrl &&
+                      /youtube\.com|youtu\.be|player\.mux\.com|vimeo\.com/i.test(activeMatch.highlightsUrl) ? (
                       <div className="aspect-video w-full relative">
                         <iframe 
                           className="w-full h-full"
@@ -1488,6 +1491,7 @@ export default function App() {
                         isFloatingPipActive={isPlayoutActive}
                         streamResolution={streamResolution}
                         onResolutionChange={setStreamResolution}
+                        vodSourceUrl={activeMatch.status === MatchStatus.FINISHED ? activeMatch.highlightsUrl : undefined}
                       />
                     )}
                   </div>
@@ -1677,12 +1681,12 @@ export default function App() {
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-primary-blue">{activeMatch.homeTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.home.formation} Formation</span>
+                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.home?.formation || "4-3-3"} Formation</span>
                             </div>
                             
-                            {activeMatch.home.startingXI && activeMatch.home.startingXI.length > 0 ? (
+                            {activeMatch.lineups?.home?.startingXI && activeMatch.lineups.home.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.home.startingXI.map((player, idx) => (
+                                {activeMatch.lineups.home.startingXI.map((player, idx) => (
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -1702,12 +1706,12 @@ export default function App() {
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-secondary-green">{activeMatch.awayTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.away.formation} Formation</span>
+                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.away?.formation || "4-3-3"} Formation</span>
                             </div>
                             
-                            {activeMatch.away.startingXI && activeMatch.away.startingXI.length > 0 ? (
+                            {activeMatch.lineups?.away?.startingXI && activeMatch.lineups.away.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.away.startingXI.map((player, idx) => (
+                                {activeMatch.lineups.away.startingXI.map((player, idx) => (
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -2627,59 +2631,36 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 6. TAB: SPORTS BETTING AFFILIATES ---------------- */}
+        {/* ---------------- 6. TAB: ADSGAMON SPORTSBOOK & RETAIL ECOSYSTEM ---------------- */}
         {activeTab === "partners" && (
           <div className="space-y-6">
-            <div className="max-w-xl space-y-2">
-              <h3 className="text-xl sm:text-2xl font-bold font-display">Betting Partner Rates & Promocodes</h3>
-              <p className="text-xs text-zinc-400">
-                Official affiliate integration module. Enjoy the best soccer rates without direct gambling operations.
-              </p>
-            </div>
+            <AdSGamOnHub onWatchLiveStream={() => setActiveTab("stream")} />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {affiliates.map((aff) => (
-                <div key={aff.id} className="bg-brand-dark p-5 rounded-2xl border border-white/5 hover:border-white/10 transition-all flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center pb-2 border-b border-white/5">
-                      <span className="text-sm font-bold text-white tracking-widest">{aff.name} Premium Affiliate</span>
-                      <span className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">ACTIVE LINK</span>
+            {affiliates.length > 0 && (
+              <details className="bg-[#0F172A] rounded-2xl border border-white/10 p-4">
+                <summary className="text-xs font-bold text-slate-300 cursor-pointer select-none">
+                  Official Affiliate Partner Offers ({affiliates.length})
+                </summary>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                  {affiliates.map((aff) => (
+                    <div key={aff.id} className="bg-[#0A1128] p-4 rounded-xl border border-white/10 flex flex-col justify-between gap-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-white">{aff.name}</span>
+                        <span className="font-mono text-xs font-bold text-yellow-400">{aff.promoCode}</span>
+                      </div>
+                      <p className="text-xs text-slate-400">{aff.bannerUrl}</p>
+                      <button
+                        id={`btn-partner-click-${aff.id}`}
+                        onClick={() => handleClickAffiliate(aff.id, aff.targetUrl)}
+                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] rounded-lg font-bold text-xs w-fit"
+                      >
+                        Visit Partner
+                      </button>
                     </div>
-                    <img src={aff.logo} alt="" className="w-12 h-12 object-cover rounded-xl border border-white/10" />
-                    <div>
-                      <p className="text-sm font-medium text-white">{aff.bannerUrl}</p>
-                      <p className="text-xs text-zinc-400 mt-1">Unlock credits instantly by punching our promo during registration details.</p>
-                    </div>
-                    <div className="bg-black/40 border p-3 rounded-lg border-white/10 flex items-center justify-between text-xs">
-                      <span className="text-zinc-400 font-mono">AFFILIATE PROMO CODE:</span>
-                      <span className="font-mono font-bold text-primary-blue text-sm">{aff.promoCode}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-white/5 flex flex-wrap gap-4 items-center justify-between text-xs font-mono">
-                    <div className="flex gap-4 text-zinc-500 text-[10px]">
-                      <span>👤 Clicks tracked: <b>{aff.clicks}</b></span>
-                      <span>💰 Commissions: <b>{aff.conversions} conversion points</b></span>
-                    </div>
-                    
-                    <button 
-                      id={`btn-partner-click-${aff.id}`}
-                      onClick={() => handleClickAffiliate(aff.id, aff.targetUrl)}
-                      className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-brand-dark rounded-xl font-bold text-xs transition-transform hover:scale-103"
-                    >
-                      Visit Partner Campaign
-                    </button>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-
-            <div className="bg-zinc-950 p-4 rounded-xl border border-white/5 text-center">
-              <span className="text-[10px] font-mono text-zinc-500 block">RESPONSIBLE SPOKESSMANSHIP POLICY</span>
-              <p className="text-[11px] text-zinc-400 max-w-lg mx-auto mt-1">
-                AdSLiveTv remains completely independent from direct legal betting operations list. Direct users must be 18+ and adhere to domestic terms and limitations rules.
-              </p>
-            </div>
+              </details>
+            )}
           </div>
         )}
 
@@ -2927,10 +2908,22 @@ export default function App() {
             <span className="text-base font-bold text-white font-display">AdSLiveTv Sports Broadcast Corp</span>
             <p className="text-[11px] text-zinc-500">Complying with copyright, feed distribution, and standard streaming credentials rules.</p>
           </div>
-          <div className="flex gap-4 text-[11px] font-mono text-zinc-500">
+          <div className="flex flex-wrap justify-center gap-4 text-[11px] font-mono text-zinc-500">
             <span className="hover:text-white cursor-pointer" onClick={() => setActiveTab("stream")}>Interactive Streaming Feed</span>
             <span>•</span>
             <span className="hover:text-white cursor-pointer" onClick={() => setActiveTab("wc")}>Knockout Brackets</span>
+            <span>•</span>
+            <a
+              href="/operations"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState({}, "", "/operations");
+                window.dispatchEvent(new PopStateEvent("popstate"));
+              }}
+              className="hover:text-yellow-400 text-yellow-400/80 inline-flex items-center gap-1"
+            >
+              🏪 Operations Portal (POS · Agent · Risk)
+            </a>
             <span>•</span>
             <a href="/admin-panel" target="_blank" className="hover:text-white inline-flex items-center gap-1">
               🛡️ Decoupled Admin Panel

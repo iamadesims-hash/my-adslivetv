@@ -1,0 +1,157 @@
+-- AdSGamOn FinTech & Sportsbook PostgreSQL Schema
+-- Mirrors prisma/schema.prisma for direct SQL migrations
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  phone TEXT UNIQUE,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'PLAYER',
+  referral_code TEXT UNIQUE NOT NULL,
+  referred_by_code TEXT,
+  vip_tier TEXT NOT NULL DEFAULT 'Bronze',
+  last_check_in_at TIMESTAMPTZ,
+  check_in_streak INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wallets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  currency TEXT NOT NULL DEFAULT 'NGN',
+  main_balance NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  bonus_balance NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  adscoin_points INTEGER NOT NULL DEFAULT 0,
+  rollover_target NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  rollover_progress NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  welcome_bonus_status TEXT NOT NULL DEFAULT 'ELIGIBLE',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  sport TEXT NOT NULL,
+  league TEXT NOT NULL,
+  country TEXT,
+  home_team TEXT NOT NULL,
+  away_team TEXT NOT NULL,
+  home_score INTEGER NOT NULL DEFAULT 0,
+  away_score INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'UPCOMING',
+  minute INTEGER NOT NULL DEFAULT 0,
+  kickoff_at TIMESTAMPTZ NOT NULL,
+  is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
+  is_boosted BOOLEAN NOT NULL DEFAULT FALSE,
+  provider TEXT NOT NULL DEFAULT 'ESPN',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS markets (
+  id TEXT PRIMARY KEY,
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  market_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  selections JSONB NOT NULL,
+  suspended BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS shops (
+  id TEXT PRIMARY KEY,
+  shop_code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  location TEXT NOT NULL,
+  cashier_user_id TEXT UNIQUE NOT NULL REFERENCES users(id),
+  drawer_balance NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  shift_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY,
+  user_id TEXT UNIQUE NOT NULL REFERENCES users(id),
+  agent_code TEXT UNIQUE NOT NULL,
+  tier TEXT NOT NULL DEFAULT 'MASTER_AGENT',
+  parent_agent_id TEXT,
+  commission_rate NUMERIC(5,4) NOT NULL DEFAULT 0.1200,
+  ggr_accumulated NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  turnover_total NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  sub_agents_count INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS bets (
+  id TEXT PRIMARY KEY,
+  ticket_code TEXT UNIQUE NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  shop_id TEXT REFERENCES shops(id),
+  mode TEXT NOT NULL DEFAULT 'MULTIPLE',
+  system_type TEXT,
+  stake NUMERIC(14,2) NOT NULL,
+  remaining_stake NUMERIC(14,2) NOT NULL,
+  total_odds NUMERIC(12,4) NOT NULL,
+  bonus_percent NUMERIC(6,2) NOT NULL DEFAULT 0.00,
+  bonus_amount NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  potential_payout NUMERIC(14,2) NOT NULL,
+  cut1_eligible BOOLEAN NOT NULL DEFAULT FALSE,
+  cut1_payout NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  cashout_value NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  settled_payout NUMERIC(14,2) NOT NULL DEFAULT 0.00,
+  used_bonus_wallet BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  settled_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS bet_legs (
+  id TEXT PRIMARY KEY,
+  bet_id TEXT NOT NULL REFERENCES bets(id) ON DELETE CASCADE,
+  match_id TEXT NOT NULL REFERENCES matches(id),
+  market_key TEXT NOT NULL,
+  selection_key TEXT NOT NULL,
+  selection_name TEXT NOT NULL,
+  odds NUMERIC(10,3) NOT NULL,
+  is_banker BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'OPEN'
+);
+
+CREATE TABLE IF NOT EXISTS booking_codes (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  created_by_id TEXT REFERENCES users(id),
+  legs JSONB NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'MULTIPLE',
+  total_odds NUMERIC(12,4) NOT NULL,
+  uses_count INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS coupons (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  discount_type TEXT NOT NULL,
+  value NUMERIC(10,2) NOT NULL,
+  min_deposit NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+  rollover_mult INTEGER NOT NULL DEFAULT 5,
+  target_tier TEXT NOT NULL DEFAULT 'ALL',
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  max_usage INTEGER NOT NULL DEFAULT 1000,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id TEXT PRIMARY KEY,
+  reference TEXT UNIQUE NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL,
+  wallet_bucket TEXT NOT NULL,
+  amount NUMERIC(14,2) NOT NULL,
+  balance_before NUMERIC(14,2) NOT NULL,
+  balance_after NUMERIC(14,2) NOT NULL,
+  gateway TEXT,
+  status TEXT NOT NULL DEFAULT 'COMPLETED',
+  metadata JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
