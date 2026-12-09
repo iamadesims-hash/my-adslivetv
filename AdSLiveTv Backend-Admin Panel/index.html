@@ -1239,7 +1239,7 @@
 
     // Coupon Sealer Admin Load, Create & Seal/Unseal (using safe DOM methods)
     async function fetchAdminCoupons() {
-      if (localStorage.getItem("admin_session_token") !== "session_token_adslivetv_2026_xyz") return;
+      if (!localStorage.getItem("admin_session_token")) return;
       try {
         const res = await fetch("/api/admin/coupons", { headers: getAdminAuthHeaders() });
         if (!res.ok) return;
@@ -1437,7 +1437,7 @@
     // Fetch active users list / subscriptions info
     async function fetchActiveSubscriptions() {
       // Don't fetch if not logged in
-      if (localStorage.getItem("admin_session_token") !== "session_token_adslivetv_2026_xyz") return;
+      if (!localStorage.getItem("admin_session_token")) return;
 
       try {
         const res = await fetch("/api/admin/users");
@@ -1879,7 +1879,7 @@
 
     // Fetch real-time metrics with counting animation
     async function fetchRealTimeMetrics() {
-      if (localStorage.getItem("admin_session_token") !== "session_token_adslivetv_2026_xyz") return;
+      if (!localStorage.getItem("admin_session_token")) return;
 
       try {
         const res = await fetch("/api/admin/metrics");
@@ -1905,7 +1905,7 @@
 
     // Poll the active connection gateways status (Firebase, Mux, API-Football)
     async function pollServicesHealth() {
-      if (localStorage.getItem("admin_session_token") !== "session_token_adslivetv_2026_xyz") return;
+      if (!localStorage.getItem("admin_session_token")) return;
       
       try {
         const res = await fetch("/api/admin/services-health");
@@ -1964,7 +1964,7 @@
     let serverAuditLogsRef = [];
 
     async function fetchAuditLogsAndRender() {
-      if (localStorage.getItem("admin_session_token") !== "session_token_adslivetv_2026_xyz") return;
+      if (!localStorage.getItem("admin_session_token")) return;
       
       try {
         const res = await fetch("/api/admin/audit-logs");
@@ -2402,7 +2402,7 @@
       const loginOverlay = document.getElementById("admin-login-overlay");
       const dashboardMain = document.getElementById("admin-main-dashboard");
       
-      if (token === "session_token_adslivetv_2026_xyz") {
+      if (token && token.trim().length > 0) {
         loginOverlay.classList.add("hidden");
         dashboardMain.classList.remove("hidden");
         return true;

@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  email        String?       @unique
+  role         String        @default("PLAYER") // PLAYER | CASHIER | AGENT | ADMIN
+  referralCode String        @unique
+  referredBy   String?
+  vipTier      String        @default("BRONZE")
+  createdAt    DateTime      @default(now())
+  wallet       Wallet?
+  bets         Bet[]
+  transactions Transaction[]
+  agentProfile Agent?
+}
+
+model Wallet {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  cashBalance     Float    @default(0)
+  bonusBalance    Float    @default(0)
+  rolloverTarget  Float    @default(0)
+  rolloverCurrent Float    @default(0)
+  adsCoinPoints   Int      @default(0)
+  updatedAt       DateTime @updatedAt
+}
+
+model Match {
+  id           String   @id
+  sport        String   @default("Football")
+  league       String
+  homeTeam     String
+  awayTeam     String
+  homeScore    Int      @default(0)
+  awayScore    Int      @default(0)
+  status       String   @default("UPCOMING") // LIVE | UPCOMING | FT | SUSPENDED
+  minute       String   @default("0'")
+  kickoffTime  DateTime
+  markets      Market[]
+  betLegs      BetLeg[]
+}
+
+model Market {
+  id         String  @id @default(cuid())
+  matchId    String
+  match      Match   @relation(fields: [matchId], references: [id])
+  marketKey  String  // 1X2 | OU25 | DC | BTTS | DNB | AH | CS | HTFT | CORNERS | CARDS
+  suspended  Boolean @default(false)
+  outcomes   Json
+}
+
+model Bet {
+  id              String   @id
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  channel         String   @default("ONLINE") // ONLINE | SHOP_POS | AGENT
+  betType         String   @default("MULTIPLE") // SINGLE | MULTIPLE | SYSTEM
+  stake           Float
+  totalOdds       Float
+  bonusPercent    Float    @default(0)
+  potentialPayout Float
+  cashoutValue    Float    @default(0)
+  cutOneEligible  Boolean  @default(false)
+  status          String   @default("OPEN") // OPEN | WON | LOST | CASHED_OUT | CUT1_PAID | VOID
+  legs            BetLeg[]
+  createdAt       DateTime @default(now())
+}
+
+model BetLeg {
+  id        String  @id @default(cuid())
+  betId     String
+  bet       Bet     @relation(fields: [betId], references: [id])
+  matchId   String
+  match     Match   @relation(fields: [matchId], references: [id])
+  market    String
+  selection String
+  odds      Float
+  isBanker  Boolean @default(false)
+  result    String  @default("PENDING") // PENDING | WON | LOST | VOID
+}
+
+model BookingCode {
+  code      String   @id
+  legs      Json
+  createdBy String   @default("SYSTEM")
+  createdAt DateTime @default(now())
+}
+
+model Agent {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  agentCode      String   @unique
+  commissionRate Float    @default(0.35)
+  ggrGenerated   Float    @default(0)
+  turnoverTotal  Float    @default(0)
+  shops          Shop[]
+}
+
+model Shop {
+  id           String @id @default(cuid())
+  agentId      String
+  agent        Agent  @relation(fields: [agentId], references: [id])
+  shopName     String
+  terminalCode String @unique
+  cashDrawer   Float  @default(50000)
+}
+
+model Coupon {
+  code          String   @id
+  bonusAmount   Float
+  pointsReward  Int      @default(0)
+  minDeposit    Float    @default(0)
+  rolloverMulti Float    @default(5)
+  maxUses       Int      @default(1000)
+  usedCount     Int      @default(0)
+  active        Boolean  @default(true)
+  expiresAt     DateTime
+}
+
+model Transaction {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  type          String   // DEPOSIT | WITHDRAWAL | BET_STAKE | BET_WIN | CASHOUT | BONUS_CREDIT | AGENT_COMM
+  walletBucket  String   @default("CASH") // CASH | BONUS | POINTS
+  amount        Float
+  balanceBefore Float
+  balanceAfter  Float
+  gateway       String   @default("INTERNAL") // PAYSTACK | FLUTTERWAVE | BANK_USSD | USDT_TRC20 | SHOP_CASH
+  reference     String   @unique
+  status        String   @default("COMPLETED")
+  createdAt     DateTime @default(now())
+}

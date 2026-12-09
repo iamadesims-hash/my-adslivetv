@@ -130,6 +130,7 @@ export interface User {
   name: string;
   role: "Guest" | "Registered User" | "Premium User" | "Moderator" | "Administrator";
   subscriptionPlan: "Free" | "Premium" | "VIP";
+  kycStatus?: "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
   stripeCustomerId?: string;
   cardLast4?: string;
   renewalDate?: string;
@@ -182,6 +183,12 @@ export interface StreamTransponder {
   fallbackMp4: string;
   protocol: "HLS" | "MUX";
   signedToken?: string;
+  playbackId?: string;
+  customDomain?: string;
+  muxPlaybackToken?: string;
+  muxPosterToken?: string;
+  muxStoryboardToken?: string;
+  muxDrmToken?: string;
 }
 
 export interface BettingAffiliate {
