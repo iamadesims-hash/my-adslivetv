@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AdSLiveTv Mux HLS Player</title>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@videojs/cdn@10/video.js"></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@videojs/cdn@10/media/mux-video.js"></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@videojs/cdn@10/extensions/mux-data.js"></script>
+  </head>
+  <body style="margin: 0; background: #000;">
+    <video-player>
+      <video-skin style="display: block; width: 100%; aspect-ratio: 16 / 9; --media-accent-color: #3b82f6;">
+        <mux-video
+          src="https://stream.mux.com/a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M.m3u8"
+          playback-id="a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M"
+          env-key="2n2i0u7j8vb5hma5qnesdjo1a"
+          playsinline
+          crossorigin="anonymous"
+        ></mux-video>
+        <mux-data
+          env-key="2n2i0u7j8vb5hma5qnesdjo1a"
+          metadata-video-title="AdSLiveTv Live Stream"
+        ></mux-data>
+      </video-skin>
+    </video-player>
+  </body>
+</html>

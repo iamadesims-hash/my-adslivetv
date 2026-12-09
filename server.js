@@ -411,6 +411,484 @@ const mockAffiliates = [
 ];
 
 const app = express();
+
+// === FORCE PLAYABLE HLS/MUX STREAM ON ALL MATCHES ===
+// === ADSGAMON SPORTSBOOK, SHOP POS, AGENT & ADMIN API ===
+// Unified AdSLiveTV Top-Level Auth, Paystack/Flutterwave Webhooks, VIP TV & Auto-Settlement Rewrite
+app.use((req, _res, next) => {
+  if (/^\/api\/(auth|webhooks|tv|settlement)(\/|$|\?)/.test(req.url)) {
+    req.url = `/api/adsgamon${req.url.slice(4)}`;
+  }
+  next();
+});
+app.use("/api/adsgamon", createAdSGamOnRouter(async () => {
+  const defaultMuxId = (process.env.ESPN_MUX_PLAYBACK_ID || "a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M").trim();
+  let items = Array.isArray(espnCache?.games) ? espnCache.games : [];
+  if (items.length === 0) {
+    const fresh = await fetchAllProviderGames();
+    items = fresh.games || [];
+    if (items.length > 0) {
+      espnCache = { ts: Date.now(), date: "live", games: items };
+    }
+  }
+  return items.map((g) => ({
+    id: `espn-${g.eventId}`,
+    league: g.league,
+    sport: g.sport,
+    status: g.state === "in" ? "LIVE" : g.state === "post" ? "FT" : "UPCOMING",
+    minute: g.status || "",
+    homeTeam: g.homeTeam,
+    awayTeam: g.awayTeam,
+    homeScore: Number(g.homeScore || 0),
+    awayScore: Number(g.awayScore || 0),
+    homeLogo: g.homeLogo || "",
+    awayLogo: g.awayLogo || "",
+    provider: g.provider || "ESPN",
+    playbackId: defaultMuxId,
+  }));
+}));
+
+app.use("/api/matches", (req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (payload) => {
+    if (Array.isArray(payload)) {
+      const espnMuxId = (process.env.ESPN_MUX_PLAYBACK_ID || process.env.MUX_PLAYBACK_ID || "a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M").trim();
+      const espnMuxHls = `https://stream.mux.com/${espnMuxId}.m3u8`;
+
+      const ch1Hls = (process.env.CH1_HLS_URL || "https://adslivetv.xyz/hls/ch1.m3u8").trim();
+      const ch2Hls = (process.env.CH2_HLS_URL || "https://adslivetv.xyz/hls/ch2.m3u8").trim();
+      const ch3Hls = (process.env.CH3_HLS_URL || "https://adslivetv.xyz/hls/ch3.m3u8").trim();
+      const ch4Hls = (process.env.CH4_HLS_URL || "https://adslivetv.xyz/hls/ch4.m3u8").trim();
+
+      // Secondary Mux / Cloudflare backup URL (placed last; falls back to espnMuxHls if placeholder is still set)
+      const rawBackupUrl = (process.env.CLOUDFLARE_BACKUP_HLS_URL || "").trim();
+      const ch2MuxId = (process.env.CH2_MUX_PLAYBACK_ID || "").trim();
+      const hasValidBackup =
+        rawBackupUrl.includes(".m3u8") && !rawBackupUrl.includes("your_second_mux_or_cloudflare_playback_id");
+      const backupPlaybackId =
+        ch2MuxId && !ch2MuxId.includes("your_second_mux") ? ch2MuxId : espnMuxId;
+      const backupHls = hasValidBackup ? rawBackupUrl : espnMuxHls;
+
+      const selfHlsLive =
+        fs.existsSync("/var/www/adslivetv-hls/live.m3u8") &&
+        Date.now() - fs.statSync("/var/www/adslivetv-hls/live.m3u8").mtimeMs < 15000;
+      const selfHlsUrl = (process.env.SELF_HOSTED_HLS_URL || "https://adslivetv.xyz/hls/live.m3u8").trim();
+      const espnPrimaryHls = selfHlsLive ? selfHlsUrl : espnMuxHls;
+
+      // 1. Inject all live ESPN fixtures at the very top of /api/matches
+      const existingIds = new Set(payload.map((m) => String(m.id)));
+      const espnItems = typeof espnCache !== "undefined" && Array.isArray(espnCache?.games) ? espnCache.games : [];
+      const mappedEspn = espnItems
+        .filter((g) => !existingIds.has(`espn-${g.eventId}`))
+        .map((g) => ({
+          id: `espn-${g.eventId}`,
+          homeTeam: g.homeTeam,
+          awayTeam: g.awayTeam,
+          homeScore: Number(g.homeScore || 0),
+          awayScore: Number(g.awayScore || 0),
+          homeLogo: g.homeLogo || "",
+          awayLogo: g.awayLogo || "",
+          league: g.league,
+          status: g.state === "in" ? "LIVE" : g.state === "post" ? "FT" : "UPCOMING",
+          minute: g.status || "",
+          kickoffTime: g.date,
+          watchUrl: g.watchUrl,
+          streamProvider: "ESPN",
+          playbackId: espnMuxId,
+          streamUrl: espnPrimaryHls,
+          transponders: [],
+        }));
+
+      const combined = [...mappedEspn, ...payload];
+
+      // 2. Order transponders: ESPN_MUX first -> ch1 -> ch2 -> ch3 -> ch4 -> Backup Mux/Cloudflare last
+      payload = combined.map((m) => {
+        const matchId = m.id || "live";
+        const orderedTps = [
+          {
+            id: `espn-mux-${matchId}`,
+            name: selfHlsLive ? "ESPN+ Direct Live Ultra HD" : "ESPN+ Ultra HD",
+            network: "ESPN+ CDN",
+            quality: "1080p60 High Ultra HD",
+            language: "EN",
+            url: espnPrimaryHls,
+            streamUrl: espnPrimaryHls,
+            playbackId: espnMuxId,
+            tierRequired: "free",
+            region: "Global",
+          },
+          {
+            id: `ch1-hls-${matchId}`,
+            name: "AdSLiveTv CH1",
+            network: "AdSLiveTv HLS",
+            quality: "1080p60 High Ultra HD",
+            language: "EN",
+            url: ch1Hls,
+            streamUrl: ch1Hls,
+            playbackId: espnMuxId,
+            tierRequired: "free",
+            region: "Global",
+          },
+          {
+            id: `ch2-hls-${matchId}`,
+            name: "AdSLiveTv CH2",
+            network: "AdSLiveTv HLS",
+            quality: "1080p60 High Ultra HD",
+            language: "EN",
+            url: ch2Hls,
+            streamUrl: ch2Hls,
+            playbackId: espnMuxId,
+            tierRequired: "free",
+            region: "Global",
+          },
+          {
+            id: `ch3-hls-${matchId}`,
+            name: "AdSLiveTv CH3",
+            network: "AdSLiveTv HLS",
+            quality: "1080p60 High Ultra HD",
+            language: "EN",
+            url: ch3Hls,
+            streamUrl: ch3Hls,
+            playbackId: espnMuxId,
+            tierRequired: "free",
+            region: "Global",
+          },
+          {
+            id: `ch4-hls-${matchId}`,
+            name: "AdSLiveTv CH4",
+            network: "AdSLiveTv HLS",
+            quality: "1080p60 High Ultra HD",
+            language: "EN",
+            url: ch4Hls,
+            streamUrl: ch4Hls,
+            playbackId: espnMuxId,
+            tierRequired: "free",
+            region: "Global",
+          },
+          {
+            id: `mux-backup-${matchId}`,
+            name: "Global Backup CDN",
+            network: "Mux / Cloudflare",
+            quality: "1080p Ultra HD",
+            language: "EN",
+            url: backupHls,
+            streamUrl: backupHls,
+            playbackId: backupPlaybackId,
+            tierRequired: "free",
+            region: "Global",
+          },
+        ];
+
+        return {
+          ...m,
+          streamProvider: "ESPN",
+          playbackId: espnMuxId,
+          streamUrl: espnPrimaryHls,
+          transponders: orderedTps,
+        };
+      });
+
+      const rank = { LIVE: 0, UPCOMING: 1, FT: 2 };
+      payload.sort((a, b) => (rank[a.status] ?? 1) - (rank[b.status] ?? 1));
+    }
+    return origJson(payload);
+  };
+  next();
+});
+// === ESPN SCOREBOARD & WATCH URL WIRING ===
+import { fetchEspnGames } from "./scripts/fetch-espn-scoreboard.mjs";
+import { fetchAllProviderGames } from "./scripts/fetch-multi-sports.mjs";
+import { createAdSGamOnRouter } from "./server/adsgamon/routes.js";
+
+let espnCache = { ts: 0, date: "", games: [] };
+
+async function getCachedEspnGames(dateStr) {
+  const key = dateStr || new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  if (espnCache.date === key && Date.now() - espnCache.ts < 30000 && espnCache.games.length > 0) {
+    return espnCache.games;
+  }
+  const { games } = await fetchAllProviderGames();
+  espnCache = { ts: Date.now(), date: key, games };
+  return games;
+}
+
+app.get("/api/espn/scoreboard", async (req, res) => {
+  try {
+    const dateParam = typeof req.query.date === "string" ? req.query.date.replace(/[^0-9]/g, "") : undefined;
+    const games = await getCachedEspnGames(dateParam);
+    const defaultMuxPlaybackId = (process.env.MUX_PLAYBACK_ID || "a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M").trim();
+    const enriched = games.map((g) => ({
+      ...g,
+      muxPlaybackId: defaultMuxPlaybackId,
+      muxHlsUrl: `https://stream.mux.com/${defaultMuxPlaybackId}.m3u8`,
+    }));
+    res.json({ ok: true, count: enriched.length, games: enriched });
+
+
+// === 30-SECOND ESPN BACKGROUND CACHE WARMER ===
+async function warmEspnScoreboardCache() {
+  try {
+    const key = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const { games } = await fetchAllProviderGames();
+    if (Array.isArray(games) && games.length > 0) {
+      espnCache = { ts: Date.now(), date: key, games };
+    }
+  } catch (err) {
+    console.error("[ESPN Cache Warmer]", err.message);
+  }
+}
+setTimeout(warmEspnScoreboardCache, 2000);
+setInterval(warmEspnScoreboardCache, 30000);
+
+// === ESPN MATCHES MERGE MIDDLEWARE ===
+app.use("/api/matches", async (req, res, next) => {
+  let espnMatches = [];
+  try {
+    const rawGames = await getCachedEspnGames();
+    const defaultMuxId = (process.env.MUX_PLAYBACK_ID || "a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M").trim();
+    const selfHlsLive =
+      fs.existsSync("/var/www/adslivetv-hls/live.m3u8") &&
+      Date.now() - fs.statSync("/var/www/adslivetv-hls/live.m3u8").mtimeMs < 15000;
+    const selfHlsUrl = (process.env.SELF_HOSTED_HLS_URL || "https://adslivetv.xyz/hls/live.m3u8").trim();
+
+    espnMatches = rawGames.map((g) => {
+      const muxUrl = `https://stream.mux.com/${defaultMuxId}.m3u8`;
+      const primaryUrl = selfHlsLive ? selfHlsUrl : muxUrl;
+      const transponders = [];
+
+      if (selfHlsLive) {
+        transponders.push({
+          id: `live-hls-${g.eventId}`,
+          name: "AdSLiveTv Direct Live (1080p60)",
+          network: "AdSLiveTv Broadcast Node",
+          quality: "1080p60",
+          language: "EN",
+          url: selfHlsUrl,
+          streamUrl: selfHlsUrl,
+          tierRequired: "free",
+          region: "Global",
+        });
+      }
+
+      transponders.push({
+        id: `mux-espn-${g.eventId}`,
+        name: `${g.league} • Mux Global HLS`,
+        network: g.broadcasts?.[0]?.network || g.broadcasts?.[0]?.names?.[0] || "Mux CDN",
+        quality: "1080p60",
+        language: "EN",
+        url: muxUrl,
+        streamUrl: muxUrl,
+        playbackId: defaultMuxId,
+        tierRequired: "free",
+        region: "Global",
+      });
+
+      if (g.watchUrl) {
+        transponders.push({
+          id: `espn-watch-${g.eventId}`,
+          name: `ESPN Official (${g.espnPlaybackId})`,
+          network: "ESPN Watch",
+          quality: "HD",
+          language: "EN",
+          url: g.watchUrl,
+          streamUrl: g.watchUrl,
+          external: true,
+          tierRequired: "free",
+          region: "Global",
+        });
+      }
+
+      const normalizedStatus =
+        g.state === "in" ? "LIVE" : g.state === "post" ? "FT" : "UPCOMING";
+
+      return {
+        id: `espn-${g.eventId}`,
+        espnEventId: g.eventId,
+        espnPlaybackId: g.espnPlaybackId,
+        watchUrl: g.watchUrl,
+        league: g.league || "ESPN Live",
+        sport: g.sport || "soccer",
+        homeTeam: g.homeTeam,
+        awayTeam: g.awayTeam,
+        homeScore: Number(g.homeScore) || 0,
+        awayScore: Number(g.awayScore) || 0,
+        status: normalizedStatus,
+        time: g.status || "Scheduled",
+        kickoff: g.date,
+        streamProvider: selfHlsLive ? "HLS" : "MUX",
+        playbackId: defaultMuxId,
+        streamUrl: primaryUrl,
+        transponders,
+      };
+    });
+  } catch (err) {
+    console.error("[ESPN /api/matches merge error]:", err.message);
+  }
+
+  const origJson = res.json.bind(res);
+  res.json = (payload) => {
+    if (Array.isArray(payload)) {
+      const existingKeys = new Set(
+        payload.map((m) => `${(m.homeTeam || "").toLowerCase()}::${(m.awayTeam || "").toLowerCase()}`)
+      );
+      const uniqueEspn = espnMatches.filter(
+        (em) => !existingKeys.has(`${(em.homeTeam || "").toLowerCase()}::${(em.awayTeam || "").toLowerCase()}`)
+      );
+      return origJson([...payload, ...uniqueEspn]);
+    }
+    return origJson(payload);
+  };
+  next();
+});
+
+
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+
+
+// === SELF-HOSTED HLS TRANSPONDER ===
+const SELF_HLS_FILE = "/var/www/adslivetv-hls/live.m3u8";
+const SELF_HLS_PUBLIC_URL = (process.env.SELF_HOSTED_HLS_URL || "https://adslivetv.xyz/hls/live.m3u8").trim();
+
+app.use("/hls", express.static("/var/www/adslivetv-hls", { setHeaders: (res) => { res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate"); res.setHeader("Access-Control-Allow-Origin", "*"); } }));
+
+
+
+// === ADMIN BROADCAST TELEMETRY ENDPOINT ===
+app.get("/api/admin/broadcast-info", (req, res) => {
+  const hlsDir = "/var/www/adslivetv-hls";
+  const playlistPath = `${hlsDir}/live.m3u8`;
+  let isLive = false;
+  let lastUpdated = null;
+  let segmentCount = 0;
+
+  try {
+    if (fs.existsSync(playlistPath)) {
+      const stat = fs.statSync(playlistPath);
+      lastUpdated = new Date(stat.mtimeMs).toISOString();
+      isLive = (Date.now() - stat.mtimeMs) < 15000;
+      segmentCount = fs.readdirSync(hlsDir).filter((f) => f.endsWith(".ts")).length;
+    }
+  } catch {
+    // Ignore filesystem race conditions during segment rotation
+  }
+
+  res.json({
+    ok: true,
+    isLive,
+    rtmpUrl: (process.env.SELF_HOSTED_RTMP_URL || "rtmp://93.127.141.254:1935/live").trim(),
+    streamKey: (process.env.SELF_HOSTED_STREAM_KEY || "").trim(),
+    hlsUrl: (process.env.SELF_HOSTED_HLS_URL || "https://adslivetv.xyz/hls/live.m3u8").trim(),
+    muxPlaybackId: (process.env.MUX_PLAYBACK_ID || "").trim(),
+    segmentCount,
+    lastUpdated,
+  });
+});
+
+app.get("/api/live/status", (req, res) => {
+  const isLive = fs.existsSync(SELF_HLS_FILE) && (Date.now() - fs.statSync(SELF_HLS_FILE).mtimeMs) < 15000;
+  res.json({
+    ok: true,
+    isLive,
+    hlsUrl: SELF_HLS_PUBLIC_URL,
+    rtmpUrl: process.env.SELF_HOSTED_RTMP_URL || "rtmp://93.127.141.254:1935/live",
+  });
+});
+
+app.use("/api/matches", (req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (payload) => {
+    const isLive = fs.existsSync(SELF_HLS_FILE) && (Date.now() - fs.statSync(SELF_HLS_FILE).mtimeMs) < 15000;
+    if (Array.isArray(payload) && isLive) {
+      const liveTp = {
+        id: "adslivetv-live-hls",
+        name: "AdSLiveTv Direct Live (1080p)",
+        network: "AdSLiveTv Broadcast Node",
+        quality: "1080p60",
+        language: "EN",
+        url: SELF_HLS_PUBLIC_URL,
+        streamUrl: SELF_HLS_PUBLIC_URL,
+        tierRequired: "free",
+        region: "Global",
+      };
+      payload = payload.map((m) => {
+        const existing = Array.isArray(m.transponders) ? m.transponders : [];
+        const filtered = existing.filter((t) => t.id !== "adslivetv-live-hls");
+        return {
+          ...m,
+          streamProvider: "HLS",
+          streamUrl: SELF_HLS_PUBLIC_URL,
+          transponders: [liveTp, ...filtered],
+        };
+      });
+    }
+    return origJson(payload);
+  };
+  next();
+});
+
+
+
+// === MUX HLS STREAM WIRING ===
+const MUX_DEFAULT_PLAYBACK_ID = (process.env.MUX_PLAYBACK_ID || "a4nOgmxGWg6gULfcBbAa00gXyfcwPnAFldF8RdsNyk8M").trim();
+const MUX_DATA_ENV_KEY = (process.env.MUX_ENV_KEY || "2n2i0u7j8vb5hma5qnesdjo1a").trim();
+
+function buildMuxHlsTransponder(playbackId = MUX_DEFAULT_PLAYBACK_ID) {
+  const id = (playbackId || MUX_DEFAULT_PLAYBACK_ID).trim();
+  return {
+    id: `mux-${id}`,
+    name: "AdSLiveTv Mux HLS",
+    network: "Mux Global CDN",
+    quality: "1080p60",
+    language: "EN",
+    url: `https://stream.mux.com/${id}.m3u8`,
+    streamUrl: `https://stream.mux.com/${id}.m3u8`,
+    playbackId: id,
+    tierRequired: "free",
+    region: "Global",
+  };
+}
+
+app.get("/api/mux/config", (req, res) => {
+  const playbackId = MUX_DEFAULT_PLAYBACK_ID;
+  res.json({
+    ok: true,
+    environmentName: process.env.MUX_ENV_NAME || "AdSLiveTv",
+    environmentId: process.env.MUX_ENV_ID || "thpqn5",
+    envKey: MUX_DATA_ENV_KEY,
+    playbackId,
+    hlsUrl: `https://stream.mux.com/${playbackId}.m3u8`,
+  });
+});
+
+app.use("/api/matches", (req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (payload) => {
+    if (Array.isArray(payload) && MUX_DEFAULT_PLAYBACK_ID) {
+      const muxTp = buildMuxHlsTransponder(MUX_DEFAULT_PLAYBACK_ID);
+      payload = payload.map((m) => {
+        const pbId = m.playbackId || MUX_DEFAULT_PLAYBACK_ID;
+        const hlsUrl = `https://stream.mux.com/${pbId}.m3u8`;
+        const existing = Array.isArray(m.transponders) ? m.transponders : [];
+        const hasMux = existing.some((t) => (t.url || t.streamUrl || "").includes("stream.mux.com"));
+        return {
+          ...m,
+          playbackId: pbId,
+          streamProvider: m.streamProvider || "MUX",
+          streamUrl: m.streamUrl || hlsUrl,
+          transponders: hasMux ? existing : [muxTp, ...existing],
+        };
+      });
+    }
+    return origJson(payload);
+  };
+  next();
+});
+
+
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "2mb" }));
 
@@ -605,7 +1083,7 @@ const streamTransponders = [
   {
     id: "espn-plus",
     name: "ESPN+",
-    quality: "1080p Low-Latency",
+    quality: "1080p60 High Ultra HD",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
     fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
     protocol: "MUX",

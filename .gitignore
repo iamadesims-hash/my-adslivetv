@@ -1,8 +1,16 @@
-node_modules/
+
+*.bak*
+*.bak.*
 build/
-dist/
 coverage/
+dist/
 .DS_Store
-*.log
+.env
 .env*
+.env.*
 !.env.example
+*.log
+node_modules/
+# Secrets, Backups & Runtime Ledger
+server/data/*.json
+server/data/*.tmp

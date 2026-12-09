@@ -1,3 +1,8 @@
+import { UnifiedAppNavigator } from "./components/navigation/UnifiedAppNavigator";
+import { EnhancedLiveNotifications } from "./components/notifications/EnhancedLiveNotifications";
+import { AdSLiveTvAccountBar } from "./components/tv/AdSLiveTvAccountBar";
+import { OperationsPortal } from "./components/operations/OperationsPortal";
+import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import React, { useState, useEffect, useRef } from "react";
 import { 
   Play, 
@@ -52,8 +57,16 @@ import {
   StreamTransponder
 } from "./types";
 import { HlsVideoPlayer } from "./components/HlsVideoPlayer";
+import { MuxVideoPlayer } from "./components/MuxVideoPlayer";
+import { EspnVideoPlayer } from "./components/EspnVideoPlayer";
 
 export default function App() {
+  if (typeof window !== "undefined" && window.location.pathname.startsWith("/operations")) {
+    const p = window.location.pathname;
+    const desk = p.includes("/agent") ? "agent" : p.includes("/admin") ? "admin" : "shop";
+    return <OperationsPortal initialDesk={desk} />;
+  }
+
   // STATE MANAGEMENT
   const [matches, setMatches] = useState<Match[]>([]);
   const [activeMatch, setActiveMatch] = useState<Match | null>(null);
@@ -1064,8 +1077,37 @@ export default function App() {
     setTimeout(() => setCopiedRefLink(false), 2500);
   };
 
+  const [isRtmpOnAir, setIsRtmpOnAir] = useState(false);
+  const [rtmpHlsUrl, setRtmpHlsUrl] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    const checkLiveStatus = async () => {
+      try {
+        const res = await fetch("/api/live/status", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active) {
+          setIsRtmpOnAir(Boolean(data?.isLive));
+          if (data?.hlsUrl) setRtmpHlsUrl(String(data.hlsUrl));
+        }
+      } catch {
+        // Ignore transient network errors during polling
+      }
+    };
+    checkLiveStatus();
+    const timer = window.setInterval(checkLiveStatus, 8000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   return (
     <div className="min-h-screen bg-brand-bg text-white font-sans selection:bg-primary-blue selection:text-white flex flex-col">
+      <EnhancedLiveNotifications />
+      <UnifiedAppNavigator />
+      <AdSLiveTvAccountBar />
       
       {/* GLOBAL DISPATCH / FCM BROADCAST PUSH BANNERS */}
       {activeBroadcast && dismissedBroadcastId !== activeBroadcast.id && (
@@ -1100,6 +1142,21 @@ export default function App() {
       {/* BRAND HEADER BAR */}
       <header className="sticky top-0 z-40 bg-brand-dark/95 backdrop-blur-md border-b border-white/5 py-4 px-4 sm:px-6 flex items-center justify-between transition-all">
         <div className="flex items-center gap-3">
+          {isRtmpOnAir && (
+            <a
+              href={rtmpHlsUrl || "/hls/live.m3u8"}
+              target="_blank"
+              rel="noreferrer"
+              title="Direct RTMP-to-HLS Broadcast Active"
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/20 border border-red-500/60 text-red-400 text-xs font-extrabold tracking-wider uppercase shadow-[0_0_15px_rgba(239,68,68,0.35)]"
+            >
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+              </span>
+              LIVE ON-AIR
+            </a>
+          )}
           <div className="bg-primary-blue hover:bg-primary-blue/80 text-white p-2 rounded-lg flex items-center justify-center transition-all cursor-pointer" onClick={() => setActiveTab("stream")}>
             <Tv className="w-6 h-6 animate-pulse" />
           </div>
@@ -1163,7 +1220,7 @@ export default function App() {
             onClick={() => setActiveTab("partners")}
             className={`px-4 py-2 rounded-lg transition-all ${activeTab === "partners" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white"}`}
           >
-            🎯 Betting Partner Rates
+            ⚡ AdSGamOn Betting
           </button>
         </nav>
 
@@ -1233,11 +1290,12 @@ export default function App() {
         <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
         <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
-        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md ${activeTab === "partners" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🎯 Betting</button>
+        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md ${activeTab === "partners" ? "bg-white/15 text-white" : "text-zinc-400"}`}>⚡ AdSGamOn</button>
       </div>
 
       {/* MAIN CONTAINER */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col gap-6">
+
 
         {/* HERO REALtime NOTIFICATION TICKS OR PROMO banner */}
         <div className="bg-gradient-to-r from-primary-blue/30 via-brand-dark to-secondary-green/20 rounded-xl p-4 border border-white/5 flex flex-col md:flex-row items-center justify-between gap-4">
@@ -1470,6 +1528,36 @@ export default function App() {
                         ></iframe>
                       </div>
                     ) : (
+                      (() => {
+                        const tp = activeTransponder as { url?: string; streamUrl?: string; playbackId?: string } | null;
+                        const tpUrl = tp?.url || tp?.streamUrl || (tp?.playbackId ? `https://stream.mux.com/${tp.playbackId}.m3u8` : undefined);
+                        const muxSrc =
+                          tpUrl?.includes("stream.mux.com")
+                            ? tpUrl
+                            : activeMatch.playbackId
+                            ? `https://stream.mux.com/${activeMatch.playbackId}.m3u8`
+                            : activeMatch.streamUrl?.includes("stream.mux.com")
+                            ? activeMatch.streamUrl
+                            : undefined;
+                        const isMux =
+                          !Boolean(sleepMood?.locked) &&
+                          (activeMatch.streamProvider === "MUX" ||
+                            Boolean(activeMatch.playbackId) ||
+                            Boolean(muxSrc));
+                        return !Boolean(sleepMood?.locked) ? (
+                          <EspnVideoPlayer
+                            match={activeMatch}
+                            src={muxSrc}
+                            playbackId={activeMatch.playbackId}
+                            watchUrl={(activeMatch as any).watchUrl}
+                            title={`${activeMatch.homeTeam} vs ${activeMatch.awayTeam}`}
+                            league={activeMatch.league}
+                            status={activeMatch.status}
+                            transponders={transponders}
+                            activeTransponder={activeTransponder}
+                            onSelectTransponder={handleSelectTransponder}
+                          />
+                        ) : (
                       <HlsVideoPlayer
                         match={activeMatch}
                         transponders={transponders}
@@ -1489,6 +1577,8 @@ export default function App() {
                         streamResolution={streamResolution}
                         onResolutionChange={setStreamResolution}
                       />
+                        );
+                      })()
                     )}
                   </div>
 
@@ -1677,12 +1767,12 @@ export default function App() {
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-primary-blue">{activeMatch.homeTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.home.formation} Formation</span>
+                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.home?.formation || 'Standard'} Formation</span>
                             </div>
                             
-                            {activeMatch.home.startingXI && activeMatch.home.startingXI.length > 0 ? (
+                            {activeMatch.lineups?.home?.startingXI && activeMatch.lineups?.home?.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.home.startingXI.map((player, idx) => (
+                                {activeMatch.lineups?.home?.startingXI.map((player, idx) => (
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -1702,12 +1792,12 @@ export default function App() {
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-secondary-green">{activeMatch.awayTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.away.formation} Formation</span>
+                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.away?.formation || 'Standard'} Formation</span>
                             </div>
                             
-                            {activeMatch.away.startingXI && activeMatch.away.startingXI.length > 0 ? (
+                            {activeMatch.lineups?.away?.startingXI && activeMatch.lineups?.away?.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.away.startingXI.map((player, idx) => (
+                                {activeMatch.lineups?.away?.startingXI.map((player, idx) => (
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -2629,57 +2719,8 @@ export default function App() {
 
         {/* ---------------- 6. TAB: SPORTS BETTING AFFILIATES ---------------- */}
         {activeTab === "partners" && (
-          <div className="space-y-6">
-            <div className="max-w-xl space-y-2">
-              <h3 className="text-xl sm:text-2xl font-bold font-display">Betting Partner Rates & Promocodes</h3>
-              <p className="text-xs text-zinc-400">
-                Official affiliate integration module. Enjoy the best soccer rates without direct gambling operations.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {affiliates.map((aff) => (
-                <div key={aff.id} className="bg-brand-dark p-5 rounded-2xl border border-white/5 hover:border-white/10 transition-all flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center pb-2 border-b border-white/5">
-                      <span className="text-sm font-bold text-white tracking-widest">{aff.name} Premium Affiliate</span>
-                      <span className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">ACTIVE LINK</span>
-                    </div>
-                    <img src={aff.logo} alt="" className="w-12 h-12 object-cover rounded-xl border border-white/10" />
-                    <div>
-                      <p className="text-sm font-medium text-white">{aff.bannerUrl}</p>
-                      <p className="text-xs text-zinc-400 mt-1">Unlock credits instantly by punching our promo during registration details.</p>
-                    </div>
-                    <div className="bg-black/40 border p-3 rounded-lg border-white/10 flex items-center justify-between text-xs">
-                      <span className="text-zinc-400 font-mono">AFFILIATE PROMO CODE:</span>
-                      <span className="font-mono font-bold text-primary-blue text-sm">{aff.promoCode}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-white/5 flex flex-wrap gap-4 items-center justify-between text-xs font-mono">
-                    <div className="flex gap-4 text-zinc-500 text-[10px]">
-                      <span>👤 Clicks tracked: <b>{aff.clicks}</b></span>
-                      <span>💰 Commissions: <b>{aff.conversions} conversion points</b></span>
-                    </div>
-                    
-                    <button 
-                      id={`btn-partner-click-${aff.id}`}
-                      onClick={() => handleClickAffiliate(aff.id, aff.targetUrl)}
-                      className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-brand-dark rounded-xl font-bold text-xs transition-transform hover:scale-103"
-                    >
-                      Visit Partner Campaign
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-zinc-950 p-4 rounded-xl border border-white/5 text-center">
-              <span className="text-[10px] font-mono text-zinc-500 block">RESPONSIBLE SPOKESSMANSHIP POLICY</span>
-              <p className="text-[11px] text-zinc-400 max-w-lg mx-auto mt-1">
-                AdSLiveTv remains completely independent from direct legal betting operations list. Direct users must be 18+ and adhere to domestic terms and limitations rules.
-              </p>
-            </div>
+          <div className="space-y-4">
+            <AdSGamOnHub />
           </div>
         )}
 
@@ -3360,16 +3401,15 @@ export default function App() {
       {/* 3. Floating Picture-in-Picture mode */}
       {activeTab !== "stream" && activeMatch && isPlayoutActive && (
         <div className="fixed bottom-4 right-4 z-50 w-72 sm:w-80 bg-zinc-950/95 border border-white/10 rounded-xl overflow-hidden shadow-2xl flex flex-col transition-all duration-300">
-          
           {/* Micro Custom Header */}
           <div className="bg-brand-dark px-3 py-2 border-b border-white/5 flex items-center justify-between text-[11px] font-mono select-none">
-            <div className="flex items-center gap-1.5 max-w-[80%]">
+            <div className="flex items-center gap-1.5 max-w-[78%]">
               <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping inline-block"></span>
               <span className="text-zinc-400 shrink-0">PiP Player:</span>
               <span className="text-white font-bold truncate">{activeMatch.homeTeam} vs {activeMatch.awayTeam}</span>
             </div>
             <div className="flex items-center gap-2">
-              <button 
+              <button
                 onClick={() => {
                   setActiveTab("stream");
                   setIsPlayoutActive(true);
@@ -3378,92 +3418,35 @@ export default function App() {
                 title="Maximize Player"
                 className="text-zinc-400 hover:text-white transition-all cursor-pointer"
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                ↗
               </button>
-              <button 
+              <button
                 onClick={() => setIsPlayoutActive(false)}
-                title="Stop PiP"
-                className="text-zinc-400 hover:text-red-400 font-bold text-xs transition-all cursor-pointer"
+                title="Close PiP"
+                className="text-zinc-400 hover:text-red-400 transition-all cursor-pointer"
               >
                 ✕
               </button>
             </div>
           </div>
-          
-          {/* Miniature Canvas */}
-          <div className="aspect-video relative bg-black flex flex-col justify-center items-center overflow-hidden">
-            {sleepMood?.locked ? (
-              <div className="text-center p-3 space-y-1.5 select-none">
-                <span className="bg-amber-500/15 border border-amber-500/30 text-amber-300 px-2 py-0.5 rounded text-[9px] font-mono font-bold inline-block">
-                  🌙 SLEEPMOOD ACTIVE
-                </span>
-                <p className="text-[10px] text-zinc-300 font-sans leading-tight">
-                  Upgrade account or unlock free via referrals.
-                </p>
-                <div className="flex justify-center gap-1.5 pt-1">
-                  <button
-                    onClick={() => setActiveTab("vip")}
-                    className="text-[9px] bg-amber-500 text-zinc-950 font-extrabold px-2 py-0.5 rounded cursor-pointer"
-                  >
-                    Upgrade
-                  </button>
-                  <button
-                    onClick={() => {
-                      fetchSleepMoodAndReferrals();
-                      setReferralModalOpen(true);
-                    }}
-                    className="text-[9px] bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold px-2 py-0.5 rounded cursor-pointer"
-                  >
-                    Referrals
-                  </button>
-                </div>
-              </div>
-            ) : isTrailerPlaying && activeTrailer ? (
-              // Mini trailer slide
-              <div className="w-full h-full relative" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.8)), url(${activeTrailer.scenes[currentTrailerSceneIdx]?.image})`, backgroundSize: "cover", backgroundPosition: "center" }}>
-                <div className="absolute inset-0 p-3 flex flex-col justify-between text-left">
-                  <span className="bg-indigo-600 text-white text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider w-fit font-mono">🎥 AI TRAILER</span>
-                  <div>
-                    <h5 className="text-[10px] font-bold text-white tracking-wide truncate">{activeTrailer.scenes[currentTrailerSceneIdx]?.title}</h5>
-                    <p className="text-[9px] text-zinc-400 line-clamp-2 mt-0.5 font-sans italic">"{activeTrailer.scenes[currentTrailerSceneIdx]?.description}"</p>
-                  </div>
-                  {/* progress bar */}
-                  <div className="w-full bg-white/10 h-0.5 rounded-full overflow-hidden">
-                    <div className="bg-indigo-500 h-full" style={{ width: `${((currentTrailerSceneIdx + 1) / activeTrailer.scenes.length) * 100}%` }}></div>
-                  </div>
-                </div>
-              </div>
-            ) : activeMatch.status === MatchStatus.FINISHED && activeMatch.highlightsUrl ? (
-              // Mini highlights iframe
-              <div className="w-full h-full">
-                <iframe 
-                  className="w-full h-full pointer-events-none"
-                  src={`${activeMatch.highlightsUrl}?controls=0&mute=1&autoplay=1`}
-                  title="PiP Highlights"
-                ></iframe>
-              </div>
-            ) : (
-              // Mini live HLS transponder status
-              <div className="w-full h-full bg-cover bg-center flex flex-col items-center justify-center p-2 relative" style={{ backgroundImage: "linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0.85)), url('https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=400&fit=crop')" }}>
-                <div className="text-center p-1 font-mono space-y-1">
-                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                  <p className="text-[10px] text-emerald-400 font-bold tracking-wider">
-                    {activeTransponder?.name || activeMatch.streamProvider} LIVE
-                  </p>
-                  <p className="text-[8px] text-zinc-400">{streamResolution} • HLS Adaptive</p>
-                </div>
-              </div>
-            )}
-          </div>
-          
+
+          {/* Live ESPN / Mux / HLS Video Stage inside PiP */}
+          <EspnVideoPlayer
+            isPip
+            match={activeMatch}
+            src={activeTransponder?.streamUrl || activeMatch.streamUrl}
+            playbackId={activeMatch.playbackId}
+            transponders={transponders}
+            activeTransponder={activeTransponder}
+          />
+
           {/* Micro Footer control */}
           <div className="bg-brand-dark px-3 py-1.5 flex items-center justify-between text-[10px] select-none text-zinc-400 font-sans border-t border-white/5">
             <span>{activeMatch.homeTeam} {activeMatch.homeScore} - {activeMatch.awayScore} {activeMatch.awayTeam}</span>
-            <span className="font-mono text-zinc-500">{activeMatch.status === MatchStatus.LIVE ? `${activeMatch.minute}'` : activeMatch.status}</span>
+            <span className="text-emerald-400 font-mono">HLS LIVE</span>
           </div>
         </div>
       )}
-      {/* --- END OVERLAYS --- */}
 
     </div>
   );
