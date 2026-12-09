@@ -614,7 +614,6 @@ app.use("/api/matches", (req, res, next) => {
 // === ESPN SCOREBOARD & WATCH URL WIRING ===
 import { fetchEspnGames } from "./scripts/fetch-espn-scoreboard.mjs";
 import { fetchAllProviderGames } from "./scripts/fetch-multi-sports.mjs";
-import { createAdSGamOnRouter } from "./server/adsgamon/routes.js";
 
 let espnCache = { ts: 0, date: "", games: [] };
 

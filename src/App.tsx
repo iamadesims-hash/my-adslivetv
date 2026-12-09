@@ -1,3 +1,6 @@
+import { NotificationCenter } from "./components/NotificationCenter";
+import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
+import { KycLoginPopup } from "./components/KycLoginPopup";
 import { UnifiedAppNavigator } from "./components/navigation/UnifiedAppNavigator";
 import { EnhancedLiveNotifications } from "./components/notifications/EnhancedLiveNotifications";
 import { AdSLiveTvAccountBar } from "./components/tv/AdSLiveTvAccountBar";
@@ -56,31 +59,22 @@ import {
   StreamTransponder
 } from "./types";
 import { HlsVideoPlayer } from "./components/HlsVideoPlayer";
-<<<<<<< HEAD
 import { MuxVideoPlayer } from "./components/MuxVideoPlayer";
 import { EspnVideoPlayer } from "./components/EspnVideoPlayer";
 
-export default function App() {
+export default function App({
+  authToken: sharedAuthToken,
+  onAuthTokenChange,
+}: {
+  authToken?: string | null;
+  onAuthTokenChange?: (tok: string | null) => void;
+} = {}) {
   if (typeof window !== "undefined" && window.location.pathname.startsWith("/operations")) {
     const p = window.location.pathname;
     const desk = p.includes("/agent") ? "agent" : p.includes("/admin") ? "admin" : "shop";
     return <OperationsPortal initialDesk={desk} />;
   }
 
-=======
-import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
-import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
-import { NotificationCenter } from "./components/NotificationCenter";
-import { KycLoginPopup } from "./components/KycLoginPopup";
-import { goBackPage, hasPreviousAppRoute, navigateToPath } from "./utils/navigation";
-
-interface AppProps {
-  authToken?: string | null;
-  onAuthTokenChange?: (token: string | null) => void;
-}
-
-export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: AppProps = {}) {
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
   // STATE MANAGEMENT
   const [matches, setMatches] = useState<Match[]>([]);
   const [activeMatch, setActiveMatch] = useState<Match | null>(null);
@@ -129,6 +123,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   ]);
   const [newChatInput, setNewChatInput] = useState("");
 
+  const navigateToPath = (targetPath: string) => {
+    if (typeof window !== "undefined") {
+      window.history.pushState({}, "", targetPath);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+  };
   const [localAuthToken, setLocalAuthToken] = useState<string | null>(null);
   const activeAuthToken = sharedAuthToken !== undefined ? sharedAuthToken : localAuthToken;
   const updateAuthToken = (tok: string | null) => {
@@ -1061,7 +1061,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       )}
 
       {/* BRAND HEADER BAR */}
-<<<<<<< HEAD
       <header className="sticky top-0 z-40 bg-brand-dark/95 backdrop-blur-md border-b border-white/5 py-4 px-4 sm:px-6 flex items-center justify-between transition-all">
         <div className="flex items-center gap-3">
           {isRtmpOnAir && (
@@ -1078,24 +1077,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
               </span>
               LIVE ON-AIR
             </a>
-=======
-      <header className="sticky top-0 z-40 bg-brand-dark/95 backdrop-blur-md border-b border-white/5 py-3.5 px-4 sm:px-6 flex items-center justify-between gap-2 transition-all">
-        <div className="flex items-center gap-2.5">
-          {(activeTab !== "stream" || hasPreviousAppRoute()) && (
-            <button
-              type="button"
-              id="btn-header-back"
-              onClick={() => {
-                if (activeTab !== "stream") setActiveTab("stream");
-                else goBackPage("/");
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-zinc-200 flex items-center gap-1 whitespace-nowrap shrink-0"
-              title="Go Back"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-yellow-400" />
-              <span className="hidden sm:inline">Back</span>
-            </button>
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
           )}
           <div className="bg-primary-blue hover:bg-primary-blue/80 text-white p-2 rounded-lg flex items-center justify-center transition-all cursor-pointer" onClick={() => setActiveTab("stream")}>
             <Tv className="w-6 h-6 animate-pulse" />
@@ -1160,19 +1141,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             onClick={() => setActiveTab("partners")}
             className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
           >
-<<<<<<< HEAD
             ⚡ AdSGamOn Betting
-=======
-            🎯 AdSGamOn
-          </button>
-          <button
-            id="nav-tab-marketplace"
-            type="button"
-            onClick={() => navigateToPath("/marketplace")}
-            className="px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 text-emerald-300 hover:text-white hover:bg-emerald-500/15 flex items-center gap-1"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" /> Deals &amp; Sellers
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
           </button>
         </nav>
 
@@ -1247,7 +1216,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       </header>
 
       {/* MOBILE SCROLLABLE TAB NAVIGATION */}
-<<<<<<< HEAD
       <div className="lg:hidden flex overflow-x-auto gap-1.5 p-2 bg-brand-dark/50 border-b border-white/5 text-xs text-nowrap scrollbar-none">
         <button id="mob-tab-stream" onClick={() => setActiveTab("stream")} className={`px-3 py-1.5 rounded-md ${activeTab === "stream" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📺 Matches</button>
         <button id="mob-tab-scores" onClick={() => setActiveTab("scores")} className={`px-3 py-1.5 rounded-md ${activeTab === "scores" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📋 Scores</button>
@@ -1256,17 +1224,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
         <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md ${activeTab === "partners" ? "bg-white/15 text-white" : "text-zinc-400"}`}>⚡ AdSGamOn</button>
-=======
-      <div className="xl:hidden flex overflow-x-auto gap-1.5 p-2 bg-brand-dark/50 border-b border-white/5 text-xs text-nowrap scrollbar-none">
-        <button id="mob-tab-stream" onClick={() => setActiveTab("stream")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "stream" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📺 Matches</button>
-        <button id="mob-tab-scores" onClick={() => setActiveTab("scores")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "scores" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📋 Scores</button>
-        <button id="mob-tab-wc" onClick={() => setActiveTab("wc")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "wc" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎬 AdSMovieHub</button>
-        <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
-        <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
-        <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
-        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎯 AdSGamOn</button>
-        <button id="mob-tab-marketplace" onClick={() => navigateToPath("/marketplace")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20">🛍️ Deals &amp; Sellers</button>
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
       </div>
 
       {/* MAIN CONTAINER */}
@@ -1746,21 +1703,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-primary-blue">{activeMatch.homeTeam} Starting XI</h4>
-<<<<<<< HEAD
                               <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.home?.formation || 'Standard'} Formation</span>
                             </div>
                             
                             {activeMatch.lineups?.home?.startingXI && activeMatch.lineups?.home?.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
                                 {activeMatch.lineups?.home?.startingXI.map((player, idx) => (
-=======
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.home?.formation || "4-3-3"} Formation</span>
-                            </div>
-                            
-                            {activeMatch.lineups?.home?.startingXI && activeMatch.lineups.home.startingXI.length > 0 ? (
-                              <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.lineups.home.startingXI.map((player, idx) => (
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -1780,21 +1728,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                           <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex justify-between items-center border-b border-white/5 pb-2">
                               <h4 className="font-bold text-secondary-green">{activeMatch.awayTeam} Starting XI</h4>
-<<<<<<< HEAD
                               <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.away?.formation || 'Standard'} Formation</span>
                             </div>
                             
                             {activeMatch.lineups?.away?.startingXI && activeMatch.lineups?.away?.startingXI.length > 0 ? (
                               <div className="space-y-1 text-sm font-mono">
                                 {activeMatch.lineups?.away?.startingXI.map((player, idx) => (
-=======
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.away?.formation || "4-3-3"} Formation</span>
-                            </div>
-                            
-                            {activeMatch.lineups?.away?.startingXI && activeMatch.lineups.away.startingXI.length > 0 ? (
-                              <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.lineups.away.startingXI.map((player, idx) => (
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
                                   <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
                                     <div className="flex gap-2.5 items-center">
                                       <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
@@ -2583,45 +2522,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
         {/* ---------------- 6. TAB: ADSGAMON SPORTSBOOK & RETAIL ECOSYSTEM ---------------- */}
         {activeTab === "partners" && (
-<<<<<<< HEAD
           <div className="space-y-4">
             <AdSGamOnHub />
-=======
-          <div className="space-y-6">
-            <AdSGamOnHub
-              onWatchLiveStream={() => setActiveTab("stream")}
-              authToken={activeAuthToken}
-              onOpenMarketplace={() => navigateToPath("/marketplace")}
-              onBack={() => setActiveTab("stream")}
-              onRequireKycPopup={() => setKycPopupOpen(true)}
-            />
-
-            {affiliates.length > 0 && (
-              <details className="bg-[#0F172A] rounded-2xl border border-white/10 p-4">
-                <summary className="text-xs font-bold text-slate-300 cursor-pointer select-none">
-                  Official Affiliate Partner Offers ({affiliates.length})
-                </summary>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  {affiliates.map((aff) => (
-                    <div key={aff.id} className="bg-[#0A1128] p-4 rounded-xl border border-white/10 flex flex-col justify-between gap-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white">{aff.name}</span>
-                        <span className="font-mono text-xs font-bold text-yellow-400">{aff.promoCode}</span>
-                      </div>
-                      <p className="text-xs text-slate-400">{aff.bannerUrl}</p>
-                      <button
-                        id={`btn-partner-click-${aff.id}`}
-                        onClick={() => handleClickAffiliate(aff.id, aff.targetUrl)}
-                        className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] rounded-lg font-bold text-xs w-fit"
-                      >
-                        Visit Partner
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            )}
->>>>>>> c3386e64256e03312a6ac22b938bb3622183986c
           </div>
         )}
 

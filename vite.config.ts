@@ -1,3 +1,19 @@
+function googleCastStub() {
+  return {
+    name: "google-cast-optional-stub",
+    resolveId(id) {
+      if (id === "@videojs/google-cast") return "\0virtual:google-cast-stub";
+      return null;
+    },
+    load(id) {
+      if (id === "\0virtual:google-cast-stub") {
+        return "export class GoogleCastExtension {} export default {};";
+      }
+      return null;
+    },
+  };
+}
+
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -5,7 +21,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [googleCastStub(), react(), tailwindcss()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
