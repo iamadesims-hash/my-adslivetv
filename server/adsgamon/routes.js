@@ -262,6 +262,9 @@ export function createAdSGamOnRouter(getLiveMatchesAsync) {
     return res.json({ ok: true, token, role: "ADMIN" });
   });
 
+    if (!(store.marketplace instanceof Map)) store.marketplace = new Map();
+  if (!(store.marketplaceOrders instanceof Map)) store.marketplaceOrders = new Map();
+
   if (typeof registerMarketplaceAndSellerRoutes === "function") {
     registerMarketplaceAndSellerRoutes({
       router,
