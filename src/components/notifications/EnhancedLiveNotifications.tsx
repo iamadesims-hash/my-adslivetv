@@ -12,7 +12,11 @@ export interface LiveAlertItem {
   unread?: boolean;
 }
 
+/* AI_STUDIO_HIDE_BAR */
 export const EnhancedLiveNotifications: React.FC = () => {
+  /* AI_STUDIO_CLEAN_HIDE */
+  return null;
+
   const [alerts, setAlerts] = useState<LiveAlertItem[]>([
     {
       id: "init-news-1",
@@ -323,3 +327,4 @@ export const EnhancedLiveNotifications: React.FC = () => {
     </div>
   );
 };
+

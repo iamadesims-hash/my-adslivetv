@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 
 export const UnifiedAppNavigator: React.FC = () => {
+  /* AI_STUDIO_CLEAN_HIDE */
+  return null;
+
   const [navHistory, setNavHistory] = useState<string[]>(["📺 AdSLiveTV Home"]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
 

@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 
 export const AdSLiveTvAccountBar: React.FC = () => {
+  /* AI_STUDIO_CLEAN_HIDE */
+  return null;
+
   const [token, setToken] = useState<string>(() => localStorage.getItem("adsgamon_token") || "");
   const [user, setUser] = useState<any>(() => {
     try {
