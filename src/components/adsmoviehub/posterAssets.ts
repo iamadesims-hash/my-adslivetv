@@ -1,9 +1,9 @@
-import orbitalHero from "../../assets/images/movie_hero_orbital_1796783868649.jpg";
-import lagosAction from "../../assets/images/movie_poster_lagos_action_1796783869450.jpg";
-import crownDrama from "../../assets/images/movie_poster_crown_drama_1796783869746.jpg";
-import blueMeridian from "../../assets/images/series_poster_blue_meridian_1796783869702.jpg";
-import vaultHeist from "../../assets/images/movie_poster_vault_heist_1796783870393.jpg";
-import stadiumDocu from "../../assets/images/series_poster_stadium_docu_1796783870361.jpg";
+import orbitalHero from "../../assets/images/movie_hero_orbital_1796809181158.jpg";
+import lagosAction from "../../assets/images/movie_poster_lagos_action_1796809181720.jpg";
+import crownDrama from "../../assets/images/movie_poster_crown_drama_1796809181414.jpg";
+import blueMeridian from "../../assets/images/series_poster_blue_meridian_1796809182143.jpg";
+import vaultHeist from "../../assets/images/movie_poster_vault_heist_1796809182016.jpg";
+import stadiumDocu from "../../assets/images/series_poster_stadium_docu_1796809182615.jpg";
 
 export const CINEMA_POSTER_ASSETS: Record<string, string> = {
   orbital: orbitalHero,
