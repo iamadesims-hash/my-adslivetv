@@ -27,6 +27,9 @@ enum WalletTxType {
   SHOP_CASH_IN
   SHOP_CASH_OUT
   LOYALTY_REDEEM
+  MARKETPLACE_BUY
+  CREATOR_PAYOUT
+  ADMIN_ADJUST
 }
 
 enum MatchState {
@@ -61,17 +64,25 @@ model User {
   referralCode    String        @unique
   referredByCode  String?
   vipTier         String        @default("Bronze")
+  kycStatus       String        @default("UNVERIFIED")
+  kycTier         String        @default("BASIC")
+  isSeller        Boolean       @default(false)
+  sellerTier      String?
+  creatorEarnings Decimal       @default(0) @db.Decimal(14, 2)
   lastCheckInAt   DateTime?
   checkInStreak   Int           @default(0)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  wallet          Wallet?
-  bets            Bet[]
-  bookingCodes    BookingCode[]
-  transactions    Transaction[]
-  agentProfile    Agent?
-  shopProfile     Shop?
+  wallet             Wallet?
+  bets               Bet[]
+  bookingCodes       BookingCode[]
+  transactions       Transaction[]
+  agentProfile       Agent?
+  shopProfile        Shop?
+  kycSubmissions     KycSubmission[]
+  withdrawalRequests WithdrawalRequest[]
+  agencyRequests     AgencyRequest[]
 }
 
 model Wallet {
@@ -228,4 +239,70 @@ model Transaction {
   status        String       @default("COMPLETED")
   metadata      Json?
   createdAt     DateTime     @default(now())
+}
+
+model KycSubmission {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName       String
+  email          String
+  idType         String
+  idNumberMasked String
+  dob            String
+  country        String    @default("Nigeria")
+  documentRef    String
+  selfieRef      String
+  status         String    @default("PENDING_REVIEW")
+  tier           String    @default("STANDARD_DOC")
+  adminNote      String    @default("")
+  submittedAt    DateTime  @default(now())
+  reviewedAt     DateTime?
+}
+
+model WithdrawalRequest {
+  id          String   @id @default(cuid())
+  reference   String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(14, 2)
+  gateway     String
+  destination String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+}
+
+model SealedDeal {
+  id              String   @id @default(cuid())
+  sellerId        String
+  sellerName      String
+  title           String
+  description     String
+  category        String
+  priceNgn        Decimal  @db.Decimal(12, 2)
+  discountPercent Int      @default(0)
+  couponCode      String
+  totalSlots      Int      @default(200)
+  soldCount       Int      @default(0)
+  payoutRate      Decimal  @default(0.75) @db.Decimal(4, 2)
+  sealed          Boolean  @default(false)
+  approved        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model AgencyRequest {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicantName  String
+  email          String
+  businessName   String
+  channelType    String    @default("TIPSTER_SELLER")
+  region         String
+  socialHandle   String?
+  pitch          String
+  status         String    @default("PENDING")
+  commissionRate Decimal   @default(0.14) @db.Decimal(5, 4)
+  createdAt      DateTime  @default(now())
+  reviewedAt     DateTime?
 }

@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Sparkles,
+  ShoppingBag,
+  ArrowLeft,
 } from "lucide-react";
 import {
   AdSGamOnBootstrapPayload,
@@ -30,14 +32,25 @@ import { WalletBonusModal } from "./WalletBonusModal";
 
 interface AdSGamOnHubProps {
   onWatchLiveStream: () => void;
+  authToken?: string | null;
+  onOpenMarketplace?: () => void;
+  onBack?: () => void;
+  onRequireKycPopup?: () => void;
 }
 
-export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) => {
+export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
+  onWatchLiveStream,
+  authToken,
+  onOpenMarketplace,
+  onBack,
+  onRequireKycPopup,
+}) => {
   const [data, setData] = useState<AdSGamOnBootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [vertical, setVertical] = useState<PlayerVertical>("SPORTSBOOK");
   const [fullScreen, setFullScreen] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [kycWithdrawRequired, setKycWithdrawRequired] = useState(false);
   const [mobileSlipOpen, setMobileSlipOpen] = useState(false);
   const [legs, setLegs] = useState<BetSlipLeg[]>([]);
   const [editingTicket, setEditingTicket] = useState<BetTicket | null>(null);
@@ -52,9 +65,19 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
     }, 4500);
   }, []);
 
+  const authHeaders = useCallback(
+    () => ({
+      "Content-Type": "application/json",
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    }),
+    [authToken]
+  );
+
   const fetchBootstrap = useCallback(async () => {
     try {
-      const res = await fetch("/api/adsgamon/bootstrap");
+      const res = await fetch("/api/adsgamon/bootstrap", {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
       if (!res.ok) throw new Error("Failed to load AdSGamOn sportsbook");
       const json: AdSGamOnBootstrapPayload = await res.json();
       setData(json);
@@ -63,7 +86,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [authToken, notify]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -103,7 +126,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
     try {
       const res = await fetch("/api/adsgamon/bets/place", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({
           legs,
           mode: params.mode,
@@ -161,7 +184,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
     try {
       const res = await fetch(`/api/adsgamon/bets/${betId}/cashout`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ fraction }),
       });
       const json = await res.json();
@@ -179,7 +202,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
     try {
       const res = await fetch(`/api/adsgamon/bets/${editingTicket.id}/edit`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders(),
         body: JSON.stringify({ legs }),
       });
       const json = await res.json();
@@ -276,6 +299,16 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
 
         {/* WALLET + BONUS + LIVE TV + FULLSCREEN */}
         <div className="flex flex-wrap items-center gap-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-yellow-400" /> Back
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setWalletModalOpen(true)}
@@ -297,6 +330,16 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
           >
             <Gift className="w-3.5 h-3.5" /> Bonus / Deposit
           </button>
+
+          {onOpenMarketplace && (
+            <button
+              type="button"
+              onClick={onOpenMarketplace}
+              className="px-3 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-yellow-400" /> Deals &amp; Sellers
+            </button>
+          )}
 
           <button
             type="button"
@@ -359,7 +402,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
             onPlayVirtualBet={async (matchId, pick, odds, stake) => {
               const res = await fetch("/api/adsgamon/virtuals/bet", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: authHeaders(),
                 body: JSON.stringify({ matchId, pick, odds, stake }),
               });
               const json = await res.json();
@@ -377,7 +420,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
             onPlayCrash={async (stake, autoCashout) => {
               const res = await fetch("/api/adsgamon/games/crash/play", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: authHeaders(),
                 body: JSON.stringify({ stake, autoCashout }),
               });
               const json = await res.json();
@@ -391,7 +434,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
             onPlaySpin={async (stake, pickColor) => {
               const res = await fetch("/api/adsgamon/games/spin/play", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: authHeaders(),
                 body: JSON.stringify({ stake, pickColor }),
               });
               const json = await res.json();
@@ -405,7 +448,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
             onPlayPenalty={async (stake, zone) => {
               const res = await fetch("/api/adsgamon/games/penalty/play", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: authHeaders(),
                 body: JSON.stringify({ stake, zone }),
               });
               const json = await res.json();
@@ -421,7 +464,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
             onSubmitJackpot={async (poolId, picks) => {
               const res = await fetch("/api/adsgamon/jackpot/submit", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: authHeaders(),
                 body: JSON.stringify({ poolId, picks }),
               });
               const json = await res.json();
@@ -497,10 +540,12 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
         coupons={data.coupons}
         referralCode={data.user.referralCode}
         checkInStreak={data.user.checkInStreak}
+        kycRequiredNotice={kycWithdrawRequired}
+        onOpenKycModal={onRequireKycPopup}
         onDeposit={async (amount, gateway, couponCode) => {
           const res = await fetch("/api/adsgamon/wallet/deposit", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ amount, gateway, couponCode }),
           });
           const json = await res.json();
@@ -514,14 +559,37 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
           );
           await fetchBootstrap();
         }}
+        onVerifyPayment={async (gateway, reference, amount, couponCode) => {
+          const res = await fetch("/api/adsgamon/payments/verify", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ gateway, reference, amount, couponCode }),
+          });
+          const json = await res.json();
+          if (!res.ok) {
+            notify("err", json.error || "Gateway verification failed");
+            return;
+          }
+          notify(
+            "ok",
+            json.duplicate
+              ? "Gateway reference already credited earlier."
+              : `${gateway} payment verified (${json.verifiedMode})!`
+          );
+          await fetchBootstrap();
+        }}
         onWithdraw={async (amount, gateway, destination) => {
+          setKycWithdrawRequired(false);
           const res = await fetch("/api/adsgamon/wallet/withdraw", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ amount, gateway, destination }),
           });
           const json = await res.json();
           if (!res.ok) {
+            if (json.requiresKyc) {
+              setKycWithdrawRequired(true);
+            }
             notify("err", json.error || "Withdrawal failed");
             return;
           }
@@ -531,7 +599,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
         onActivateBonus={async (trigger, code) => {
           const res = await fetch("/api/adsgamon/wallet/activate-bonus", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ trigger, code }),
           });
           const json = await res.json();
@@ -545,7 +613,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
         onDailyCheckIn={async () => {
           const res = await fetch("/api/adsgamon/loyalty/daily-checkin", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
           });
           const json = await res.json();
           if (!res.ok) {
@@ -559,7 +627,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({ onWatchLiveStream }) =
         onRedeemCoins={async (coins, targetBucket) => {
           const res = await fetch("/api/adsgamon/loyalty/redeem", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: authHeaders(),
             body: JSON.stringify({ coins, targetBucket }),
           });
           const json = await res.json();

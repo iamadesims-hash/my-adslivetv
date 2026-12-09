@@ -6,6 +6,19 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import { createAdSGamOnRouter } from "./server/adsgamon/routes.js";
+import { createAdSMovieHubRouter } from "./server/adsmoviehub/routes.js";
+import {
+  adsgamonStore,
+  DEFAULT_USER_ID,
+  getWallet,
+  hashPassword,
+  persistNow,
+  pushNotification,
+  recordWalletTransaction,
+  verifyPassword,
+} from "./server/adsgamon/store.js";
+import { syncAdSLiveTvMatchesIntoSportsbook } from "./server/adsgamon/oddsSync.js";
+import { dispatchSocialAlerts } from "./server/adsgamon/socialNotifier.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -463,7 +476,14 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: "2mb" }));
+app.use(
+  express.json({
+    limit: "2mb",
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 
 // Handle malformed JSON request bodies cleanly
 app.use((err, _req, res, next) => {
@@ -738,8 +758,9 @@ const serverUsersList = [
 
 let activeBroadcastAlert = null;
 
-// Live match clock simulation ticker
+// Live match clock simulation ticker + notifications + auto-settlement sync
 const tickerInterval = setInterval(() => {
+  let matchStateChanged = false;
   serverMatches.forEach((match) => {
     if (match.status === MatchStatus.LIVE && match.minute !== undefined) {
       if (match.minute < 90) {
@@ -772,6 +793,14 @@ const tickerInterval = setInterval(() => {
               text: `GOAL! ${scorer} blasts it into the net for ${isHome ? match.homeTeam : match.awayTeam}!`,
               type: "GOAL",
             });
+            pushNotification({
+              category: "GOAL",
+              title: `GOAL! ${scorer} (${match.minute}')`,
+              message: `${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam} · ${match.league}`,
+              matchId: match.id,
+              severity: "success",
+            });
+            matchStateChanged = true;
           } else if (rand < 0.04) {
             const offender = isHome ? "William Saliba" : "Moisés Caicedo";
             match.events.unshift({
@@ -787,6 +816,13 @@ const tickerInterval = setInterval(() => {
               text: `YELLOW CARD! Referee penalises ${offender}.`,
               type: "CARD",
             });
+            pushNotification({
+              category: "CARD",
+              title: `Yellow Card: ${offender} (${match.minute}')`,
+              message: `${match.homeTeam} vs ${match.awayTeam} · ${match.league}`,
+              matchId: match.id,
+              severity: "warning",
+            });
           } else {
             match.commentary.unshift({
               minute: match.minute,
@@ -797,38 +833,245 @@ const tickerInterval = setInterval(() => {
         }
       } else {
         match.status = MatchStatus.FINISHED;
+        pushNotification({
+          category: "MATCH_END",
+          title: `Full-Time: ${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam}`,
+          message: `${match.league} finished. Triggering automated sportsbook settlement.`,
+          matchId: match.id,
+          severity: "success",
+        });
+        matchStateChanged = true;
       }
     }
   });
+  if (matchStateChanged) {
+    syncAdSLiveTvMatchesIntoSportsbook(serverMatches);
+  }
 }, 10000);
 
-// --- USER & SUBSCRIPTION ROUTES ---
-app.get("/api/user", (_req, res) => {
+// --- REAL USER AUTHENTICATION (SCRYPT + MEMORY BEARER SESSIONS) & SUBSCRIPTION ROUTES ---
+function sanitizeClientUser(u) {
+  if (!u) return null;
+  const plan =
+    u.subscriptionPlan === "VIP"
+      ? "VIP"
+      : u.subscriptionPlan === "Premium"
+        ? "Premium"
+        : "Free";
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.fullName || u.name,
+    role: u.role === "ADMIN" ? "Administrator" : "Registered User",
+    subscriptionPlan: plan,
+    kycStatus: u.kycStatus || "UNVERIFIED",
+    kycTier: u.kycTier || "BASIC",
+    vipTier: u.vipTier || "Silver",
+    isSeller: Boolean(u.isSeller),
+    sellerTier: u.sellerTier || "",
+    referralCode: u.referralCode || "ADG-PLAYER",
+  };
+}
+
+function getAuthenticatedUser(req) {
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (token && adsgamonStore.authSessions?.[token]) {
+    const uid = adsgamonStore.authSessions[token];
+    if (adsgamonStore.users[uid]) return { user: adsgamonStore.users[uid], token };
+  }
+  return null;
+}
+
+app.post("/api/auth/register", (req, res) => {
+  const { name = "", email = "", password = "" } = req.body || {};
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanName = String(name).trim();
+  const cleanPassword = String(password);
+
+  if (!cleanName || cleanName.length < 2) {
+    return res.status(400).json({ error: "Full name is required (min 2 characters)." });
+  }
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: "Provide a valid email address." });
+  }
+  if (cleanPassword.length < 6) {
+    return res.status(400).json({ error: "Password must be at least 6 characters." });
+  }
+
+  const duplicate = Object.values(adsgamonStore.users).find(
+    (u) => String(u.email || "").toLowerCase() === cleanEmail
+  );
+  if (duplicate) {
+    return res.status(409).json({ error: "An account with this email already exists. Please Sign In." });
+  }
+
+  const userId = `usr_${crypto.randomBytes(5).toString("hex")}`;
+  const refSuffix = cleanName.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 5) || "ADG";
+  const newUser = {
+    id: userId,
+    email: cleanEmail,
+    phone: "",
+    fullName: cleanName,
+    role: "PLAYER",
+    subscriptionPlan: "Free",
+    referralCode: `ADG-${refSuffix}${Math.floor(10 + Math.random() * 89)}`,
+    referredByCode: null,
+    vipTier: "Bronze",
+    kycStatus: "UNVERIFIED",
+    kycTier: "BASIC",
+    isSeller: false,
+    sellerTier: "",
+    creatorEarnings: 0,
+    referralCount: 0,
+    status: "ACTIVE",
+    lastCheckInAt: null,
+    checkInStreak: 0,
+    passwordHash: hashPassword(cleanPassword),
+    createdAt: new Date().toISOString(),
+  };
+
+  adsgamonStore.users[userId] = newUser;
+  const wallet = getWallet(userId);
+  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
+  adsgamonStore.authSessions[sessionToken] = userId;
+  persistNow();
+
+  res.json({
+    success: true,
+    token: sessionToken,
+    user: sanitizeClientUser(newUser),
+    wallet,
+  });
+});
+
+app.post("/api/auth/login", (req, res) => {
+  const { email = "", password = "" } = req.body || {};
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanPassword = String(password);
+
+  if (!cleanEmail || !cleanPassword) {
+    return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  const found = Object.values(adsgamonStore.users).find(
+    (u) => String(u.email || "").toLowerCase() === cleanEmail
+  );
+
+  if (!found) {
+    return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  if (found.passwordHash) {
+    if (!verifyPassword(cleanPassword, found.passwordHash)) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+  } else {
+    // Allow seeded accounts first password set on initial demo sign-in if matching non-empty password >= 6
+    if (cleanPassword.length < 6) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+    found.passwordHash = hashPassword(cleanPassword);
+  }
+
+  if (found.status === "SUSPENDED") {
+    return res.status(403).json({ error: "This account is suspended. Contact AdSGamOn Support." });
+  }
+
+  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
+  adsgamonStore.authSessions[sessionToken] = found.id;
+  persistNow();
+
+  res.json({
+    success: true,
+    token: sessionToken,
+    user: sanitizeClientUser(found),
+    wallet: getWallet(found.id),
+  });
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const session = getAuthenticatedUser(req);
+  if (!session) {
+    return res.status(401).json({ error: "Not authenticated." });
+  }
+  res.json({
+    user: sanitizeClientUser(session.user),
+    wallet: getWallet(session.user.id),
+  });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const session = getAuthenticatedUser(req);
+  if (session?.token) {
+    delete adsgamonStore.authSessions[session.token];
+    persistNow();
+  }
+  res.json({ success: true });
+});
+
+app.get("/api/user", (req, res) => {
+  const session = getAuthenticatedUser(req);
+  if (session) {
+    return res.json(sanitizeClientUser(session.user));
+  }
   res.json(serverUser);
 });
 
 app.post("/api/user/auth", (req, res) => {
   const { email, name } = req.body || {};
-  serverUser = {
-    id: "user-1",
-    email: email || "user@adslivetv.com",
-    name: name || "Soccer Fan",
-    role: "Registered User",
-    subscriptionPlan: "Free",
-    stripeCustomerId: "cus_XYZ" + Math.floor(Math.random() * 10000),
-    cardLast4: "1111",
-    renewalDate: "2027-01-01",
-  };
-  res.json({ success: true, user: serverUser });
+  const cleanEmail = String(email || "user@adslivetv.com").trim().toLowerCase();
+  let matched = Object.values(adsgamonStore.users).find(
+    (u) => String(u.email || "").toLowerCase() === cleanEmail
+  );
+  if (!matched) {
+    const uid = `usr_${crypto.randomBytes(5).toString("hex")}`;
+    matched = {
+      id: uid,
+      email: cleanEmail,
+      phone: "",
+      fullName: String(name || "Soccer Fan").trim(),
+      role: "PLAYER",
+      subscriptionPlan: "Free",
+      referralCode: `ADG-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      referredByCode: null,
+      vipTier: "Bronze",
+      kycStatus: "UNVERIFIED",
+      kycTier: "BASIC",
+      isSeller: false,
+      sellerTier: "",
+      creatorEarnings: 0,
+      referralCount: 0,
+      status: "ACTIVE",
+      lastCheckInAt: null,
+      checkInStreak: 0,
+      passwordHash: null,
+      createdAt: new Date().toISOString(),
+    };
+    adsgamonStore.users[uid] = matched;
+    getWallet(uid);
+  }
+  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
+  adsgamonStore.authSessions[sessionToken] = matched.id;
+  persistNow();
+  const sanitized = sanitizeClientUser(matched);
+  serverUser = { ...serverUser, ...sanitized };
+  res.json({ success: true, token: sessionToken, user: sanitized });
 });
 
-app.post("/api/user/logout", (_req, res) => {
+app.post("/api/user/logout", (req, res) => {
+  const session = getAuthenticatedUser(req);
+  if (session?.token) {
+    delete adsgamonStore.authSessions[session.token];
+    persistNow();
+  }
   serverUser = {
     id: "guest-id",
     email: "",
     name: "Guest Fan",
     role: "Guest",
     subscriptionPlan: "Free",
+    kycStatus: "UNVERIFIED",
   };
   res.json({ success: true, user: serverUser });
 });
@@ -1034,6 +1277,7 @@ async function fetchEspnScoreboardMatches(force = false) {
     espnMatchesCache.data = mapped;
     espnMatchesCache.source = "ESPN";
     espnMatchesCache.fetchedAt = Date.now();
+    syncAdSLiveTvMatchesIntoSportsbook(mapped);
     return { matches: mapped, source: "ESPN", cached: false };
   }
 
@@ -1185,6 +1429,15 @@ app.post("/api/matches/:id/goal", (req, res) => {
     text: `GOAL! ${player} scores!`,
     type: "GOAL",
   });
+
+  pushNotification({
+    category: "GOAL",
+    title: `GOAL! ${player} (${match.minute || 88}')`,
+    message: `${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam} · ${match.league}`,
+    matchId: match.id,
+    severity: "success",
+  });
+  syncAdSLiveTvMatchesIntoSportsbook(serverMatches);
 
   logAdminAction("Administrator", `Triggered manual GOAL for ${team === "home" ? match.homeTeam : match.awayTeam} by ${player}`, "SUCCESS");
   res.json({ success: true, match });
@@ -1771,14 +2024,14 @@ app.get("/api/admin/services-health", (_req, res) => {
   });
 });
 
-app.get("/api/admin/config", (_req, res) => {
+app.get("/api/admin/config", requireAdminAuth, (_req, res) => {
   const masked = { ...serverApiConfig };
   Object.keys(masked).forEach((key) => {
     if (masked[key]) {
       masked[key] = masked[key].substring(0, 4) + "****" + masked[key].substring(masked[key].length - 2);
     }
   });
-  res.json({ masked, actual: serverApiConfig, geminiConfigured: Boolean(ai) });
+  res.json({ masked, geminiConfigured: Boolean(ai) });
 });
 
 app.post("/api/admin/config", (req, res) => {
@@ -2087,12 +2340,167 @@ app.get("/api/external/leagues", async (req, res) => {
   ]);
 });
 
+// --- LIVE NOTIFICATIONS FEED & PAYMENT WEBHOOKS ---
+app.get("/api/notifications/feed", (req, res) => {
+  const cat = String(req.query.category || "").toUpperCase();
+  const list =
+    cat && cat !== "ALL"
+      ? adsgamonStore.notificationsFeed.filter((n) => n.category === cat)
+      : adsgamonStore.notificationsFeed;
+  res.json({ notifications: list.slice(0, 60) });
+});
+
+app.post("/api/webhooks/paystack", async (req, res) => {
+  const secret = adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET_KEY || "";
+  const signature = String(req.headers["x-paystack-signature"] || "");
+  if (!secret || !signature || !req.rawBody) {
+    return res.status(401).json({ error: "Paystack signature or secret missing." });
+  }
+  const computed = crypto.createHmac("sha512", secret).update(req.rawBody).digest("hex");
+  const sigBuf = Buffer.from(signature, "utf8");
+  const compBuf = Buffer.from(computed, "utf8");
+  if (sigBuf.length !== compBuf.length || !crypto.timingSafeEqual(sigBuf, compBuf)) {
+    return res.status(401).json({ error: "Invalid Paystack HMAC-SHA512 signature." });
+  }
+
+  const event = req.body || {};
+  const eventName = String(event.event || "");
+  const data = event.data || {};
+  const reference = String(data.reference || "");
+
+  adsgamonStore.webhookLogs.unshift({
+    id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+    provider: "PAYSTACK",
+    event: eventName || "unknown",
+    reference,
+    amount: Number((data.amount || 0) / 100),
+    status: "VERIFIED",
+    createdAt: new Date().toISOString(),
+  });
+
+  if (eventName === "charge.success" && reference) {
+    const alreadyCredited = adsgamonStore.transactions.some((t) => t.metadata?.gatewayRef === reference);
+    if (!alreadyCredited) {
+      const amountNgn = Number((data.amount || 0) / 100);
+      const email = String(data.customer?.email || "").toLowerCase();
+      const targetUser =
+        Object.values(adsgamonStore.users).find((u) => String(u.email || "").toLowerCase() === email) ||
+        adsgamonStore.users[DEFAULT_USER_ID];
+
+      if (targetUser && amountNgn >= 100) {
+        recordWalletTransaction({
+          userId: targetUser.id,
+          type: "DEPOSIT",
+          walletBucket: "MAIN",
+          delta: amountNgn,
+          gateway: "PAYSTACK_WEBHOOK",
+          metadata: { gatewayRef: reference, email },
+        });
+        pushNotification({
+          category: "WALLET",
+          title: `Paystack Deposit Credited: ₦${amountNgn.toLocaleString()}`,
+          message: `Confirmed via live webhook for ${targetUser.fullName} (${reference}).`,
+          severity: "success",
+        });
+        dispatchSocialAlerts({
+          eventType: "PAYSTACK_WEBHOOK_DEPOSIT",
+          category: "WALLET",
+          title: `Paystack Live Deposit: ₦${amountNgn.toLocaleString()}`,
+          message: `${targetUser.fullName} funded wallet via Paystack (${reference}).`,
+        }).catch(() => {});
+      }
+    }
+  } else if (eventName === "transfer.success" && reference) {
+    const wd = adsgamonStore.withdrawalRequests.find((w) => w.reference === reference);
+    if (wd) wd.status = "APPROVED";
+  }
+
+  persistNow();
+  res.json({ received: true });
+});
+
+app.post("/api/webhooks/flutterwave", async (req, res) => {
+  const expectedHash =
+    adsgamonStore.gatewayConfig.FLUTTERWAVE_WEBHOOK_HASH ||
+    process.env.FLUTTERWAVE_WEBHOOK_HASH ||
+    adsgamonStore.gatewayConfig.FLUTTERWAVE_SECRET_KEY ||
+    "";
+  const providedHash = String(req.headers["verif-hash"] || "");
+
+  if (!expectedHash || !providedHash) {
+    return res.status(401).json({ error: "Flutterwave verif-hash header or secret missing." });
+  }
+  const aBuf = Buffer.from(providedHash, "utf8");
+  const bBuf = Buffer.from(expectedHash, "utf8");
+  if (aBuf.length !== bBuf.length || !crypto.timingSafeEqual(aBuf, bBuf)) {
+    return res.status(401).json({ error: "Invalid Flutterwave webhook signature." });
+  }
+
+  const payload = req.body || {};
+  const eventName = String(payload.event || "");
+  const data = payload.data || {};
+  const reference = String(data.tx_ref || data.flw_ref || data.id || "");
+  const amountNgn = Number(data.amount || 0);
+
+  adsgamonStore.webhookLogs.unshift({
+    id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+    provider: "FLUTTERWAVE",
+    event: eventName || "charge.completed",
+    reference,
+    amount: amountNgn,
+    status: "VERIFIED",
+    createdAt: new Date().toISOString(),
+  });
+
+  if (
+    (eventName === "charge.completed" || data.status === "successful") &&
+    reference &&
+    amountNgn >= 100
+  ) {
+    const alreadyCredited = adsgamonStore.transactions.some((t) => t.metadata?.gatewayRef === reference);
+    if (!alreadyCredited) {
+      const email = String(data.customer?.email || "").toLowerCase();
+      const targetUser =
+        Object.values(adsgamonStore.users).find((u) => String(u.email || "").toLowerCase() === email) ||
+        adsgamonStore.users[DEFAULT_USER_ID];
+
+      if (targetUser) {
+        recordWalletTransaction({
+          userId: targetUser.id,
+          type: "DEPOSIT",
+          walletBucket: "MAIN",
+          delta: amountNgn,
+          gateway: "FLUTTERWAVE_WEBHOOK",
+          metadata: { gatewayRef: reference, email },
+        });
+        pushNotification({
+          category: "WALLET",
+          title: `Flutterwave Deposit Credited: ₦${amountNgn.toLocaleString()}`,
+          message: `Confirmed via live webhook for ${targetUser.fullName} (${reference}).`,
+          severity: "success",
+        });
+      }
+    }
+  }
+
+  persistNow();
+  res.json({ received: true });
+});
+
 // Mount AdSGamOn Sportsbook & Retail Gaming API
 app.use(
   "/api/adsgamon",
   createAdSGamOnRouter({
     adminSessionToken: ADMIN_SESSION_TOKEN,
     adminPassword: ADMIN_PASSWORD,
+  })
+);
+
+// Mount AdSMovieHub Streaming, Retail & Download API
+app.use(
+  "/api/moviehub",
+  createAdSMovieHubRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
   })
 );
 

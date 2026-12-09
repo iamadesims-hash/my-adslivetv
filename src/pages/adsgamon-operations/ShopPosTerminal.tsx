@@ -457,23 +457,49 @@ export const ShopPosTerminal: React.FC<ShopPosTerminalProps> = ({
                 <span>POTENTIAL WIN:</span>
                 <span>{formatNaira(printedTicket.potentialPayout)}</span>
               </div>
-              <div className="pt-2 flex flex-col items-center">
-                <svg width="210" height="34" viewBox="0 0 210 34" aria-label="Ticket barcode">
-                  {Array.from({ length: 35 }).map((_, idx) => (
-                    <rect
-                      key={idx}
-                      x={idx * 6}
-                      y={0}
-                      width={idx % 3 === 0 ? 4 : 2}
-                      height={34}
-                      fill="#0A1128"
-                    />
-                  ))}
+              <div className="pt-2 flex items-center justify-between gap-3 border-t border-dashed border-slate-400">
+                <svg
+                  width="64"
+                  height="64"
+                  viewBox="0 0 21 21"
+                  aria-label="Ticket QR code"
+                  className="border border-slate-300 p-0.5 bg-white shrink-0"
+                >
+                  {Array.from({ length: 21 * 21 }).map((_, idx) => {
+                    const r = Math.floor(idx / 21);
+                    const c = idx % 21;
+                    const inTopLeft = r < 7 && c < 7;
+                    const inTopRight = r < 7 && c >= 14;
+                    const inBottomLeft = r >= 14 && c < 7;
+                    const isFinder = (inTopLeft || inTopRight || inBottomLeft) && (
+                      (r % 14 === 0 || r % 14 === 6 || c % 14 === 0 || c % 14 === 6) ||
+                      ((r % 14 >= 2 && r % 14 <= 4) && (c % 14 >= 2 && c % 14 <= 4))
+                    );
+                    const charCode = printedTicket.ticketCode.charCodeAt(idx % printedTicket.ticketCode.length) || 42;
+                    const filled = inTopLeft || inTopRight || inBottomLeft
+                      ? isFinder
+                      : ((charCode + r * 7 + c * 13) % 3 === 0);
+                    return filled ? <rect key={idx} x={c} y={r} width={1} height={1} fill="#0A1128" /> : null;
+                  })}
                 </svg>
-                <span className="text-[10px] tracking-widest mt-1">{printedTicket.ticketCode}</span>
+                <div className="flex-1 flex flex-col items-center">
+                  <svg width="160" height="32" viewBox="0 0 160 32" aria-label="Ticket barcode">
+                    {Array.from({ length: 26 }).map((_, idx) => (
+                      <rect
+                        key={idx}
+                        x={idx * 6}
+                        y={0}
+                        width={idx % 3 === 0 ? 4 : 2}
+                        height={32}
+                        fill="#0A1128"
+                      />
+                    ))}
+                  </svg>
+                  <span className="text-[10px] tracking-widest mt-1">{printedTicket.ticketCode}</span>
+                </div>
               </div>
               <div className="flex items-center justify-center gap-1 text-[10px] text-emerald-700 font-bold">
-                <CheckCircle2 className="w-3 h-3" /> Validated Official Receipt
+                <CheckCircle2 className="w-3 h-3" /> Validated Official QR Receipt
               </div>
             </div>
           )}

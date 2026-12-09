@@ -10,6 +10,11 @@ CREATE TABLE IF NOT EXISTS users (
   referral_code TEXT UNIQUE NOT NULL,
   referred_by_code TEXT,
   vip_tier TEXT NOT NULL DEFAULT 'Bronze',
+  kyc_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+  kyc_tier TEXT NOT NULL DEFAULT 'BASIC',
+  is_seller BOOLEAN NOT NULL DEFAULT FALSE,
+  seller_tier TEXT,
+  creator_earnings NUMERIC(14,2) NOT NULL DEFAULT 0.00,
   last_check_in_at TIMESTAMPTZ,
   check_in_streak INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -155,3 +160,142 @@ CREATE TABLE IF NOT EXISTS transactions (
   metadata JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS kyc_submissions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  id_type TEXT NOT NULL,
+  id_number_masked TEXT NOT NULL,
+  dob TEXT NOT NULL,
+  country TEXT NOT NULL DEFAULT 'Nigeria',
+  document_ref TEXT NOT NULL,
+  selfie_ref TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+  tier TEXT NOT NULL DEFAULT 'STANDARD_DOC',
+  admin_note TEXT NOT NULL DEFAULT '',
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS withdrawal_requests (
+  id TEXT PRIMARY KEY,
+  reference TEXT UNIQUE NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(14,2) NOT NULL,
+  gateway TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sealed_deals (
+  id TEXT PRIMARY KEY,
+  seller_id TEXT NOT NULL,
+  seller_name TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  category TEXT NOT NULL,
+  price_ngn NUMERIC(12,2) NOT NULL,
+  discount_percent INTEGER NOT NULL DEFAULT 0,
+  coupon_code TEXT NOT NULL,
+  total_slots INTEGER NOT NULL DEFAULT 200,
+  sold_count INTEGER NOT NULL DEFAULT 0,
+  payout_rate NUMERIC(4,2) NOT NULL DEFAULT 0.75,
+  sealed BOOLEAN NOT NULL DEFAULT FALSE,
+  approved BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agency_requests (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  applicant_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  business_name TEXT NOT NULL,
+  channel_type TEXT NOT NULL DEFAULT 'TIPSTER_SELLER',
+  region TEXT NOT NULL,
+  social_handle TEXT,
+  pitch TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  commission_rate NUMERIC(5,4) NOT NULL DEFAULT 0.1400,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS movie_titles (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  tagline TEXT NOT NULL,
+  synopsis TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'MOVIE',
+  genres JSONB NOT NULL,
+  release_year INTEGER NOT NULL DEFAULT 2026,
+  runtime_minutes INTEGER NOT NULL DEFAULT 110,
+  age_rating TEXT NOT NULL DEFAULT '16+',
+  imdb_score NUMERIC(3,1) NOT NULL DEFAULT 8.0,
+  quality_badge TEXT NOT NULL DEFAULT '4K UHD',
+  poster_url TEXT,
+  price_tier TEXT NOT NULL DEFAULT 'RENT_BUY',
+  rent_price_ngn NUMERIC(12,2) NOT NULL DEFAULT 1500.00,
+  buy_price_ngn NUMERIC(12,2) NOT NULL DEFAULT 4200.00,
+  creator_id TEXT NOT NULL,
+  creator_share_pct INTEGER NOT NULL DEFAULT 70,
+  stream_url TEXT NOT NULL,
+  trailer_url TEXT,
+  source_provider TEXT NOT NULL DEFAULT 'STUDIO_ORIGINAL',
+  status TEXT NOT NULL DEFAULT 'PUBLISHED',
+  downloadable BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS movie_episodes (
+  id TEXT PRIMARY KEY,
+  title_id TEXT NOT NULL REFERENCES movie_titles(id) ON DELETE CASCADE,
+  season_number INTEGER NOT NULL DEFAULT 1,
+  episode_number INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL,
+  synopsis TEXT NOT NULL,
+  runtime_minutes INTEGER NOT NULL DEFAULT 48,
+  stream_url TEXT NOT NULL,
+  file_size_mb INTEGER NOT NULL DEFAULT 640
+);
+
+CREATE TABLE IF NOT EXISTS movie_purchases (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title_id TEXT NOT NULL REFERENCES movie_titles(id) ON DELETE CASCADE,
+  purchase_type TEXT NOT NULL DEFAULT 'RENT',
+  amount_paid_ngn NUMERIC(12,2) NOT NULL,
+  creator_payout_ngn NUMERIC(12,2) NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS movie_downloads (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title_id TEXT NOT NULL REFERENCES movie_titles(id) ON DELETE CASCADE,
+  episode_id TEXT,
+  quality TEXT NOT NULL DEFAULT '1080p HD',
+  file_size_mb INTEGER NOT NULL DEFAULT 1200,
+  license_token TEXT UNIQUE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'READY',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS media_risk_flags (
+  id TEXT PRIMARY KEY,
+  title_id TEXT NOT NULL REFERENCES movie_titles(id) ON DELETE CASCADE,
+  reporter_user_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'MEDIUM',
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+

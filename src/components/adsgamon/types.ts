@@ -269,25 +269,162 @@ export interface WithdrawalRequestItem {
   createdAt: string;
 }
 
+export interface KycSubmission {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  idType: string;
+  idNumberMasked: string;
+  dob: string;
+  country: string;
+  documentRef: string;
+  selfieRef: string;
+  status: "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+  tier: string;
+  adminNote: string;
+  submittedAt: string;
+  reviewedAt: string | null;
+}
+
+export interface SealedDeal {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  title: string;
+  description: string;
+  category: "VERIFICATION_TOKEN" | "VIP_PASS" | "SEALED_COUPON" | "TIPSTER_PACK" | string;
+  priceNgn: number;
+  discountPercent: number;
+  couponCode: string;
+  totalSlots: number;
+  soldCount: number;
+  payoutRate: number;
+  sealed: boolean;
+  approved: boolean;
+  rating: number;
+  createdAt: string;
+}
+
+export interface DealOrder {
+  id: string;
+  dealId: string;
+  dealTitle: string;
+  category: string;
+  couponCode: string;
+  buyerId: string;
+  buyerName: string;
+  priceNgn: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface AgencyRequest {
+  id: string;
+  userId: string;
+  applicantName: string;
+  email: string;
+  businessName: string;
+  channelType: "TIPSTER_SELLER" | "AGENCY" | string;
+  region: string;
+  socialHandle: string;
+  pitch: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  commissionRate: number;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface ForumPost {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorBadge: string;
+  title: string;
+  body: string;
+  category: string;
+  likes: number;
+  replies: { id: string; authorName: string; text: string; createdAt: string }[];
+  createdAt: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  fullName: string;
+  sellerTier: string;
+  kycStatus: string;
+  creatorEarnings: number;
+  referralCount: number;
+  vipTier: string;
+}
+
+export interface AppNotificationItem {
+  id: string;
+  category: "GOAL" | "CARD" | "MATCH_START" | "MATCH_END" | "NEWS" | "WALLET" | "KYC" | "AGENCY" | "DEAL" | "PAYOUT" | "INFO" | string;
+  title: string;
+  message: string;
+  matchId?: string | null;
+  severity: "success" | "warning" | "info" | "danger" | string;
+  createdAt: string;
+}
+
+export interface WebhookLogItem {
+  id: string;
+  provider: string;
+  event: string;
+  reference: string;
+  amount: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface SocialDispatchLogItem {
+  id: string;
+  eventType: string;
+  title: string;
+  message: string;
+  channels: { channel: string; status: string; detail: string }[];
+  createdAt: string;
+}
+
 export interface GatewayMaskedStatus {
   ODDS_API_KEY: { configured: boolean; masked: string };
   SPORTMONKS_TOKEN: { configured: boolean; masked: string };
   PAYSTACK_SECRET_KEY: { configured: boolean; masked: string };
+  PAYSTACK_PUBLIC_KEY?: { configured: boolean; masked: string };
   FLUTTERWAVE_SECRET_KEY: { configured: boolean; masked: string };
+  FLUTTERWAVE_WEBHOOK_HASH?: { configured: boolean; masked: string };
   CRYPTO_WEBHOOK_SECRET: { configured: boolean; masked: string };
+  TELEGRAM_BOT_TOKEN?: { configured: boolean; masked: string };
+  TELEGRAM_CHAT_ID?: { configured: boolean; masked: string };
+  WHATSAPP_WEBHOOK_URL?: { configured: boolean; masked: string };
+  XSPACE_WEBHOOK_URL?: { configured: boolean; masked: string };
+  TIKTOK_WEBHOOK_URL?: { configured: boolean; masked: string };
+  FACEBOOK_WEBHOOK_URL?: { configured: boolean; masked: string };
+  INSTAGRAM_WEBHOOK_URL?: { configured: boolean; masked: string };
+}
+
+export interface AdSGamOnUserProfile {
+  id: string;
+  email: string;
+  phone: string;
+  fullName: string;
+  role: string;
+  subscriptionPlan?: string;
+  referralCode: string;
+  vipTier: string;
+  kycStatus: "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+  kycTier: string;
+  isSeller: boolean;
+  sellerTier: string;
+  creatorEarnings: number;
+  status?: string;
+  checkInStreak: number;
 }
 
 export interface AdSGamOnBootstrapPayload {
-  user: {
-    id: string;
-    email: string;
-    phone: string;
-    fullName: string;
-    role: string;
-    referralCode: string;
-    vipTier: string;
-    checkInStreak: number;
-  };
+  user: AdSGamOnUserProfile;
   wallet: AdSGamOnWallet;
   matches: AdSGamOnMatch[];
   matchesLastSyncAt: number;
@@ -305,6 +442,11 @@ export interface AdSGamOnBootstrapPayload {
   withdrawalRequests: WithdrawalRequestItem[];
   gateways: GatewayMaskedStatus;
   featuredBookingCodes: BookingCodeRecord[];
+  notificationsFeed?: AppNotificationItem[];
+  myKycSubmissions?: KycSubmission[];
+  sealedDeals?: SealedDeal[];
+  creatorLeaderboard?: LeaderboardEntry[];
+  forumPosts?: ForumPost[];
 }
 
 export function formatNaira(amount: number): string {

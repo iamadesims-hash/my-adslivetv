@@ -5,8 +5,11 @@ import {
   DEFAULT_USER_ID,
   getWallet,
   maskSecret,
+  persistNow,
+  pushNotification,
   recordWalletTransaction,
 } from "./store.js";
+import { dispatchSocialAlerts } from "./socialNotifier.js";
 import {
   calculateBetSummary,
   computeCashoutOffer,
@@ -163,14 +166,57 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     return res.status(401).json({ error: "Admin authorization required for risk/gateway changes." });
   }
 
+  function resolveRequestUser(req) {
+    const authHeader = req.headers.authorization || "";
+    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (bearer && adsgamonStore.authSessions?.[bearer]) {
+      const sid = adsgamonStore.authSessions[bearer];
+      if (adsgamonStore.users[sid]) return adsgamonStore.users[sid];
+    }
+    const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
+    return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+  }
+
+  function sanitizeUser(u) {
+    if (!u) return null;
+    const { passwordHash: _pw, ...safe } = u;
+    return safe;
+  }
+
+  function buildCreatorLeaderboard() {
+    return Object.values(adsgamonStore.users)
+      .filter((u) => u.isSeller || Number(u.creatorEarnings || 0) > 0)
+      .sort((a, b) => Number(b.creatorEarnings || 0) - Number(a.creatorEarnings || 0))
+      .slice(0, 20)
+      .map((u, idx) => ({
+        rank: idx + 1,
+        userId: u.id,
+        fullName: u.fullName,
+        sellerTier: u.sellerTier || "CREATOR",
+        kycStatus: u.kycStatus || "UNVERIFIED",
+        creatorEarnings: Number(u.creatorEarnings || 0),
+        referralCount: Number(u.referralCount || 0),
+        vipTier: u.vipTier || "Free",
+      }));
+  }
+
   function buildMaskedGatewayState() {
     const g = adsgamonStore.gatewayConfig;
     return {
       ODDS_API_KEY: { configured: Boolean(g.ODDS_API_KEY), masked: maskSecret(g.ODDS_API_KEY) },
       SPORTMONKS_TOKEN: { configured: Boolean(g.SPORTMONKS_TOKEN), masked: maskSecret(g.SPORTMONKS_TOKEN) },
       PAYSTACK_SECRET_KEY: { configured: Boolean(g.PAYSTACK_SECRET_KEY), masked: maskSecret(g.PAYSTACK_SECRET_KEY) },
+      PAYSTACK_PUBLIC_KEY: { configured: Boolean(g.PAYSTACK_PUBLIC_KEY), masked: maskSecret(g.PAYSTACK_PUBLIC_KEY) },
       FLUTTERWAVE_SECRET_KEY: { configured: Boolean(g.FLUTTERWAVE_SECRET_KEY), masked: maskSecret(g.FLUTTERWAVE_SECRET_KEY) },
+      FLUTTERWAVE_WEBHOOK_HASH: { configured: Boolean(g.FLUTTERWAVE_WEBHOOK_HASH), masked: maskSecret(g.FLUTTERWAVE_WEBHOOK_HASH) },
       CRYPTO_WEBHOOK_SECRET: { configured: Boolean(g.CRYPTO_WEBHOOK_SECRET), masked: maskSecret(g.CRYPTO_WEBHOOK_SECRET) },
+      TELEGRAM_BOT_TOKEN: { configured: Boolean(g.TELEGRAM_BOT_TOKEN), masked: maskSecret(g.TELEGRAM_BOT_TOKEN) },
+      TELEGRAM_CHAT_ID: { configured: Boolean(g.TELEGRAM_CHAT_ID), masked: maskSecret(g.TELEGRAM_CHAT_ID) },
+      WHATSAPP_WEBHOOK_URL: { configured: Boolean(g.WHATSAPP_WEBHOOK_URL), masked: maskSecret(g.WHATSAPP_WEBHOOK_URL) },
+      XSPACE_WEBHOOK_URL: { configured: Boolean(g.XSPACE_WEBHOOK_URL), masked: maskSecret(g.XSPACE_WEBHOOK_URL) },
+      TIKTOK_WEBHOOK_URL: { configured: Boolean(g.TIKTOK_WEBHOOK_URL), masked: maskSecret(g.TIKTOK_WEBHOOK_URL) },
+      FACEBOOK_WEBHOOK_URL: { configured: Boolean(g.FACEBOOK_WEBHOOK_URL), masked: maskSecret(g.FACEBOOK_WEBHOOK_URL) },
+      INSTAGRAM_WEBHOOK_URL: { configured: Boolean(g.INSTAGRAM_WEBHOOK_URL), masked: maskSecret(g.INSTAGRAM_WEBHOOK_URL) },
     };
   }
 
@@ -185,18 +231,19 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       }
     }
 
-    const userId = String(req.query.userId || DEFAULT_USER_ID);
-    const user = adsgamonStore.users[userId] || adsgamonStore.users[DEFAULT_USER_ID];
+    const user = resolveRequestUser(req);
     const wallet = getWallet(user.id);
 
     res.json({
-      user,
+      user: sanitizeUser(user),
       wallet,
       matches: adsgamonStore.matches,
       matchesLastSyncAt: adsgamonStore.matchesLastSyncAt,
-      bets: adsgamonStore.bets,
-      transactions: adsgamonStore.transactions.slice(0, 60),
-      coupons: adsgamonStore.coupons,
+      bets: adsgamonStore.bets.filter(
+        (b) => b.userId === user.id || user.id === DEFAULT_USER_ID || String(b.id).startsWith("bet_sample_")
+      ),
+      transactions: adsgamonStore.transactions.filter((t) => t.userId === user.id || user.id === DEFAULT_USER_ID).slice(0, 60),
+      coupons: adsgamonStore.coupons.filter((c) => !c.sealed),
       jackpotPools: adsgamonStore.jackpotPools,
       jackpotEntries: adsgamonStore.jackpotEntries.slice(0, 15),
       virtuals: refreshVirtualSportsRound(),
@@ -205,9 +252,14 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       agent: adsgamonStore.agent,
       riskConfig: adsgamonStore.riskConfig,
       riskAlerts: adsgamonStore.riskAlerts,
-      withdrawalRequests: adsgamonStore.withdrawalRequests,
+      withdrawalRequests: adsgamonStore.withdrawalRequests.filter((w) => w.userId === user.id || user.id === DEFAULT_USER_ID),
       gateways: buildMaskedGatewayState(),
       featuredBookingCodes: Object.values(adsgamonStore.bookingCodes).slice(0, 6),
+      notificationsFeed: adsgamonStore.notificationsFeed.slice(0, 40),
+      myKycSubmissions: adsgamonStore.kycSubmissions.filter((k) => k.userId === user.id),
+      sealedDeals: adsgamonStore.sealedDeals.filter((d) => d.approved && !d.sealed),
+      creatorLeaderboard: buildCreatorLeaderboard(),
+      forumPosts: adsgamonStore.forumPosts.slice(0, 30),
     });
   });
 
@@ -245,8 +297,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/bets/place", (req, res) => {
+    const reqUser = resolveRequestUser(req);
     const {
-      userId = DEFAULT_USER_ID,
+      userId = reqUser.id,
       legs = [],
       mode = "MULTIPLE",
       systemType = null,
@@ -420,6 +473,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         });
       }
 
+      persistNow();
       return res.json({ success: true, bet, wallet: getWallet(userId), shop: adsgamonStore.shop });
     } catch (err) {
       return res.status(400).json({ error: err.message || "Failed to place bet." });
@@ -467,6 +521,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       bet.cashoutValue = computeCashoutOffer(bet, matchesById);
     }
 
+    persistNow();
     res.json({ success: true, payout, bet, wallet, tx });
   });
 
@@ -500,6 +555,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     bet.cut1Eligible = quote.cut1Eligible;
     bet.cut1Payout = quote.cut1Payout;
     bet.cashoutValue = computeCashoutOffer(bet, matchesById);
+    persistNow();
 
     res.json({ success: true, bet });
   });
@@ -523,6 +579,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       legs,
     };
     adsgamonStore.bookingCodes[code] = entry;
+    persistNow();
     res.json({ success: true, bookingCode: entry });
   });
 
@@ -533,34 +590,29 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(404).json({ error: `Booking code '${code}' not found or expired.` });
     }
     found.usesCount += 1;
+    persistNow();
     res.json({ success: true, bookingCode: found });
   });
 
-  // 6. WALLET, GATEWAYS & 3 BONUS ACTIVATION TRIGGERS
-  router.post("/wallet/deposit", (req, res) => {
-    const { userId = DEFAULT_USER_ID, amount = 0, gateway = "PAYSTACK", couponCode = "" } = req.body || {};
-    const numAmount = Number(amount);
-    if (!Number.isFinite(numAmount) || numAmount < 100) {
-      return res.status(400).json({ error: "Minimum deposit is ₦100." });
-    }
-
+  // 6. WALLET, GATEWAYS, PAYSTACK/FLUTTERWAVE VERIFY & 3 BONUS TRIGGERS
+  function applyDepositAndBonus({ userId, amount, gateway, couponCode = "", metadata = {} }) {
     const { wallet, tx } = recordWalletTransaction({
       userId,
       type: "DEPOSIT",
       walletBucket: "MAIN",
-      delta: numAmount,
+      delta: amount,
       gateway,
-      metadata: { channel: gateway, couponApplied: couponCode || null },
+      metadata: { channel: gateway, couponApplied: couponCode || null, ...metadata },
     });
 
     let bonusGranted = 0;
     const cleanCode = String(couponCode || "").trim().toUpperCase();
     if (cleanCode) {
-      const cp = adsgamonStore.coupons.find((c) => c.code === cleanCode && c.active);
-      if (cp && numAmount >= cp.minDeposit && cp.usageCount < cp.maxUsage) {
+      const cp = adsgamonStore.coupons.find((c) => c.code === cleanCode && c.active && !c.sealed);
+      if (cp && amount >= cp.minDeposit && cp.usageCount < cp.maxUsage) {
         bonusGranted =
           cp.discountType === "BONUS_MATCH"
-            ? Math.min(150000, Number(((numAmount * cp.value) / 100).toFixed(2)))
+            ? Math.min(150000, Number(((amount * cp.value) / 100).toFixed(2)))
             : Number(cp.value);
         cp.usageCount += 1;
         recordWalletTransaction({
@@ -574,9 +626,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         wallet.rolloverTarget += bonusGranted * cp.rolloverMult;
         wallet.welcomeBonusStatus = "ACTIVE_ROLLOVER";
       }
-    } else if (wallet.welcomeBonusStatus === "ELIGIBLE" && numAmount >= 1000) {
-      // Trigger 1: Activate by Funding (200% Welcome Match up to ₦100,000)
-      bonusGranted = Math.min(100000, numAmount * 2);
+    } else if (wallet.welcomeBonusStatus === "ELIGIBLE" && amount >= 1000) {
+      bonusGranted = Math.min(100000, amount * 2);
       recordWalletTransaction({
         userId,
         type: "BONUS_CREDIT",
@@ -588,12 +639,139 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       wallet.rolloverTarget += bonusGranted * 5;
       wallet.welcomeBonusStatus = "ACTIVE_ROLLOVER";
     }
+    return { wallet, tx, bonusGranted };
+  }
+
+  router.post("/wallet/deposit", (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, amount = 0, gateway = "PAYSTACK", couponCode = "" } = req.body || {};
+    const numAmount = Number(amount);
+    if (!Number.isFinite(numAmount) || numAmount < 100) {
+      return res.status(400).json({ error: "Minimum deposit is ₦100." });
+    }
+
+    const { wallet, tx, bonusGranted } = applyDepositAndBonus({
+      userId,
+      amount: numAmount,
+      gateway,
+      couponCode,
+    });
+
+    pushNotification({
+      category: "WALLET",
+      title: `Deposit Credited: ₦${numAmount.toLocaleString()}`,
+      message: `${gateway} payment confirmed${bonusGranted > 0 ? ` + ₦${bonusGranted.toLocaleString()} bonus` : ""}.`,
+      severity: "success",
+    });
+    persistNow();
 
     res.json({ success: true, bonusGranted, wallet, tx });
   });
 
-  router.post("/wallet/withdraw", (req, res) => {
-    const { userId = DEFAULT_USER_ID, amount = 0, gateway = "BANK_USSD", destination = "" } = req.body || {};
+  router.post("/payments/verify", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const {
+      userId = reqUser.id,
+      gateway = "PAYSTACK",
+      reference = "",
+      amount = 0,
+      couponCode = "",
+    } = req.body || {};
+
+    const cleanRef = String(reference || "").trim();
+    if (!cleanRef) {
+      return res.status(400).json({ error: "Payment reference is required for verification." });
+    }
+
+    const existing = adsgamonStore.transactions.find((t) => t.metadata?.gatewayRef === cleanRef);
+    if (existing) {
+      return res.json({
+        success: true,
+        duplicate: true,
+        wallet: getWallet(userId),
+        tx: existing,
+      });
+    }
+
+    let verifiedAmount = Number(amount || 0);
+    let verifiedMode = "SANDBOX";
+
+    if (gateway === "PAYSTACK" && adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY && !cleanRef.startsWith("SANDBOX-")) {
+      try {
+        const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(cleanRef)}`, {
+          headers: { Authorization: `Bearer ${adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY}` },
+          signal: AbortSignal.timeout(5000),
+        });
+        const verifyJson = await verifyRes.json();
+        if (!verifyRes.ok || verifyJson?.data?.status !== "success") {
+          return res.status(400).json({ error: verifyJson?.message || "Paystack verification failed." });
+        }
+        verifiedAmount = Number((verifyJson.data.amount || 0) / 100);
+        verifiedMode = "LIVE_PAYSTACK";
+      } catch (err) {
+        return res.status(502).json({ error: `Paystack verification error: ${err?.message || "timeout"}` });
+      }
+    } else if (
+      gateway === "FLUTTERWAVE" &&
+      adsgamonStore.gatewayConfig.FLUTTERWAVE_SECRET_KEY &&
+      !cleanRef.startsWith("SANDBOX-")
+    ) {
+      try {
+        const verifyRes = await fetch(
+          `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(cleanRef)}/verify`,
+          {
+            headers: { Authorization: `Bearer ${adsgamonStore.gatewayConfig.FLUTTERWAVE_SECRET_KEY}` },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        const verifyJson = await verifyRes.json();
+        if (!verifyRes.ok || verifyJson?.data?.status !== "successful") {
+          return res.status(400).json({ error: verifyJson?.message || "Flutterwave verification failed." });
+        }
+        verifiedAmount = Number(verifyJson.data.amount || 0);
+        verifiedMode = "LIVE_FLUTTERWAVE";
+      } catch (err) {
+        return res.status(502).json({ error: `Flutterwave verification error: ${err?.message || "timeout"}` });
+      }
+    }
+
+    if (!Number.isFinite(verifiedAmount) || verifiedAmount < 100) {
+      return res.status(400).json({ error: "Verified deposit amount must be at least ₦100." });
+    }
+
+    const { wallet, tx, bonusGranted } = applyDepositAndBonus({
+      userId,
+      amount: verifiedAmount,
+      gateway,
+      couponCode,
+      metadata: { gatewayRef: cleanRef, verifiedMode },
+    });
+
+    adsgamonStore.webhookLogs.unshift({
+      id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+      provider: gateway,
+      event: "charge.verify",
+      reference: cleanRef,
+      amount: verifiedAmount,
+      status: "PROCESSED",
+      createdAt: new Date().toISOString(),
+    });
+
+    pushNotification({
+      category: "WALLET",
+      title: `${gateway} Deposit Verified`,
+      message: `₦${verifiedAmount.toLocaleString()} credited cleanly (${verifiedMode}).`,
+      severity: "success",
+    });
+    persistNow();
+
+    res.json({ success: true, verifiedMode, bonusGranted, wallet, tx });
+  });
+
+  router.post("/wallet/withdraw", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, amount = 0, gateway = "BANK_USSD", destination = "" } = req.body || {};
+    const user = adsgamonStore.users[userId] || reqUser;
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 500) {
       return res.status(400).json({ error: "Minimum withdrawal is ₦500." });
@@ -601,10 +779,16 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     if (!destination.trim()) {
       return res.status(400).json({ error: "Provide bank account or USDT wallet destination." });
     }
+    if (numAmount > 50000 && user.kycStatus !== "VERIFIED") {
+      return res.status(403).json({
+        error: "Withdrawals over ₦50,000 require KYC Verification or Verification Token activation.",
+        requiresKyc: true,
+      });
+    }
 
     try {
       const { wallet, tx } = recordWalletTransaction({
-        userId,
+        userId: user.id,
         type: "WITHDRAWAL",
         walletBucket: "MAIN",
         delta: -numAmount,
@@ -615,8 +799,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       const reqItem = {
         id: `wd_${crypto.randomBytes(4).toString("hex")}`,
         reference: tx.reference,
-        userId,
-        userName: adsgamonStore.users[userId]?.fullName || "AdSGamOn Player",
+        userId: user.id,
+        userName: user.fullName || "AdSGamOn Player",
         amount: numAmount,
         gateway,
         destination: destination.trim(),
@@ -624,6 +808,15 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         createdAt: new Date().toISOString(),
       };
       adsgamonStore.withdrawalRequests.unshift(reqItem);
+      persistNow();
+
+      dispatchSocialAlerts({
+        eventType: "WITHDRAWAL_REQUEST",
+        category: "WALLET",
+        title: `New Withdrawal Request: ₦${numAmount.toLocaleString()}`,
+        message: `${reqItem.userName} requested ${gateway} payout to ${reqItem.destination} (Ref: ${reqItem.reference}).`,
+        metadata: { withdrawalId: reqItem.id, userId: user.id, amount: numAmount },
+      }).catch(() => {});
 
       res.json({ success: true, withdrawal: reqItem, wallet, tx });
     } catch (err) {
@@ -632,12 +825,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/wallet/activate-bonus", (req, res) => {
-    const { userId = DEFAULT_USER_ID, trigger, code = "" } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, trigger, code = "" } = req.body || {};
     const wallet = getWallet(userId);
     const cleanCode = String(code || "").trim().toUpperCase();
 
     if (trigger === "COUPON") {
-      const cp = adsgamonStore.coupons.find((c) => c.code === cleanCode && c.active);
+      const cp = adsgamonStore.coupons.find((c) => c.code === cleanCode && c.active && !c.sealed);
       if (!cp) return res.status(404).json({ error: `Promo coupon '${cleanCode}' is invalid or expired.` });
       if (cp.usageCount >= cp.maxUsage) return res.status(400).json({ error: "Coupon usage cap reached." });
       const reward = cp.discountType === "BONUS_MATCH" ? 5000 : Number(cp.value);
@@ -651,6 +845,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       });
       wallet.rolloverTarget += reward * cp.rolloverMult;
       wallet.welcomeBonusStatus = "ACTIVE_ROLLOVER";
+      persistNow();
       return res.json({ success: true, reward, message: `Coupon ${cp.code} activated (+₦${reward.toLocaleString()} Bonus)!`, wallet });
     }
 
@@ -674,6 +869,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         metadata: { trigger: "REFERRAL_COINS" },
       });
       wallet.rolloverTarget += reward * 3;
+      persistNow();
       return res.json({ success: true, reward, message: `Referral bonus unlocked (+₦3,500 & +250 AdSCoins)!`, wallet });
     }
 
@@ -682,8 +878,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 7. DAILY CHECK-IN SPIN WHEEL & ADSCOIN LOYALTY
   router.post("/loyalty/daily-checkin", (req, res) => {
-    const { userId = DEFAULT_USER_ID } = req.body || {};
-    const user = adsgamonStore.users[userId] || adsgamonStore.users[DEFAULT_USER_ID];
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id } = req.body || {};
+    const user = adsgamonStore.users[userId] || reqUser;
     const prizes = [
       { label: "+150 AdSCoins", bucket: "ADSCOIN", amount: 150 },
       { label: "₦500 Free Bet", bucket: "BONUS", amount: 500 },
@@ -704,11 +901,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       metadata: { wheelPrize: selected.label, streak: user.checkInStreak },
     });
 
+    persistNow();
     res.json({ success: true, prize: selected, streak: user.checkInStreak, wallet });
   });
 
   router.post("/loyalty/redeem", (req, res) => {
-    const { userId = DEFAULT_USER_ID, coins = 500, targetBucket = "BONUS" } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, coins = 500, targetBucket = "BONUS" } = req.body || {};
     const coinAmount = Math.max(100, Math.round(Number(coins)));
     const cashEquivalent = targetBucket === "MAIN" ? coinAmount * 0.5 : coinAmount * 1.2;
 
@@ -727,6 +926,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         delta: cashEquivalent,
         metadata: { fromCoins: coinAmount },
       });
+      persistNow();
       res.json({ success: true, credited: cashEquivalent, wallet });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -739,7 +939,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/virtuals/bet", (req, res) => {
-    const { userId = DEFAULT_USER_ID, matchId, pick, odds = 1.85, stake = 500 } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, matchId, pick, odds = 1.85, stake = 500 } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum virtual stake is ₦50." });
@@ -773,6 +974,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         });
       }
 
+      persistNow();
       res.json({
         success: true,
         settled: { matchId, score: `${h} - ${a}`, resultCode, won, payout },
@@ -785,7 +987,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 9. PROVABLY FAIR CRASH & INSTANT GAMES HUB
   router.post("/games/crash/play", (req, res) => {
-    const { userId = DEFAULT_USER_ID, stake = 500, autoCashout = 2.0 } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, stake = 500, autoCashout = 2.0 } = req.body || {};
     const numStake = Number(stake);
     const targetMult = Math.max(1.05, Number(autoCashout));
     if (!Number.isFinite(numStake) || numStake < 50) {
@@ -832,6 +1035,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         createdAt: new Date().toISOString(),
       };
       adsgamonStore.instantGamesHistory.unshift(roundRecord);
+      persistNow();
 
       res.json({ success: true, round: roundRecord, crashPoint, wallet: getWallet(userId) });
     } catch (err) {
@@ -840,7 +1044,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/games/spin/play", (req, res) => {
-    const { userId = DEFAULT_USER_ID, stake = 200, pickColor = "YELLOW" } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, stake = 200, pickColor = "YELLOW" } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum Spin stake is ₦50." });
@@ -885,6 +1090,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         createdAt: new Date().toISOString(),
       };
       adsgamonStore.instantGamesHistory.unshift(roundRecord);
+      persistNow();
       res.json({ success: true, round: roundRecord, wallet: getWallet(userId) });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -892,7 +1098,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/games/penalty/play", (req, res) => {
-    const { userId = DEFAULT_USER_ID, stake = 300, zone = "TOP_LEFT" } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, stake = 300, zone = "TOP_LEFT" } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum Penalty stake is ₦50." });
@@ -936,6 +1143,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         createdAt: new Date().toISOString(),
       };
       adsgamonStore.instantGamesHistory.unshift(roundRecord);
+      persistNow();
       res.json({ success: true, round: roundRecord, wallet: getWallet(userId) });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -944,7 +1152,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 10. SUPER JACKPOT & WEEKLY 1X2 POOLS
   router.post("/jackpot/submit", (req, res) => {
-    const { userId = DEFAULT_USER_ID, poolId, picks } = req.body || {};
+    const reqUser = resolveRequestUser(req);
+    const { userId = reqUser.id, poolId, picks } = req.body || {};
     const pool = adsgamonStore.jackpotPools.find((p) => p.id === poolId);
     if (!pool) return res.status(404).json({ error: "Jackpot pool not found." });
     if (!picks || Object.keys(picks).length < pool.fixtures.length) {
@@ -970,6 +1179,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         createdAt: new Date().toISOString(),
       };
       adsgamonStore.jackpotEntries.unshift(entry);
+      persistNow();
       res.json({ success: true, entry, pool, wallet });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -1001,6 +1211,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     ticket.shopPaidOut = true;
     adsgamonStore.shop.payoutsTotal = Number((adsgamonStore.shop.payoutsTotal + payout).toFixed(2));
     adsgamonStore.shop.drawerBalance = Number(Math.max(0, adsgamonStore.shop.drawerBalance - payout).toFixed(2));
+    persistNow();
 
     res.json({ success: true, payout, ticket, shop: adsgamonStore.shop });
   });
@@ -1018,6 +1229,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       closedAt: new Date().toISOString(),
     };
     adsgamonStore.shop.reconciliations.unshift(report);
+    persistNow();
     res.json({ success: true, report, shop: adsgamonStore.shop });
   });
 
@@ -1028,6 +1240,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(400).json({ error: "Minimum agent wallet top-up is ₦1,000." });
     }
     adsgamonStore.agent.walletBalance = Number((adsgamonStore.agent.walletBalance + amount).toFixed(2));
+    persistNow();
     res.json({ success: true, agent: adsgamonStore.agent });
   });
 
@@ -1058,6 +1271,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       amount: numAmount,
       timestamp: new Date().toISOString(),
     });
+    persistNow();
     res.json({ success: true, agent: adsgamonStore.agent });
   });
 
@@ -1077,6 +1291,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       commissionEarned: 0,
     };
     adsgamonStore.agent.subAgents.unshift(sub);
+    persistNow();
     res.json({ success: true, subAgent: sub, agent: adsgamonStore.agent });
   });
 
@@ -1092,7 +1307,560 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     res.send(rows.join("\n"));
   });
 
-  // 13. ADMIN & RISK MANAGEMENT PLATFORM
+  // 13. KYC REAL-LIFE VERIFICATION & TOKEN / VIP PASS PURCHASE
+  router.post("/kyc/submit", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const {
+      fullName = reqUser.fullName,
+      idType = "NIN",
+      idNumber = "",
+      dob = "",
+      country = "Nigeria",
+      documentRef = "",
+      selfieRef = "",
+    } = req.body || {};
+
+    const cleanNum = String(idNumber || "").trim();
+    if (!cleanNum || cleanNum.length < 5) {
+      return res.status(400).json({ error: "Enter a valid National ID, BVN, Driver's License, or Passport number." });
+    }
+    if (!dob.trim()) {
+      return res.status(400).json({ error: "Date of birth is required for identity compliance." });
+    }
+
+    const maskedNum =
+      cleanNum.length > 4
+        ? `${idType}-****${cleanNum.slice(-4)}`
+        : `${idType}-${cleanNum}`;
+
+    const submission = {
+      id: `kyc_${crypto.randomBytes(4).toString("hex")}`,
+      userId: reqUser.id,
+      fullName: String(fullName || reqUser.fullName).trim(),
+      email: reqUser.email,
+      idType: String(idType).toUpperCase(),
+      idNumberMasked: maskedNum,
+      dob: dob.trim(),
+      country: country.trim() || "Nigeria",
+      documentRef: String(documentRef || `${idType}_DOC_UPLOADED.pdf`).trim(),
+      selfieRef: String(selfieRef || "LIVE_SELFIE_CAPTURE.jpg").trim(),
+      status: "PENDING_REVIEW",
+      tier: "STANDARD_DOC",
+      adminNote: "",
+      submittedAt: new Date().toISOString(),
+      reviewedAt: null,
+    };
+
+    adsgamonStore.kycSubmissions.unshift(submission);
+    reqUser.kycStatus = "PENDING_REVIEW";
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: "KYC_SUBMITTED",
+      category: "KYC",
+      title: `New Real-Life KYC Submission: ${submission.fullName}`,
+      message: `${submission.idType} (${submission.idNumberMasked}, ${submission.country}) awaiting Admin review.`,
+      metadata: { kycId: submission.id, userId: reqUser.id },
+    }).catch(() => {});
+
+    res.json({ success: true, submission, user: sanitizeUser(reqUser) });
+  });
+
+  router.post("/kyc/purchase-verify", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { packageId = "VERIFICATION_TOKEN", paymentMethod = "WALLET" } = req.body || {};
+    const isVip = packageId === "VIP_VERIFIED_PASS";
+    const cost = isVip ? 15000 : 2500;
+    const label = isVip ? "VIP Verified Pro Bundle + 4K Stream" : "Instant KYC Verification Token";
+
+    try {
+      if (paymentMethod === "WALLET") {
+        recordWalletTransaction({
+          userId: reqUser.id,
+          type: "MARKETPLACE_BUY",
+          walletBucket: "MAIN",
+          delta: -cost,
+          gateway: "INTERNAL",
+          metadata: { packageId, label },
+        });
+      }
+
+      if (isVip) {
+        recordWalletTransaction({
+          userId: reqUser.id,
+          type: "BONUS_CREDIT",
+          walletBucket: "BONUS",
+          delta: 10000,
+          gateway: "INTERNAL",
+          metadata: { reason: "VIP Verified Pro Bundle Bonus" },
+        });
+        reqUser.vipTier = "VIP";
+        reqUser.subscriptionPlan = "VIP";
+        reqUser.kycTier = "VIP_VERIFIED";
+      } else {
+        reqUser.kycTier = "PRIORITY_TOKEN";
+      }
+
+      reqUser.kycStatus = "VERIFIED";
+
+      const submission = {
+        id: `kyc_${crypto.randomBytes(4).toString("hex")}`,
+        userId: reqUser.id,
+        fullName: reqUser.fullName,
+        email: reqUser.email,
+        idType: isVip ? "VIP_PASS" : "VERIFICATION_TOKEN",
+        idNumberMasked: `${isVip ? "VIP" : "TKN"}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+        dob: "Verified Pass",
+        country: "Global",
+        documentRef: `${packageId}_RECEIPT`,
+        selfieRef: "INSTANT_PASS",
+        status: "VERIFIED",
+        tier: reqUser.kycTier,
+        adminNote: `Verified via ${label}`,
+        submittedAt: new Date().toISOString(),
+        reviewedAt: new Date().toISOString(),
+      };
+      adsgamonStore.kycSubmissions.unshift(submission);
+      persistNow();
+
+      dispatchSocialAlerts({
+        eventType: "KYC_TOKEN_PURCHASED",
+        category: "KYC",
+        title: `KYC Verified via Token Purchase: ${reqUser.fullName}`,
+        message: `${label} (₦${cost.toLocaleString()}) activated verified limits & marketplace access.`,
+        metadata: { userId: reqUser.id, packageId, cost },
+      }).catch(() => {});
+
+      res.json({
+        success: true,
+        user: sanitizeUser(reqUser),
+        wallet: getWallet(reqUser.id),
+        submission,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message || "Purchase failed." });
+    }
+  });
+
+  // 14. USER-FACING MARKETPLACE (BUYING + APPLY TO BECOME SELLER + FORUM + LEADERBOARD ONLY)
+  router.get("/marketplace", (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    res.json({
+      deals: adsgamonStore.sealedDeals.filter((d) => d.approved && !d.sealed),
+      leaderboard: buildCreatorLeaderboard(),
+      forumPosts: adsgamonStore.forumPosts.slice(0, 40),
+      myOrders: adsgamonStore.dealOrders.filter((o) => o.buyerId === reqUser.id),
+      myAgencyRequests: adsgamonStore.agencyRequests.filter((r) => r.userId === reqUser.id),
+      user: sanitizeUser(reqUser),
+      wallet: getWallet(reqUser.id),
+    });
+  });
+
+  router.post("/marketplace/buy", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { dealId } = req.body || {};
+    const deal = adsgamonStore.sealedDeals.find((d) => d.id === dealId);
+    if (!deal || !deal.approved) {
+      return res.status(404).json({ error: "Deal not found or not released yet." });
+    }
+    if (deal.sealed) {
+      return res.status(409).json({ error: "This coupon deal has been sealed by Admin." });
+    }
+    if (deal.soldCount >= deal.totalSlots) {
+      return res.status(409).json({ error: "All slots for this deal are sold out." });
+    }
+
+    try {
+      const { wallet } = recordWalletTransaction({
+        userId: reqUser.id,
+        type: "MARKETPLACE_BUY",
+        walletBucket: "MAIN",
+        delta: -deal.priceNgn,
+        gateway: "INTERNAL",
+        metadata: { dealId: deal.id, title: deal.title, couponCode: deal.couponCode },
+      });
+
+      deal.soldCount += 1;
+
+      if (deal.category === "VERIFICATION_TOKEN" || deal.category === "VIP_PASS") {
+        reqUser.kycStatus = "VERIFIED";
+        reqUser.kycTier = deal.category === "VIP_PASS" ? "VIP_VERIFIED" : "PRIORITY_TOKEN";
+        if (deal.category === "VIP_PASS") {
+          reqUser.vipTier = "VIP";
+          reqUser.subscriptionPlan = "VIP";
+          recordWalletTransaction({
+            userId: reqUser.id,
+            type: "BONUS_CREDIT",
+            walletBucket: "BONUS",
+            delta: 10000,
+            gateway: "INTERNAL",
+            metadata: { dealId: deal.id },
+          });
+        }
+      }
+
+      if (deal.sellerId && deal.sellerId !== "PLATFORM" && adsgamonStore.users[deal.sellerId]) {
+        const creatorShare = Number((deal.priceNgn * (deal.payoutRate || 0.75)).toFixed(2));
+        const seller = adsgamonStore.users[deal.sellerId];
+        seller.creatorEarnings = Number(((seller.creatorEarnings || 0) + creatorShare).toFixed(2));
+        recordWalletTransaction({
+          userId: seller.id,
+          type: "CREATOR_PAYOUT",
+          walletBucket: "MAIN",
+          delta: creatorShare,
+          gateway: "INTERNAL",
+          metadata: { fromDeal: deal.title, buyer: reqUser.fullName },
+        });
+      }
+
+      const order = {
+        id: `ord_${crypto.randomBytes(4).toString("hex")}`,
+        dealId: deal.id,
+        dealTitle: deal.title,
+        category: deal.category,
+        couponCode: deal.couponCode,
+        buyerId: reqUser.id,
+        buyerName: reqUser.fullName,
+        priceNgn: deal.priceNgn,
+        status: "RELEASED",
+        createdAt: new Date().toISOString(),
+      };
+      adsgamonStore.dealOrders.unshift(order);
+
+      pushNotification({
+        category: "DEAL",
+        title: `Deal Unlocked: ${deal.title}`,
+        message: `${reqUser.fullName} purchased ${deal.category}. Voucher ${deal.couponCode} activated.`,
+        severity: "success",
+      });
+      persistNow();
+
+      res.json({
+        success: true,
+        order,
+        user: sanitizeUser(reqUser),
+        wallet: getWallet(reqUser.id),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message || "Purchase could not be completed." });
+    }
+  });
+
+  router.post("/marketplace/apply-seller", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const {
+      applicantName = reqUser.fullName,
+      email = reqUser.email,
+      businessName = "",
+      channelType = "TIPSTER_SELLER",
+      region = "Lagos, Nigeria",
+      socialHandle = "",
+      pitch = "",
+    } = req.body || {};
+
+    if (!businessName.trim() || !pitch.trim()) {
+      return res.status(400).json({ error: "Provide your Brand/Agency name and audience pitch." });
+    }
+
+    const requestItem = {
+      id: `agreq_${crypto.randomBytes(4).toString("hex")}`,
+      userId: reqUser.id,
+      applicantName: String(applicantName || reqUser.fullName).trim(),
+      email: String(email || reqUser.email).trim(),
+      businessName: businessName.trim(),
+      channelType,
+      region: region.trim(),
+      socialHandle: socialHandle.trim(),
+      pitch: pitch.trim(),
+      status: "PENDING",
+      commissionRate: channelType === "AGENCY" ? 0.14 : 0.75,
+      createdAt: new Date().toISOString(),
+      reviewedAt: null,
+    };
+
+    adsgamonStore.agencyRequests.unshift(requestItem);
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: "AGENCY_REQUEST",
+      category: "AGENCY",
+      title: `New ${channelType === "AGENCY" ? "Agency Partner" : "Seller"} Request: ${requestItem.businessName}`,
+      message: `${requestItem.applicantName} (${requestItem.region}) applied: "${requestItem.pitch.slice(0, 110)}"`,
+      metadata: { requestId: requestItem.id, channelType },
+    }).catch(() => {});
+
+    res.json({ success: true, request: requestItem });
+  });
+
+  router.post("/forum/posts", (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { title = "", body = "", category = "MONETIZATION" } = req.body || {};
+    if (!title.trim() || !body.trim()) {
+      return res.status(400).json({ error: "Title and post message are required." });
+    }
+
+    const badge = reqUser.isSeller
+      ? `${reqUser.sellerTier || "SELLER"} · ${reqUser.kycStatus}`
+      : `${reqUser.vipTier} · ${reqUser.kycStatus === "VERIFIED" ? "VERIFIED" : "MEMBER"}`;
+
+    const post = {
+      id: `frm_${crypto.randomBytes(4).toString("hex")}`,
+      authorId: reqUser.id,
+      authorName: reqUser.fullName,
+      authorBadge: badge,
+      title: title.trim().slice(0, 140),
+      body: body.trim().slice(0, 1000),
+      category: String(category).toUpperCase(),
+      likes: 0,
+      replies: [],
+      createdAt: new Date().toISOString(),
+    };
+    adsgamonStore.forumPosts.unshift(post);
+    persistNow();
+    res.json({ success: true, post, forumPosts: adsgamonStore.forumPosts.slice(0, 40) });
+  });
+
+  router.post("/forum/posts/:id/like", (req, res) => {
+    const post = adsgamonStore.forumPosts.find((p) => p.id === req.params.id);
+    if (!post) return res.status(404).json({ error: "Post not found." });
+    post.likes = (post.likes || 0) + 1;
+    persistNow();
+    res.json({ success: true, post });
+  });
+
+  router.post("/forum/posts/:id/reply", (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const post = adsgamonStore.forumPosts.find((p) => p.id === req.params.id);
+    if (!post) return res.status(404).json({ error: "Post not found." });
+    const text = String(req.body?.text || "").trim();
+    if (!text) return res.status(400).json({ error: "Reply message cannot be empty." });
+
+    const reply = {
+      id: `rep_${crypto.randomBytes(3).toString("hex")}`,
+      authorName: reqUser.fullName,
+      text: text.slice(0, 500),
+      createdAt: new Date().toISOString(),
+    };
+    post.replies.push(reply);
+    persistNow();
+    res.json({ success: true, reply, post });
+  });
+
+  // 15. LIVE NOTIFICATIONS FEED
+  router.get("/notifications", (req, res) => {
+    const cat = String(req.query.category || "").toUpperCase();
+    const list = cat && cat !== "ALL"
+      ? adsgamonStore.notificationsFeed.filter((n) => n.category === cat)
+      : adsgamonStore.notificationsFeed;
+    res.json({ notifications: list.slice(0, 60) });
+  });
+
+  // 16. ADMIN CONTROL PLATFORM (ONLY FOR STANDALONE /admin DIRECTORY)
+  router.get("/admin/overview", requireAdSGamOnAdmin, (_req, res) => {
+    const usersWithWallets = Object.values(adsgamonStore.users).map((u) => ({
+      ...sanitizeUser(u),
+      wallet: getWallet(u.id),
+    }));
+    res.json({
+      users: usersWithWallets,
+      kycSubmissions: adsgamonStore.kycSubmissions,
+      withdrawalRequests: adsgamonStore.withdrawalRequests,
+      agencyRequests: adsgamonStore.agencyRequests,
+      sealedDeals: adsgamonStore.sealedDeals,
+      dealOrders: adsgamonStore.dealOrders.slice(0, 50),
+      coupons: adsgamonStore.coupons,
+      riskConfig: adsgamonStore.riskConfig,
+      riskAlerts: adsgamonStore.riskAlerts,
+      gateways: buildMaskedGatewayState(),
+      webhookLogs: adsgamonStore.webhookLogs.slice(0, 40),
+      socialDispatchLogs: adsgamonStore.socialDispatchLogs.slice(0, 40),
+      creatorLeaderboard: buildCreatorLeaderboard(),
+      matches: adsgamonStore.matches,
+    });
+  });
+
+  router.post("/admin/users/:userId/balance", requireAdSGamOnAdmin, (req, res) => {
+    const targetUser = adsgamonStore.users[req.params.userId];
+    if (!targetUser) return res.status(404).json({ error: "User account not found." });
+
+    const {
+      action = "ADD",
+      bucket = "MAIN",
+      amount = 0,
+      vipTier,
+      status,
+      kycStatus,
+      note = "Admin balance adjustment",
+    } = req.body || {};
+
+    const wallet = getWallet(targetUser.id);
+    const numAmount = Number(amount || 0);
+
+    try {
+      if (Number.isFinite(numAmount) && (numAmount > 0 || action === "SET")) {
+        let delta = 0;
+        const currentVal =
+          bucket === "MAIN"
+            ? wallet.mainBalance
+            : bucket === "BONUS"
+              ? wallet.bonusBalance
+              : wallet.adscoinPoints;
+
+        if (action === "ADD") delta = Math.abs(numAmount);
+        else if (action === "REMOVE") delta = -Math.min(currentVal, Math.abs(numAmount));
+        else if (action === "SET") delta = Math.max(0, numAmount) - currentVal;
+
+        if (delta !== 0) {
+          recordWalletTransaction({
+            userId: targetUser.id,
+            type: "ADMIN_ADJUST",
+            walletBucket: bucket,
+            delta,
+            gateway: "ADMIN_DESK",
+            metadata: { action, note },
+          });
+        }
+      }
+
+      if (vipTier) {
+        targetUser.vipTier = vipTier;
+        targetUser.subscriptionPlan = vipTier;
+      }
+      if (status) targetUser.status = status;
+      if (kycStatus) targetUser.kycStatus = kycStatus;
+
+      pushNotification({
+        category: "WALLET",
+        title: `Admin Updated ${targetUser.fullName}`,
+        message: `${action} ${bucket}: ${note}`,
+        severity: "info",
+      });
+      persistNow();
+
+      res.json({
+        success: true,
+        user: { ...sanitizeUser(targetUser), wallet: getWallet(targetUser.id) },
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.post("/admin/kyc/:id/decision", requireAdSGamOnAdmin, async (req, res) => {
+    const kyc = adsgamonStore.kycSubmissions.find((k) => k.id === req.params.id);
+    if (!kyc) return res.status(404).json({ error: "KYC submission not found." });
+
+    const decision = req.body?.decision === "REJECT" ? "REJECTED" : "VERIFIED";
+    const adminNote = String(req.body?.adminNote || "").trim();
+
+    kyc.status = decision;
+    kyc.adminNote = adminNote || (decision === "VERIFIED" ? "Approved by Compliance Admin" : "Documents unreadable/mismatched");
+    kyc.reviewedAt = new Date().toISOString();
+
+    const user = adsgamonStore.users[kyc.userId];
+    if (user) {
+      user.kycStatus = decision;
+      if (decision === "VERIFIED" && user.kycTier === "BASIC") {
+        user.kycTier = "FULL_KYC";
+      }
+    }
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: `KYC_${decision}`,
+      category: "KYC",
+      title: `KYC ${decision}: ${kyc.fullName}`,
+      message: `${kyc.idType} (${kyc.idNumberMasked}) marked ${decision}. Note: ${kyc.adminNote}`,
+      metadata: { kycId: kyc.id, decision },
+    }).catch(() => {});
+
+    res.json({ success: true, submission: kyc, user: sanitizeUser(user) });
+  });
+
+  router.post("/admin/sellers/:id/decision", requireAdSGamOnAdmin, async (req, res) => {
+    const agReq = adsgamonStore.agencyRequests.find((a) => a.id === req.params.id);
+    if (!agReq) return res.status(404).json({ error: "Seller/Agency application not found." });
+
+    const decision = req.body?.decision === "REJECT" ? "REJECTED" : "APPROVED";
+    agReq.status = decision;
+    agReq.reviewedAt = new Date().toISOString();
+
+    const user = adsgamonStore.users[agReq.userId];
+    if (user && decision === "APPROVED") {
+      user.isSeller = true;
+      user.sellerTier = agReq.channelType === "AGENCY" ? "ELITE_AGENCY" : "VERIFIED_SELLER";
+    }
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: `SELLER_${decision}`,
+      category: "AGENCY",
+      title: `Seller/Agency ${decision}: ${agReq.businessName}`,
+      message: `${agReq.applicantName} (${agReq.channelType}) application ${decision}.`,
+      metadata: { requestId: agReq.id, decision },
+    }).catch(() => {});
+
+    res.json({ success: true, request: agReq, user: sanitizeUser(user) });
+  });
+
+  router.post("/admin/deals", requireAdSGamOnAdmin, (req, res) => {
+    const {
+      dealId,
+      action = "CREATE",
+      title = "",
+      description = "",
+      category = "SEALED_COUPON",
+      priceNgn = 2500,
+      discountPercent = 20,
+      couponCode = "ADSGAMON100",
+      totalSlots = 200,
+      sellerId = "PLATFORM",
+      sellerName = "AdSGamOn Official Trust",
+    } = req.body || {};
+
+    if (dealId) {
+      const target = adsgamonStore.sealedDeals.find((d) => d.id === dealId);
+      if (!target) return res.status(404).json({ error: "Deal not found." });
+      if (action === "TOGGLE_SEAL") target.sealed = !target.sealed;
+      if (action === "TOGGLE_APPROVE") target.approved = !target.approved;
+      if (action === "UPDATE_COUPON" && couponCode) target.couponCode = String(couponCode).toUpperCase();
+      persistNow();
+      return res.json({ success: true, deal: target, sealedDeals: adsgamonStore.sealedDeals });
+    }
+
+    if (!title.trim()) {
+      return res.status(400).json({ error: "Deal title is required." });
+    }
+
+    const created = {
+      id: `deal_${crypto.randomBytes(4).toString("hex")}`,
+      sellerId,
+      sellerName,
+      title: title.trim(),
+      description: description.trim() || "Admin released exclusive voucher & betting deal.",
+      category,
+      priceNgn: Math.max(100, Number(priceNgn)),
+      discountPercent: Math.max(0, Math.min(90, Number(discountPercent))),
+      couponCode: String(couponCode).trim().toUpperCase(),
+      totalSlots: Math.max(1, Number(totalSlots)),
+      soldCount: 0,
+      payoutRate: sellerId === "PLATFORM" ? 0 : 0.75,
+      sealed: false,
+      approved: true,
+      rating: 5.0,
+      createdAt: new Date().toISOString(),
+    };
+    adsgamonStore.sealedDeals.unshift(created);
+    pushNotification({
+      category: "DEAL",
+      title: `New Coupon Deal Released: ${created.title}`,
+      message: `Now live on Deals Marketplace for ₦${created.priceNgn.toLocaleString()}.`,
+      severity: "info",
+    });
+    persistNow();
+    res.json({ success: true, deal: created, sealedDeals: adsgamonStore.sealedDeals });
+  });
+
   router.post("/admin/risk", requireAdSGamOnAdmin, (req, res) => {
     const { overroundPercent, maxStakePerBet, maxPayoutPerTicket, sandboxMode, autoSuspendOnGoal } = req.body || {};
     if (overroundPercent !== undefined) {
@@ -1106,6 +1874,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     }
     if (typeof sandboxMode === "boolean") adsgamonStore.riskConfig.sandboxMode = sandboxMode;
     if (typeof autoSuspendOnGoal === "boolean") adsgamonStore.riskConfig.autoSuspendOnGoal = autoSuspendOnGoal;
+    persistNow();
     res.json({ success: true, riskConfig: adsgamonStore.riskConfig });
   });
 
@@ -1130,6 +1899,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         });
       }
     }
+    persistNow();
     res.json({ success: true, match: m });
   });
 
@@ -1144,18 +1914,28 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     m.isSuspended = false;
 
     const settledCount = runAutoSettlementPass();
+    pushNotification({
+      category: "MATCH_END",
+      title: `Settled: ${m.homeTeam} ${m.homeScore} - ${m.awayScore} ${m.awayTeam}`,
+      message: `${settledCount} sportsbook ticket(s) processed automatically.`,
+      matchId: m.id,
+      severity: "success",
+    });
+    persistNow();
     res.json({ success: true, match: m, settledTickets: settledCount, bets: adsgamonStore.bets, wallet: getWallet(DEFAULT_USER_ID) });
   });
 
   router.post("/admin/coupons", requireAdSGamOnAdmin, (req, res) => {
-    const { code, discountType = "FREE_BET", value = 2500, minDeposit = 0, rolloverMult = 3 } = req.body || {};
+    const { code, discountType = "FREE_BET", value = 2500, minDeposit = 0, rolloverMult = 3, sealToggle = false } = req.body || {};
     const cleanCode = String(code || "").trim().toUpperCase();
     if (!cleanCode || cleanCode.length < 3) {
       return res.status(400).json({ error: "Coupon code must be at least 3 characters." });
     }
     const existing = adsgamonStore.coupons.find((c) => c.code === cleanCode);
     if (existing) {
-      existing.active = !existing.active;
+      if (sealToggle) existing.sealed = !existing.sealed;
+      else existing.active = !existing.active;
+      persistNow();
       return res.json({ success: true, coupon: existing, coupons: adsgamonStore.coupons });
     }
     const created = {
@@ -1169,9 +1949,11 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       usageCount: 0,
       maxUsage: 2500,
       active: true,
+      sealed: false,
       expiresAt: "2027-12-31T23:59:59.000Z",
     };
     adsgamonStore.coupons.unshift(created);
+    persistNow();
     res.json({ success: true, coupon: created, coupons: adsgamonStore.coupons });
   });
 
@@ -1180,8 +1962,17 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       "ODDS_API_KEY",
       "SPORTMONKS_TOKEN",
       "PAYSTACK_SECRET_KEY",
+      "PAYSTACK_PUBLIC_KEY",
       "FLUTTERWAVE_SECRET_KEY",
+      "FLUTTERWAVE_WEBHOOK_HASH",
       "CRYPTO_WEBHOOK_SECRET",
+      "TELEGRAM_BOT_TOKEN",
+      "TELEGRAM_CHAT_ID",
+      "WHATSAPP_WEBHOOK_URL",
+      "XSPACE_WEBHOOK_URL",
+      "TIKTOK_WEBHOOK_URL",
+      "FACEBOOK_WEBHOOK_URL",
+      "INSTAGRAM_WEBHOOK_URL",
     ];
     for (const key of allowed) {
       const val = req.body?.[key];
@@ -1189,10 +1980,22 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         adsgamonStore.gatewayConfig[key] = val.trim();
       }
     }
+    persistNow();
     res.json({ success: true, gateways: buildMaskedGatewayState() });
   });
 
-  router.post("/admin/withdrawals/:id/decision", requireAdSGamOnAdmin, (req, res) => {
+  router.post("/admin/webhooks/test", requireAdSGamOnAdmin, async (_req, res) => {
+    const results = await dispatchSocialAlerts({
+      eventType: "ADMIN_TEST_ALERT",
+      category: "INFO",
+      title: "AdSGamOn Webhook Dispatch Verification",
+      message: "Live test alert triggered from Admin Control Suite across Telegram & Social Webhooks.",
+      metadata: { timestamp: new Date().toISOString() },
+    });
+    res.json({ success: true, results, socialDispatchLogs: adsgamonStore.socialDispatchLogs.slice(0, 20) });
+  });
+
+  router.post("/admin/withdrawals/:id/decision", requireAdSGamOnAdmin, async (req, res) => {
     const wd = adsgamonStore.withdrawalRequests.find((w) => w.id === req.params.id);
     if (!wd) return res.status(404).json({ error: "Withdrawal request not found." });
     const decision = req.body?.decision === "REJECT" ? "REJECTED" : "APPROVED";
@@ -1210,6 +2013,16 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         metadata: { refundForWithdrawal: wd.reference },
       });
     }
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: `WITHDRAWAL_${decision}`,
+      category: "WALLET",
+      title: `Withdrawal ${decision}: ₦${wd.amount.toLocaleString()}`,
+      message: `${wd.userName} (${wd.reference}) marked ${decision}.`,
+      metadata: { withdrawalId: wd.id, status: decision },
+    }).catch(() => {});
+
     res.json({ success: true, withdrawal: wd, wallet: getWallet(wd.userId || DEFAULT_USER_ID) });
   });
 

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { adsgamonStore } from "./store.js";
+import { adsgamonStore, persistNow, pushNotification } from "./store.js";
 import { runAutoSettlementPass } from "./settlementEngine.js";
 
 const ODDS_CACHE_TTL_MS = 30000;
@@ -407,20 +407,113 @@ export async function syncSportsbookMatches(force = false) {
     return (rank[a.status] ?? 2) - (rank[b.status] ?? 2);
   });
 
+  // Detect transitions (kick-off, match ended, score changes) for live notifications
+  for (const m of merged) {
+    const prev = prevStateById.get(m.id);
+    if (prev) {
+      if (prev.status === "UPCOMING" && m.status === "LIVE") {
+        pushNotification({
+          category: "MATCH_START",
+          title: `Kick-Off: ${m.homeTeam} vs ${m.awayTeam}`,
+          message: `${m.league} match is now LIVE.`,
+          matchId: m.id,
+          severity: "info",
+        });
+      } else if (prev.status === "LIVE" && m.status === "FINISHED") {
+        pushNotification({
+          category: "MATCH_END",
+          title: `Full-Time: ${m.homeTeam} ${m.homeScore} - ${m.awayScore} ${m.awayTeam}`,
+          message: `${m.league} finished. Open tickets auto-settling.`,
+          matchId: m.id,
+          severity: "success",
+        });
+      } else if (m.homeScore > prev.homeScore || m.awayScore > prev.awayScore) {
+        pushNotification({
+          category: "GOAL",
+          title: `GOAL! ${m.homeTeam} ${m.homeScore} - ${m.awayScore} ${m.awayTeam}`,
+          message: `${m.league} · ${m.minute}' Live Score Update`,
+          matchId: m.id,
+          severity: "success",
+        });
+      }
+    }
+  }
+
   adsgamonStore.matches = merged;
   adsgamonStore.matchesLastSyncAt = now;
   lastSyncTimestamp = now;
 
-  runAutoSettlementPass();
+  const settled = runAutoSettlementPass();
+  if (settled > 0) {
+    pushNotification({
+      category: "PAYOUT",
+      title: `${settled} Bet Ticket${settled > 1 ? "s" : ""} Auto-Settled`,
+      message: "Completed fixtures processed across Main & Bonus wallets.",
+      severity: "success",
+    });
+  }
+  persistNow();
   return { matches: merged, cached: false };
+}
+
+export function syncAdSLiveTvMatchesIntoSportsbook(externalMatches = []) {
+  if (!Array.isArray(externalMatches) || externalMatches.length === 0 || adsgamonStore.matches.length === 0) {
+    return 0;
+  }
+  let changed = false;
+  for (const ext of externalMatches) {
+    const hName = String(ext.homeTeam || "").toLowerCase();
+    const aName = String(ext.awayTeam || "").toLowerCase();
+    const target = adsgamonStore.matches.find(
+      (m) =>
+        m.id === ext.id ||
+        (m.homeTeam.toLowerCase() === hName && m.awayTeam.toLowerCase() === aName)
+    );
+    if (!target) continue;
+    const nextStatus = ext.status === "FINISHED" ? "FINISHED" : ext.status === "LIVE" ? "LIVE" : target.status;
+    if (
+      target.homeScore !== Number(ext.homeScore || 0) ||
+      target.awayScore !== Number(ext.awayScore || 0) ||
+      target.status !== nextStatus
+    ) {
+      target.homeScore = Number(ext.homeScore || 0);
+      target.awayScore = Number(ext.awayScore || 0);
+      target.status = nextStatus;
+      if (ext.minute !== undefined) target.minute = ext.minute;
+      changed = true;
+    }
+  }
+  const settled = runAutoSettlementPass();
+  if (settled > 0) {
+    pushNotification({
+      category: "PAYOUT",
+      title: `${settled} Ticket${settled > 1 ? "s" : ""} Settled Automatically`,
+      message: "Live broadcast scorelines triggered instant sportsbook payout.",
+      severity: "success",
+    });
+  }
+  if (changed || settled > 0) persistNow();
+  return settled;
 }
 
 export function tickLiveInPlayOdds() {
   if (adsgamonStore.matches.length === 0) return;
+  let dirty = false;
   for (const match of adsgamonStore.matches) {
     if (match.status !== "LIVE" || match.isSuspended) continue;
     if (match.minute < 90 && match.sport === "Football" && Math.random() < 0.25) {
       match.minute += 1;
+      dirty = true;
+      if (match.minute >= 90) {
+        match.status = "FINISHED";
+        pushNotification({
+          category: "MATCH_END",
+          title: `Full-Time: ${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam}`,
+          message: `${match.league} ended. Automated bet settlement triggered.`,
+          matchId: match.id,
+          severity: "success",
+        });
+      }
     }
     const m1x2 = match.markets.find((mk) => mk.marketKey === "1X2");
     if (m1x2 && Math.random() < 0.45) {
@@ -430,9 +523,20 @@ export function tickLiveInPlayOdds() {
       const nextOdds = Number(Math.max(1.06, Math.min(25, sel.odds + delta)).toFixed(2));
       sel.trend = nextOdds > sel.odds ? "up" : nextOdds < sel.odds ? "down" : "flat";
       sel.odds = nextOdds;
+      dirty = true;
     }
   }
-  runAutoSettlementPass();
+  const settled = runAutoSettlementPass();
+  if (settled > 0) {
+    pushNotification({
+      category: "PAYOUT",
+      title: `${settled} Ticket${settled > 1 ? "s" : ""} Auto-Settled`,
+      message: "Winning selections credited directly to player wallets.",
+      severity: "success",
+    });
+    dirty = true;
+  }
+  if (dirty) persistNow();
 }
 
 export function refreshVirtualSportsRound() {

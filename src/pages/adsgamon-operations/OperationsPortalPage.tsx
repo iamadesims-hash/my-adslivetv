@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Store,
   Users,
-  ShieldAlert,
   ArrowLeft,
   RefreshCw,
   CheckCircle2,
@@ -10,14 +9,14 @@ import {
 } from "lucide-react";
 import {
   AdSGamOnBootstrapPayload,
-  RiskConfigState,
   formatNaira,
 } from "../../components/adsgamon/types";
+import { NotificationCenter } from "../../components/NotificationCenter";
+import { goBackPage, navigateToPath } from "../../utils/navigation";
 import { ShopPosTerminal } from "./ShopPosTerminal";
 import { AgentNetworkDashboard } from "./AgentNetworkDashboard";
-import { AdminRiskPanel } from "./AdminRiskPanel";
 
-export type OperationsDeskSection = "SHOP" | "AGENT" | "ADMIN";
+export type OperationsDeskSection = "SHOP" | "AGENT";
 
 interface OperationsPortalPageProps {
   onNavigateHome: () => void;
@@ -27,7 +26,6 @@ interface OperationsPortalPageProps {
 const SECTION_LABELS: Record<OperationsDeskSection, string> = {
   SHOP: "Shop Mode POS",
   AGENT: "Agent Network",
-  ADMIN: "Admin & Risk Desk",
 };
 
 export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
@@ -38,7 +36,6 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
   const [data, setData] = useState<AdSGamOnBootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [adminToken, setAdminToken] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
   const notify = useCallback((type: "ok" | "err", msg: string) => {
@@ -74,11 +71,6 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
     return () => clearInterval(timer);
   }, [fetchBootstrap]);
 
-  const adminHeaders = () => ({
-    "Content-Type": "application/json",
-    ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
-  });
-
   return (
     <div className="min-h-screen bg-[#0A1128] text-slate-100 flex flex-col">
       {/* TOAST FEEDBACK */}
@@ -101,7 +93,15 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
 
       {/* TOP BAR CONTRACT */}
       <header className="bg-[#0F172A] border-b border-yellow-400/20 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => goBackPage("/")}
+            className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-yellow-400" />
+            Back
+          </button>
           <a
             href="/"
             onClick={(e) => {
@@ -119,6 +119,8 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          <NotificationCenter compact onNavigatePath={navigateToPath} />
+
           <button
             type="button"
             onClick={() => fetchBootstrap(true)}
@@ -135,7 +137,7 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
             className="px-3.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to AdSLiveTv
+            AdSLiveTv
           </button>
         </div>
       </header>
@@ -148,7 +150,6 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
             {[
               { id: "SHOP", label: "Shop Mode POS", desc: "Thermal tickets & drawer", icon: Store },
               { id: "AGENT", label: "Agent Network", desc: "Float, cash-in & sub-agents", icon: Users },
-              { id: "ADMIN", label: "Admin & Risk Desk", desc: "Overround, limits & keys", icon: ShieldAlert },
             ].map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
@@ -159,7 +160,7 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                   onClick={() => {
                     const next = item.id as OperationsDeskSection;
                     setSection(next);
-                    const sub = next === "SHOP" ? "shop" : next === "AGENT" ? "agent" : "admin";
+                    const sub = next === "SHOP" ? "shop" : "agent";
                     window.history.replaceState({}, "", `/operations/${sub}`);
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all whitespace-nowrap shrink-0 ${
@@ -198,12 +199,6 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                   {formatNaira(data.agent.walletBalance)}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Overround</span>
-                <span className="font-mono font-bold text-white tabular-nums">
-                  {data.riskConfig.overroundPercent.toFixed(1)}%
-                </span>
-              </div>
             </div>
           )}
         </aside>
@@ -214,7 +209,7 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
             <div className="bg-[#0F172A] border border-white/10 rounded-2xl p-12 text-center space-y-3">
               <div className="w-9 h-9 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-xs font-bold text-yellow-400">
-                Loading AdSGamOn Operations Workspace...
+                Loading AdSGamOn Retail &amp; Agent Workspace...
               </p>
             </div>
           ) : (
@@ -341,117 +336,6 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                       return;
                     }
                     notify("ok", `Sub-agent ${json.subAgent.code} activated`);
-                    await fetchBootstrap();
-                  }}
-                />
-              )}
-
-              {section === "ADMIN" && (
-                <AdminRiskPanel
-                  adminToken={adminToken}
-                  onUnlockAdmin={async (passcode) => {
-                    const res = await fetch("/api/adsgamon/admin/unlock", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ passcode }),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Invalid passcode");
-                      return false;
-                    }
-                    setAdminToken(json.token);
-                    notify("ok", "Admin Risk Desk unlocked in-memory");
-                    return true;
-                  }}
-                  riskConfig={data.riskConfig}
-                  riskAlerts={data.riskAlerts}
-                  matches={data.matches}
-                  coupons={data.coupons}
-                  withdrawalRequests={data.withdrawalRequests}
-                  gateways={data.gateways}
-                  onUpdateRisk={async (patch: Partial<RiskConfigState>) => {
-                    const res = await fetch("/api/adsgamon/admin/risk", {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify(patch),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Risk update failed");
-                      return;
-                    }
-                    notify("ok", "Risk & Margin limits updated");
-                    await fetchBootstrap();
-                  }}
-                  onControlMatch={async (matchId, patch) => {
-                    const res = await fetch("/api/adsgamon/admin/match-control", {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify({ matchId, ...patch }),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Match control failed");
-                      return;
-                    }
-                    notify("ok", "Fixture control updated");
-                    await fetchBootstrap();
-                  }}
-                  onSettleMatch={async (matchId, homeScore, awayScore) => {
-                    const res = await fetch("/api/adsgamon/admin/settle-match", {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify({ matchId, homeScore, awayScore }),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Settlement override failed");
-                      return;
-                    }
-                    notify("ok", `Match settled! Auto-settled ${json.settledTickets} tickets.`);
-                    await fetchBootstrap();
-                  }}
-                  onCreateOrToggleCoupon={async (payload) => {
-                    const res = await fetch("/api/adsgamon/admin/coupons", {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify(payload),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Coupon update failed");
-                      return;
-                    }
-                    notify("ok", `Coupon ${json.coupon.code} updated`);
-                    await fetchBootstrap();
-                  }}
-                  onSaveGateways={async (payload) => {
-                    const res = await fetch("/api/adsgamon/admin/gateways", {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify(payload),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Gateway key save failed");
-                      return;
-                    }
-                    notify("ok", "Gateway API credentials updated securely");
-                    await fetchBootstrap();
-                  }}
-                  onDecideWithdrawal={async (id, decision) => {
-                    const res = await fetch(`/api/adsgamon/admin/withdrawals/${id}/decision`, {
-                      method: "POST",
-                      headers: adminHeaders(),
-                      body: JSON.stringify({ decision }),
-                    });
-                    const json = await res.json();
-                    if (!res.ok) {
-                      notify("err", json.error || "Decision failed");
-                      return;
-                    }
-                    notify("ok", `Withdrawal ${json.withdrawal.reference} marked ${json.withdrawal.status}`);
                     await fetchBootstrap();
                   }}
                 />

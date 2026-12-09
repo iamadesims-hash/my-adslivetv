@@ -28,10 +28,13 @@ interface WalletBonusModalProps {
   referralCode: string;
   checkInStreak: number;
   onDeposit: (amount: number, gateway: string, couponCode?: string) => Promise<void>;
+  onVerifyPayment?: (gateway: string, reference: string, amount: number, couponCode?: string) => Promise<void>;
   onWithdraw: (amount: number, gateway: string, destination: string) => Promise<void>;
   onActivateBonus: (trigger: "COUPON" | "REFERRAL", code: string) => Promise<void>;
   onDailyCheckIn: () => Promise<{ label: string; bucket: string; amount: number } | null>;
   onRedeemCoins: (coins: number, targetBucket: "BONUS" | "MAIN") => Promise<void>;
+  onOpenKycModal?: () => void;
+  kycRequiredNotice?: boolean;
 }
 
 const GATEWAYS = [
@@ -50,15 +53,19 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   referralCode,
   checkInStreak,
   onDeposit,
+  onVerifyPayment,
   onWithdraw,
   onActivateBonus,
   onDailyCheckIn,
   onRedeemCoins,
+  onOpenKycModal,
+  kycRequiredNotice = false,
 }) => {
   const [tab, setTab] = useState<"DEPOSIT" | "WITHDRAW" | "BONUSES" | "LOYALTY" | "LEDGER">("DEPOSIT");
   const [amountInput, setAmountInput] = useState("5000");
   const [gateway, setGateway] = useState("PAYSTACK");
   const [depositCoupon, setDepositCoupon] = useState("");
+  const [paymentRefInput, setPaymentRefInput] = useState("");
   const [withdrawDest, setWithdrawDest] = useState("0123456789 · GTBank / FirstBank");
   const [promoCodeInput, setPromoCodeInput] = useState("ADSGAMON100");
   const [referralInput, setReferralInput] = useState("ADG-FRIEND");
@@ -290,6 +297,40 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
               >
                 {submitting ? "Processing Payment Rail..." : `Fund Main Wallet (${formatNaira(Number(amountInput || 0))})`}
               </button>
+
+              {onVerifyPayment && (gateway === "PAYSTACK" || gateway === "FLUTTERWAVE") && (
+                <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2">
+                  <label className="text-[11px] font-bold text-blue-300 block">
+                    Verify Live {gateway === "PAYSTACK" ? "Paystack" : "Flutterwave"} Checkout Reference
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={paymentRefInput}
+                      onChange={(e) => setPaymentRefInput(e.target.value)}
+                      placeholder="Paste Gateway Reference (e.g. PSK_99182 or SANDBOX-REF)"
+                      className="flex-1 bg-[#0A1128] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white outline-none focus:border-yellow-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={submitting || !paymentRefInput.trim()}
+                      onClick={async () => {
+                        const num = Number(amountInput || 0);
+                        setSubmitting(true);
+                        try {
+                          await onVerifyPayment(gateway, paymentRefInput.trim(), num, depositCoupon.trim());
+                          setPaymentRefInput("");
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs whitespace-nowrap shrink-0 disabled:opacity-50"
+                    >
+                      Verify Gateway Ref
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           )}
 
@@ -334,6 +375,24 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
               >
                 {submitting ? "Submitting Payout Request..." : "Request Instant Withdrawal"}
               </button>
+
+              {kycRequiredNotice && onOpenKycModal && (
+                <div className="bg-yellow-400/10 border border-yellow-400/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <span className="text-yellow-200">
+                    Withdrawals above ₦50,000 require identity verification or Verification Token activation.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenKycModal();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#0A1128] font-black whitespace-nowrap shrink-0"
+                  >
+                    Verify Identity Now
+                  </button>
+                </div>
+              )}
             </form>
           )}
 

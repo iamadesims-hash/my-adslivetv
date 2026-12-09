@@ -130,6 +130,7 @@ export interface User {
   name: string;
   role: "Guest" | "Registered User" | "Premium User" | "Moderator" | "Administrator";
   subscriptionPlan: "Free" | "Premium" | "VIP";
+  kycStatus?: "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
   stripeCustomerId?: string;
   cardLast4?: string;
   renewalDate?: string;
