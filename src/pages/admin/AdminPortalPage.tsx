@@ -32,7 +32,7 @@ import { goBackPage, navigateToPath } from "../../utils/navigation";
 import { AdminFinanceAndKyc, AdminUserWithWallet } from "./AdminFinanceAndKyc";
 import { AdminCouponsAndSellers } from "./AdminCouponsAndSellers";
 import { AdminSportsbookRisk } from "./AdminSportsbookRisk";
-import { AdminMovieHubManager } from "./AdminMovieHubManager";
+import { AdminMovieHubManager } from "../adsmoviehub-admin/AdminMovieHubManager";
 
 interface AdminOverviewPayload {
   users: AdminUserWithWallet[];

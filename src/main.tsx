@@ -7,6 +7,7 @@ import {
 } from "./pages/adsgamon-operations/OperationsPortalPage.tsx";
 import { MarketplacePage } from "./pages/marketplace/MarketplacePage.tsx";
 import { AdminPortalPage } from "./pages/admin/AdminPortalPage.tsx";
+import { MovieHubAdminPortalPage } from "./pages/adsmoviehub-admin/MovieHubAdminPortalPage.tsx";
 import { goBackPage, navigateToPath } from "./utils/navigation.ts";
 import "./index.css";
 
@@ -14,10 +15,14 @@ type ParsedRoute =
   | { view: "HOME" }
   | { view: "MARKETPLACE" }
   | { view: "ADMIN"; redirectFromLegacy?: boolean }
+  | { view: "MOVIEHUB_ADMIN" }
   | { view: "OPERATIONS"; section: OperationsDeskSection };
 
 function parseAppRoute(pathname: string): ParsedRoute {
   const clean = pathname.toLowerCase();
+  if (/^\/(moviehub-admin|adsmoviehub-admin)(\/|$)/.test(clean)) {
+    return { view: "MOVIEHUB_ADMIN" };
+  }
   if (/^\/admin(\/|$)/.test(clean)) {
     return { view: "ADMIN" };
   }
@@ -52,6 +57,10 @@ function RootRouter() {
       setPathname("/admin");
     }
   }, [route]);
+
+  if (route.view === "MOVIEHUB_ADMIN") {
+    return <MovieHubAdminPortalPage />;
+  }
 
   if (route.view === "ADMIN") {
     return <AdminPortalPage />;
