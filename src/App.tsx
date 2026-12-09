@@ -1219,7 +1219,7 @@ export default function App({
       <div className="lg:hidden flex overflow-x-auto gap-1.5 p-2 bg-brand-dark/50 border-b border-white/5 text-xs text-nowrap scrollbar-none">
         <button id="mob-tab-stream" onClick={() => setActiveTab("stream")} className={`px-3 py-1.5 rounded-md ${activeTab === "stream" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📺 Matches</button>
         <button id="mob-tab-scores" onClick={() => setActiveTab("scores")} className={`px-3 py-1.5 rounded-md ${activeTab === "scores" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📋 Scores</button>
-        <button id="mob-tab-wc" onClick={() => setActiveTab("wc")} className={`px-3 py-1.5 rounded-md ${activeTab === "wc" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🏆 World Cup</button>
+        <button id="mob-tab-wc" onClick={() => setActiveTab("wc")} className={`px-3 py-1.5 rounded-md ${activeTab === "wc" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🏆 AdSMovieHub</button>
         <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
         <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
@@ -2594,7 +2594,7 @@ export default function App({
               <input
                 id="inp-schedule-search"
                 type="text"
-                placeholder="Search live fixtures (e.g. 'Premier League today', 'World Cup FOX FS1', 'BBC iPlayer free matches')..."
+                placeholder="Search live fixtures (e.g. 'Premier League today', 'AdSMovieHub FOX FS1', 'BBC iPlayer free matches')..."
                 value={schedulesSearchQuery}
                 aria-label="Search schedules"
                 onChange={(e) => setSchedulesSearchQuery(e.target.value)}

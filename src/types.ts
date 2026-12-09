@@ -118,7 +118,7 @@ export interface NewsArticle {
   description: string;
   content: string;
   summary?: string; // AI generated
-  category: "Transfers" | "Match Reports" | "World Cup" | "Premier League" | "Champions League" | "AFCON" | "General";
+  category: "Transfers" | "Match Reports" | "AdSMovieHub" | "Premier League" | "Champions League" | "AFCON" | "General";
   image: string;
   date: string;
   source: string;

@@ -201,7 +201,7 @@ export const initialMatches: Match[] = [
   },
   {
     id: "m4",
-    league: "FIFA World Cup",
+    league: "FIFA AdSMovieHub",
     homeTeam: "Argentina",
     homeLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
     awayTeam: "France",
@@ -239,7 +239,7 @@ export const initialMatches: Match[] = [
     },
     commentary: [
       { minute: 120, text: "Unbelievable! Argentina secures the historic win on penalties after a spectacular 3-3 draw over 120 minutes of magic.", type: "INFO" },
-      { minute: 118, text: "GOAL! Mbappe scores an electric World Cup hat-trick! He sends Martinez the wrong way to tie this once again, 3-3!", type: "GOAL" },
+      { minute: 118, text: "GOAL! Mbappe scores an electric AdSMovieHub hat-trick! He sends Martinez the wrong way to tie this once again, 3-3!", type: "GOAL" },
       { minute: 108, text: "GOAL! Messi makes it 3-2 for Argentina! Lautaro Martinez's shot parried into Messi's trajectory, who fires it across the line. Goalline technology confirms!", type: "GOAL" }
     ]
   }
@@ -322,10 +322,10 @@ export const mockNews: NewsArticle[] = [
   },
   {
     id: "n3",
-    title: "FIFA World Cup 2026 Group Stage Braces For Global Fans In Metropolitan Cities",
+    title: "FIFA AdSMovieHub 2026 Group Stage Braces For Global Fans In Metropolitan Cities",
     description: "North America welcomes 48 national squads. Tour guides, futuristic venues, and flight logistics undergo tight final stress tests.",
     content: "The countdown to the largest global sporting spectacle is in full throttle. Organizers are preparing advanced public screens with low-latency capabilities in New York, Monterrey, and Vancouver. FIFA officials validated strict safety rules, security standards, and high-quality streaming permissions. FIFA president expressed extreme excitement regarding digital accessibility portals such as AdSLiveTv ensuring millions can access official matches worldwide.",
-    category: "World Cup",
+    category: "AdSMovieHub",
     image: "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=600&h=400&fit=crop&q=80",
     date: "2026-06-13",
     source: "FIFA News Feeds"
