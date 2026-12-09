@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+server/adsgamon/data/
+server/adsmoviehub/data/
+.pm2/
+
