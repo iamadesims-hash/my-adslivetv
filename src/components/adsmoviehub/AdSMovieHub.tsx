@@ -6,7 +6,6 @@ import {
   BookmarkCheck,
   RefreshCw,
   Search,
-  Sparkles,
   Film,
   Tv,
   HardDriveDownload,
@@ -18,15 +17,12 @@ import {
   CheckCircle2,
   AlertCircle,
   Trash2,
-  ShieldCheck,
   ArrowLeft,
-  ChevronRight,
   SlidersHorizontal,
 } from "lucide-react";
 import { MovieHubBootstrap, MovieTitle, MovieTitleType } from "./types";
 import { MovieCinemaPlayer } from "./MovieCinemaPlayer";
 import { CINEMA_POSTER_ASSETS, resolveBackdropSrc, resolvePosterSrc } from "./posterAssets";
-import { navigateToPath } from "../../utils/navigation";
 
 interface AdSMovieHubProps {
   authToken?: string | null;
@@ -398,15 +394,6 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
           >
             <RefreshCw className={`w-3.5 h-3.5 text-yellow-400 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Syncing Releases..." : "Sync New Releases"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigateToPath("/admin")}
-            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-yellow-300 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Admin Studio
           </button>
         </div>
       </div>
@@ -984,24 +971,13 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
               </div>
             </div>
 
-            <div className="bg-[#1E3A8A]/30 border border-yellow-400/30 rounded-xl p-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-black text-white flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                  Studio Uploads, Pricing & Media Risk Suite
-                </div>
-                <p className="text-[11px] text-slate-300 mt-0.5">
-                  Upload movies & series episodes, configure TMDB/OMDb/YouTube keys, and manage piracy & refund controls in the isolated Admin Portal.
-                </p>
+            <div className="bg-[#1E3A8A]/25 border border-white/10 rounded-xl p-4 space-y-1.5">
+              <div className="text-xs font-black text-white">
+                Creator & Studio Royalty Program (70% Share)
               </div>
-              <button
-                type="button"
-                onClick={() => navigateToPath("/admin")}
-                className="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1 whitespace-nowrap shrink-0"
-              >
-                Open Admin
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Verified film studios and creators earn 70% on every 48-hour rental, permanent purchase, and live Watch Party SuperChat tip settled directly to their AdSGamOn wallet.
+              </p>
             </div>
           </div>
         </div>
