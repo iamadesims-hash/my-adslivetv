@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   AlertCircle,
   Copy,
+  Crown,
   Flame,
   Heart,
   MessageSquare,
+  PlusCircle,
   RefreshCw,
   Send,
   ShoppingBag,
@@ -24,6 +26,7 @@ import {
   AgencyRequest,
   DealOrder,
   ForumPost,
+  GovernanceConfig,
   LeaderboardEntry,
   SealedDeal,
   formatNaira,
@@ -33,6 +36,8 @@ import { goBackPage, navigateToPath } from "../../utils/navigation";
 
 interface MarketplacePayload {
   deals: SealedDeal[];
+  myPublishedDeals?: SealedDeal[];
+  governanceConfig?: GovernanceConfig | null;
   leaderboard: LeaderboardEntry[];
   forumPosts: ForumPost[];
   myOrders: DealOrder[];
@@ -63,11 +68,22 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
   const [data, setData] = useState<MarketplacePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<"DEALS" | "APPLY" | "LEADERBOARD" | "FORUM">("DEALS");
+  const [activeTab, setActiveTab] = useState<"DEALS" | "PRO_STUDIO" | "APPLY" | "LEADERBOARD" | "FORUM">("DEALS");
   const [dealCategory, setDealCategory] = useState<string>("ALL");
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [activatingPro, setActivatingPro] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  // Pro Seller Deal Studio state
+  const [dealTitle, setDealTitle] = useState("");
+  const [dealDesc, setDealDesc] = useState("");
+  const [dealCat, setDealCat] = useState("SEALED_COUPON");
+  const [dealPrice, setDealPrice] = useState("2500");
+  const [dealDiscount, setDealDiscount] = useState("20");
+  const [dealCoupon, setDealCoupon] = useState("");
+  const [dealSlots, setDealSlots] = useState("100");
+  const [publishingDeal, setPublishingDeal] = useState(false);
 
   // Seller / Agency Application form
   const [businessName, setBusinessName] = useState("");
@@ -249,6 +265,70 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
     setTimeout(() => setCopiedCode((c) => (c === code ? null : c)), 2000);
   };
 
+  const hasVipPro = Boolean(
+    data?.user?.isProMode ||
+      data?.user?.vipTier === "VIP" ||
+      data?.user?.subscriptionPlan === "VIP"
+  );
+  const vipDiscountPct = hasVipPro ? (data?.governanceConfig?.vipDealDiscountPct ?? 15) : 0;
+
+  const handleActivateProMode = async () => {
+    setActivatingPro(true);
+    try {
+      const res = await fetch("/api/vip-governance/pro-mode/activate", {
+        method: "POST",
+        headers: requestHeaders(),
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not unlock Pro Mode");
+      notify(
+        "ok",
+        `Pro Mode & VIP Deals unlocked! ${vipDiscountPct || 15}% deal discount and 85% seller payout active.`
+      );
+      if (json.user && onUserUpdated) onUserUpdated(json.user);
+      await fetchMarketplace();
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Pro Mode activation failed");
+    } finally {
+      setActivatingPro(false);
+    }
+  };
+
+  const handlePublishProDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPublishingDeal(true);
+    try {
+      const res = await fetch("/api/vip-governance/marketplace/publish-pro-deal", {
+        method: "POST",
+        headers: requestHeaders(),
+        body: JSON.stringify({
+          title: dealTitle,
+          description: dealDesc,
+          category: dealCat,
+          priceNgn: Number(dealPrice),
+          discountPercent: Number(dealDiscount),
+          couponCode: dealCoupon,
+          totalSlots: Number(dealSlots),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not publish Pro Deal");
+      notify(
+        "ok",
+        `Published "${json.deal.title}" (${json.deal.approved ? "Live Now" : "Pending Manager QA"}).`
+      );
+      setDealTitle("");
+      setDealDesc("");
+      setDealCoupon("");
+      await fetchMarketplace();
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Publish failed");
+    } finally {
+      setPublishingDeal(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#0A1128] text-slate-100 flex flex-col">
       {/* TOAST FEEDBACK */}
@@ -334,17 +414,44 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
             </p>
           </div>
           {data?.user && (
-            <div className="bg-[#0A1128]/90 border border-yellow-400/25 rounded-xl px-4 py-2.5 text-xs space-y-0.5 shrink-0">
-              <div className="text-slate-400">Active Member</div>
-              <div className="font-bold text-white flex items-center gap-2">
-                <span>{data.user.fullName}</span>
-                <span className="px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 font-mono text-[10px]">
-                  {data.user.vipTier || "Member"}
+            <div className="bg-[#0A1128]/90 border border-yellow-400/25 rounded-xl px-4 py-3 text-xs space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Active Member</span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                    hasVipPro
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                      : "bg-yellow-400/15 text-yellow-300"
+                  }`}
+                >
+                  <Crown className="w-3 h-3" />
+                  {hasVipPro ? `PRO VIP (${vipDiscountPct}% OFF)` : data.user.vipTier || "Member"}
                 </span>
               </div>
+              <div className="font-bold text-white">{data.user.fullName}</div>
               <div className="text-[11px] font-mono text-emerald-400 tabular-nums">
                 Creator Earnings: {formatNaira(data.user.creatorEarnings || 0)}
               </div>
+              {!hasVipPro ? (
+                <button
+                  type="button"
+                  onClick={handleActivateProMode}
+                  disabled={activatingPro}
+                  className="w-full mt-1 py-1.5 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] whitespace-nowrap cursor-pointer disabled:opacity-60"
+                >
+                  {activatingPro
+                    ? "Unlocking Pro Mode..."
+                    : `Unlock Pro Mode & VIP Access (${formatNaira(data.governanceConfig?.vipProActivationFeeNgn ?? 5000)})`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("PRO_STUDIO")}
+                  className="w-full mt-1 py-1.5 px-3 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  Open Pro Seller Studio (85% Share)
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -355,6 +462,7 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
         <div className="max-w-7xl mx-auto flex overflow-x-auto gap-2 py-3">
           {[
             { id: "DEALS", label: "Deals Marketplace", icon: ShoppingBag },
+            { id: "PRO_STUDIO", label: "Pro Seller Studio", icon: PlusCircle },
             { id: "APPLY", label: "Become a Seller / Agency", icon: Briefcase },
             { id: "LEADERBOARD", label: "Creator & Agency Leaderboard", icon: Trophy },
             { id: "FORUM", label: "Monetization Forum", icon: MessageSquare },
@@ -366,7 +474,7 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   active
                     ? "bg-yellow-400 text-[#0A1128] shadow"
                     : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
@@ -455,16 +563,29 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
 
                           <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
                             <div>
-                              <span className="text-[10px] uppercase text-slate-400 block">Deal Price</span>
-                              <span className="text-lg font-black text-yellow-400 font-mono tabular-nums">
-                                {formatNaira(deal.priceNgn)}
+                              <span className="text-[10px] uppercase text-slate-400 block">
+                                {vipDiscountPct > 0 ? `VIP Pro Price (-${vipDiscountPct}%)` : "Deal Price"}
                               </span>
+                              <div className="flex items-baseline gap-2">
+                                <span className="text-lg font-black text-yellow-400 font-mono tabular-nums">
+                                  {formatNaira(
+                                    vipDiscountPct > 0
+                                      ? Number((deal.priceNgn * (1 - vipDiscountPct / 100)).toFixed(2))
+                                      : deal.priceNgn
+                                  )}
+                                </span>
+                                {vipDiscountPct > 0 && (
+                                  <span className="text-xs text-slate-500 line-through font-mono tabular-nums">
+                                    {formatNaira(deal.priceNgn)}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                             <button
                               type="button"
                               disabled={buyingId === deal.id || soldOut}
                               onClick={() => handleBuyDeal(deal)}
-                              className="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
+                              className="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <ShoppingBag className="w-3.5 h-3.5" />
                               {soldOut ? "Sold Out" : buyingId === deal.id ? "Processing..." : "Buy Now"}
@@ -513,6 +634,171 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
                             <Copy className="w-3 h-3" />
                             {copiedCode === ord.couponCode && <span className="text-[10px]">Copied</span>}
                           </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1B: PRO SELLER STUDIO (PUBLISH DEALS AT 85% SHARE) */}
+            {activeTab === "PRO_STUDIO" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 bg-[#0F172A] border border-emerald-500/30 rounded-2xl p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                    <div>
+                      <h2 className="text-base font-black text-white flex items-center gap-2">
+                        <Crown className="w-4 h-4 text-emerald-400" />
+                        Pro Seller Deal Publisher
+                      </h2>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Publish sealed coupon bundles or tipster packs directly to Deals &amp; Sellers at{" "}
+                        <strong className="text-emerald-300">
+                          {Math.round((data.governanceConfig?.proCreatorPayoutRate ?? 0.85) * 100)}% Creator Share
+                        </strong>
+                        .
+                      </p>
+                    </div>
+                    {!hasVipPro && (
+                      <button
+                        type="button"
+                        onClick={handleActivateProMode}
+                        disabled={activatingPro}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs whitespace-nowrap cursor-pointer"
+                      >
+                        {activatingPro ? "Activating..." : "Activate Pro Mode First"}
+                      </button>
+                    )}
+                  </div>
+
+                  <form onSubmit={handlePublishProDeal} className="space-y-3 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                          Deal Bundle Title
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={dealTitle}
+                          onChange={(e) => setDealTitle(e.target.value)}
+                          placeholder="e.g. Weekend UCL 10-Fold Sealed Slip"
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2.5 text-white outline-none focus:border-emerald-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">Category</label>
+                        <select
+                          value={dealCat}
+                          onChange={(e) => setDealCat(e.target.value)}
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2.5 text-white outline-none focus:border-emerald-400"
+                        >
+                          <option value="SEALED_COUPON">Sealed Coupon</option>
+                          <option value="TIPSTER_PACK">Tipster Pack</option>
+                          <option value="VIP_PASS">VIP Pass</option>
+                          <option value="VERIFICATION_TOKEN">Verification Token</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">Price (₦)</label>
+                        <input
+                          type="number"
+                          min={200}
+                          value={dealPrice}
+                          onChange={(e) => setDealPrice(e.target.value)}
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2 text-white tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">Save (%)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={85}
+                          value={dealDiscount}
+                          onChange={(e) => setDealDiscount(e.target.value)}
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2 text-white tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">Slots</label>
+                        <input
+                          type="number"
+                          min={5}
+                          value={dealSlots}
+                          onChange={(e) => setDealSlots(e.target.value)}
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2 text-white tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-300 block mb-1">Coupon Code</label>
+                        <input
+                          type="text"
+                          value={dealCoupon}
+                          onChange={(e) => setDealCoupon(e.target.value)}
+                          placeholder="Auto if empty"
+                          className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2 text-white font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                        Deal Pitch &amp; Analysis Summary
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={dealDesc}
+                        onChange={(e) => setDealDesc(e.target.value)}
+                        placeholder="Describe win-rate history, rollover strategy, or included accumulator codes..."
+                        className="w-full bg-[#0A1128] border border-white/15 rounded-xl px-3 py-2.5 text-white outline-none focus:border-emerald-400"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={publishingDeal || !hasVipPro}
+                      className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs disabled:opacity-50 cursor-pointer"
+                    >
+                      {publishingDeal
+                        ? "Publishing Deal..."
+                        : hasVipPro
+                          ? "Publish Pro Seller Deal Live"
+                          : "Unlock Pro Mode to Publish Deals"}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="lg:col-span-5 bg-[#0F172A] border border-white/10 rounded-2xl p-5 space-y-3">
+                  <h3 className="text-sm font-black text-white flex items-center gap-2">
+                    <Tag className="w-4 h-4 text-yellow-400" />
+                    My Published Deals ({data.myPublishedDeals?.length || 0})
+                  </h3>
+                  {!data.myPublishedDeals?.length ? (
+                    <p className="text-xs text-slate-400 py-4">
+                      Deals you publish via Pro Seller Studio appear here with real-time slot sales and payout tracking.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 max-h-[420px] overflow-y-auto">
+                      {data.myPublishedDeals.map((d) => (
+                        <div
+                          key={d.id}
+                          className="bg-[#0A1128] border border-white/10 rounded-xl p-3.5 text-xs space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-white">{d.title}</span>
+                            <span className="font-mono text-[10px] font-bold text-emerald-300">
+                              {d.approved ? "LIVE" : "QA QUEUE"}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400 tabular-nums">
+                            {formatNaira(d.priceNgn)} · {d.soldCount}/{d.totalSlots} sold · Code:{" "}
+                            <span className="text-yellow-300 font-mono">{d.couponCode}</span>
+                          </div>
                         </div>
                       ))}
                     </div>

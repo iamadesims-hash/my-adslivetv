@@ -6,7 +6,14 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import { createAdSGamOnRouter } from "./server/adsgamon/routes.js";
+import { createAdSGamOnGamesRouter } from "./server/adsgamon-games/routes.js";
+import { attachVirtualSportsWebSocket } from "./server/adsgamon-games/virtualWsHub.js";
+import { createAdSGamOnMultiplayerRouter } from "./server/adsgamon-multiplayer/routes.js";
+import { attachMultiplayerWebSocket } from "./server/adsgamon-multiplayer/wsHub.js";
+import { createAdSGamOnCasinoRouter } from "./server/adsgamon-casino/routes.js";
+import { attachCasinoWebSocket } from "./server/adsgamon-casino/wsHub.js";
 import { createAdSMovieHubRouter } from "./server/adsmoviehub/routes.js";
+import { createVipGovernanceRouter } from "./server/vip-governance/routes.js";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
@@ -871,6 +878,10 @@ function sanitizeClientUser(u) {
     vipTier: u.vipTier || "Silver",
     isSeller: Boolean(u.isSeller),
     sellerTier: u.sellerTier || "",
+    isProMode: Boolean(u.isProMode),
+    governanceRole: u.governanceRole || "PLAYER",
+    agencyId: u.agencyId || null,
+    managedTerritory: u.managedTerritory || "",
     referralCode: u.referralCode || "ADG-PLAYER",
   };
 }
@@ -1844,6 +1855,19 @@ app.post("/api/payments/create-checkout", (req, res) => {
   serverUser.renewalDate = "2027-06-15";
   userStreamViews[serverUser.id] = 0;
 
+  const session = getAuthenticatedUser(req);
+  const adsgUser = session?.user || adsgamonStore.users[DEFAULT_USER_ID];
+  if (adsgUser) {
+    adsgUser.subscriptionPlan = plan;
+    adsgUser.vipTier = plan;
+    if (plan === "VIP") {
+      adsgUser.isProMode = true;
+      adsgUser.isSeller = true;
+      if (!adsgUser.sellerTier) adsgUser.sellerTier = "VIP PRO";
+    }
+    persistNow();
+  }
+
   logAdminAction("Checkout Engine", `Processed ${paymentMethod || "stripe"} checkout for ${plan} ($${finalPrice})`, "SUCCESS");
   res.json({
     success: true,
@@ -1854,7 +1878,18 @@ app.post("/api/payments/create-checkout", (req, res) => {
     discountPercent,
     appliedCoupon,
     finalPrice,
-    user: serverUser,
+    user: session
+      ? {
+          ...sanitizeClientUser(adsgUser),
+          cardLast4: serverUser.cardLast4,
+          renewalDate: serverUser.renewalDate,
+        }
+      : {
+          ...serverUser,
+          vipTier: adsgUser?.vipTier || plan,
+          isProMode: Boolean(adsgUser?.isProMode),
+          governanceRole: adsgUser?.governanceRole || "PLAYER",
+        },
     sleepMood: computeSleepMoodStatus(serverUser.id, serverUser.subscriptionPlan),
   });
 });
@@ -2498,11 +2533,44 @@ app.use(
   })
 );
 
+// Mount Dedicated AdSGamOn AI Games, Virtual Sports & Players Admin API
+app.use(
+  "/api/adsgamon-games",
+  createAdSGamOnGamesRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount Dedicated Real-Time Multiplayer Ludo & Ninja Whot Arena & Admin API
+app.use(
+  "/api/adsgamon-multiplayer",
+  createAdSGamOnMultiplayerRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount 36-Game Real-Time AI Multiplayer Casino Lounge & Admin Controller API
+app.use(
+  "/api/adsgamon-casino",
+  createAdSGamOnCasinoRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
 // Mount AdSMovieHub Streaming, Retail & Download API
 app.use(
   "/api/moviehub",
   createAdSMovieHubRouter({
     adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount VIP Governance, Agency, Administrator & Manager Control API
+app.use(
+  "/api/vip-governance",
+  createVipGovernanceRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+    adminPassword: ADMIN_PASSWORD,
   })
 );
 
@@ -2562,6 +2630,10 @@ async function startServer() {
   const server = app.listen(PORT, HOST, () => {
     console.log(`AdSLiveTv listening on http://${HOST}:${PORT}`);
   });
+
+  attachMultiplayerWebSocket(server);
+  attachCasinoWebSocket(server);
+  attachVirtualSportsWebSocket(server);
 
   server.on("error", (err) => {
     console.error(`Failed to bind server on ${HOST}:${PORT}:`, err.message);

@@ -19,6 +19,8 @@ rsync -avz --delete \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude 'server/adsgamon/data' \
+  --exclude 'server/adsgamon-games/data' \
+  --exclude 'server/adsgamon-multiplayer/data' \
   --exclude 'server/adsmoviehub/data' \
   --exclude '*.log' \
   ./ "${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}/"

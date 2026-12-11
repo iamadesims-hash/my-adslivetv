@@ -22,14 +22,23 @@ if ! command -v pm2 >/dev/null 2>&1; then
   sudo npm install -g pm2
 fi
 
-echo "==> [2/7] Backing up live .env and persistent wallet/movie databases to ${BACKUP_DIR}..."
-mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsmoviehub"
-mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsmoviehub/data"
+echo "==> [2/7] Backing up live .env and persistent wallet/movie/games databases to ${BACKUP_DIR}..."
+mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsgamon-games" "${BACKUP_DIR}/adsgamon-multiplayer" "${BACKUP_DIR}/adsgamon-casino" "${BACKUP_DIR}/adsmoviehub"
+mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsgamon-games/data" "${APP_DIR}/server/adsgamon-multiplayer/data" "${APP_DIR}/server/adsgamon-casino/data" "${APP_DIR}/server/adsmoviehub/data"
 if [ -f "${APP_DIR}/.env" ]; then
   cp "${APP_DIR}/.env" "${BACKUP_DIR}/.env"
 fi
 if [ -d "${APP_DIR}/server/adsgamon/data" ]; then
   cp -a "${APP_DIR}/server/adsgamon/data/." "${BACKUP_DIR}/adsgamon/" || true
+fi
+if [ -d "${APP_DIR}/server/adsgamon-games/data" ]; then
+  cp -a "${APP_DIR}/server/adsgamon-games/data/." "${BACKUP_DIR}/adsgamon-games/" || true
+fi
+if [ -d "${APP_DIR}/server/adsgamon-multiplayer/data" ]; then
+  cp -a "${APP_DIR}/server/adsgamon-multiplayer/data/." "${BACKUP_DIR}/adsgamon-multiplayer/" || true
+fi
+if [ -d "${APP_DIR}/server/adsgamon-casino/data" ]; then
+  cp -a "${APP_DIR}/server/adsgamon-casino/data/." "${BACKUP_DIR}/adsgamon-casino/" || true
 fi
 if [ -d "${APP_DIR}/server/adsmoviehub/data" ]; then
   cp -a "${APP_DIR}/server/adsmoviehub/data/." "${BACKUP_DIR}/adsmoviehub/" || true
@@ -44,6 +53,9 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude '.env' \
     --exclude '.env.*' \
     --exclude 'server/adsgamon/data' \
+    --exclude 'server/adsgamon-games/data' \
+    --exclude 'server/adsgamon-multiplayer/data' \
+    --exclude 'server/adsgamon-casino/data' \
     --exclude 'server/adsmoviehub/data' \
     --exclude '*.log' \
     . "${APP_DIR}/"
@@ -102,7 +114,16 @@ echo ""
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "SPA app.adslivetv.xyz => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "SPA adslivetv.xyz     => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "MovieHub Admin        => HTTP %{http_code}\n" http://127.0.0.1/moviehub-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Games Admin           => HTTP %{http_code}\n" http://127.0.0.1/games-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Multiplayer Admin     => HTTP %{http_code}\n" http://127.0.0.1/multiplayer-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Casino (36) Admin     => HTTP %{http_code}\n" http://127.0.0.1/casino-admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Master Admin          => HTTP %{http_code}\n" http://127.0.0.1/admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Administrator Panel   => HTTP %{http_code}\n" http://127.0.0.1/administrator-panel
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Manager Panel         => HTTP %{http_code}\n" http://127.0.0.1/manager-panel
 curl -fsS -o /dev/null -w "AdSGamOn API          => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon/bootstrap
+curl -fsS -o /dev/null -w "VIP Governance API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/vip-governance/bootstrap
+curl -fsS -o /dev/null -w "AdSGamOn Games API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-games/bootstrap
+curl -fsS -o /dev/null -w "Multiplayer API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-multiplayer/bootstrap
+curl -fsS -o /dev/null -w "Casino (36) API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-casino/bootstrap
 curl -fsS -o /dev/null -w "AdSMovieHub API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/moviehub/bootstrap
 echo "Clean update & upgrade complete on ${SERVER_IP} (app.adslivetv.xyz / adslivetv.xyz). Backup: ${BACKUP_DIR}"

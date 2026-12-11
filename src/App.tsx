@@ -53,6 +53,7 @@ import {
 import { HlsVideoPlayer } from "./components/HlsVideoPlayer";
 import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
+import { VipGovernanceHub } from "./components/vip/VipGovernanceHub";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { KycLoginPopup } from "./components/KycLoginPopup";
 import { goBackPage, hasPreviousAppRoute, navigateToPath } from "./utils/navigation";
@@ -903,7 +904,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     try {
       const res = await fetch("/api/payments/create-checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeAuthToken ? { Authorization: `Bearer ${activeAuthToken}` } : {}),
+        },
         body: JSON.stringify({
           plan: checkoutPlan,
           paymentMethod,
@@ -2435,6 +2439,20 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
               </div>
 
             </div>
+
+            <VipGovernanceHub
+              authToken={activeAuthToken}
+              currentUser={currentUser}
+              onRequireAuth={() => {
+                setAuthError(null);
+                setAuthModalOpen(true);
+              }}
+              onUserUpdated={(patch) => setCurrentUser((prev) => ({ ...prev, ...patch }))}
+              onNotify={(msg) => {
+                setSuccessToast(msg);
+                setTimeout(() => setSuccessToast(null), 5000);
+              }}
+            />
 
             {/* AD BANNER SIMULATION (MONETIZATION REQUIREMENTS) */}
             <div className="bg-zinc-950 p-4 rounded-xl border border-white/5 text-center space-y-2">

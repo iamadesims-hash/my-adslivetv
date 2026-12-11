@@ -7,7 +7,12 @@ import {
 } from "./pages/adsgamon-operations/OperationsPortalPage.tsx";
 import { MarketplacePage } from "./pages/marketplace/MarketplacePage.tsx";
 import { AdminPortalPage } from "./pages/admin/AdminPortalPage.tsx";
+import { AdministratorPortalPage } from "./pages/administrator/AdministratorPortalPage.tsx";
+import { ManagerPortalPage } from "./pages/manager/ManagerPortalPage.tsx";
 import { MovieHubAdminPortalPage } from "./pages/adsmoviehub-admin/MovieHubAdminPortalPage.tsx";
+import { GamesAdminPortalPage } from "./pages/adsgamon-games-admin/GamesAdminPortalPage.tsx";
+import { MultiplayerAdminPortalPage } from "./pages/adsgamon-multiplayer-admin/MultiplayerAdminPortalPage.tsx";
+import { CasinoAdminPortalPage } from "./pages/adsgamon-casino-admin/CasinoAdminPortalPage.tsx";
 import { goBackPage, navigateToPath } from "./utils/navigation.ts";
 import "./index.css";
 
@@ -15,13 +20,33 @@ type ParsedRoute =
   | { view: "HOME" }
   | { view: "MARKETPLACE" }
   | { view: "ADMIN"; redirectFromLegacy?: boolean }
+  | { view: "ADMINISTRATOR_PORTAL" }
+  | { view: "MANAGER_PORTAL" }
   | { view: "MOVIEHUB_ADMIN" }
+  | { view: "GAMES_ADMIN" }
+  | { view: "MULTIPLAYER_ADMIN" }
+  | { view: "CASINO_ADMIN" }
   | { view: "OPERATIONS"; section: OperationsDeskSection };
 
 function parseAppRoute(pathname: string): ParsedRoute {
   const clean = pathname.toLowerCase();
+  if (/^\/(casino-admin|adsgamon-casino-admin)(\/|$)/.test(clean)) {
+    return { view: "CASINO_ADMIN" };
+  }
+  if (/^\/(multiplayer-admin|adsgamon-multiplayer-admin)(\/|$)/.test(clean)) {
+    return { view: "MULTIPLAYER_ADMIN" };
+  }
+  if (/^\/(games-admin|adsgamon-games-admin)(\/|$)/.test(clean)) {
+    return { view: "GAMES_ADMIN" };
+  }
   if (/^\/(moviehub-admin|adsmoviehub-admin)(\/|$)/.test(clean)) {
     return { view: "MOVIEHUB_ADMIN" };
+  }
+  if (/^\/(administrator-panel|administrator)(\/|$)/.test(clean)) {
+    return { view: "ADMINISTRATOR_PORTAL" };
+  }
+  if (/^\/(manager-panel|manager)(\/|$)/.test(clean)) {
+    return { view: "MANAGER_PORTAL" };
   }
   if (/^\/admin(\/|$)/.test(clean)) {
     return { view: "ADMIN" };
@@ -58,8 +83,38 @@ function RootRouter() {
     }
   }, [route]);
 
+  if (route.view === "CASINO_ADMIN") {
+    return <CasinoAdminPortalPage />;
+  }
+
+  if (route.view === "MULTIPLAYER_ADMIN") {
+    return <MultiplayerAdminPortalPage />;
+  }
+
+  if (route.view === "GAMES_ADMIN") {
+    return <GamesAdminPortalPage />;
+  }
+
   if (route.view === "MOVIEHUB_ADMIN") {
     return <MovieHubAdminPortalPage />;
+  }
+
+  if (route.view === "ADMINISTRATOR_PORTAL") {
+    return (
+      <AdministratorPortalPage
+        authToken={authToken}
+        onNavigateHome={() => navigateToPath("/")}
+      />
+    );
+  }
+
+  if (route.view === "MANAGER_PORTAL") {
+    return (
+      <ManagerPortalPage
+        authToken={authToken}
+        onNavigateHome={() => navigateToPath("/")}
+      />
+    );
   }
 
   if (route.view === "ADMIN") {

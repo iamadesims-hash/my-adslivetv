@@ -123,6 +123,14 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
 
           <button
             type="button"
+            onClick={() => navigateToPath("/manager-panel")}
+            className="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-xs font-semibold text-indigo-200 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Manager Panel
+          </button>
+
+          <button
+            type="button"
             onClick={() => fetchBootstrap(true)}
             disabled={refreshing}
             className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"

@@ -1188,6 +1188,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 11. SHOP MODE POS TERMINAL
   router.post("/shop/validate-ticket", (req, res) => {
+    if (adsgamonStore.governanceConfig?.shopPosEnabled === false) {
+      return res.status(403).json({ error: "Shop POS terminal is paused by Manager/Administrator." });
+    }
     const ticketCode = String(req.body?.ticketCode || "").trim().toUpperCase();
     const ticket = adsgamonStore.bets.find((b) => b.ticketCode === ticketCode);
     if (!ticket) {
@@ -1197,6 +1200,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/shop/payout-ticket", (req, res) => {
+    if (adsgamonStore.governanceConfig?.shopPosEnabled === false) {
+      return res.status(403).json({ error: "Shop POS terminal is paused by Manager/Administrator." });
+    }
     const ticketCode = String(req.body?.ticketCode || "").trim().toUpperCase();
     const ticket = adsgamonStore.bets.find((b) => b.ticketCode === ticketCode);
     if (!ticket) return res.status(404).json({ error: "Ticket not found." });
@@ -1245,6 +1251,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/agent/customer-tx", (req, res) => {
+    if (adsgamonStore.governanceConfig?.agentCashInEnabled === false) {
+      return res.status(403).json({ error: "Agent Cash-In desk is paused by Manager/Administrator." });
+    }
     const { customerRef = "PLR-NEW", type = "CASH_IN", amount = 0 } = req.body || {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 100) {
@@ -1447,6 +1456,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     const reqUser = resolveRequestUser(req);
     res.json({
       deals: adsgamonStore.sealedDeals.filter((d) => d.approved && !d.sealed),
+      myPublishedDeals: adsgamonStore.sealedDeals.filter((d) => d.sellerId === reqUser.id),
+      myAgencies: (adsgamonStore.agencies || []).filter((a) => a.ownerUserId === reqUser.id),
+      governanceConfig: adsgamonStore.governanceConfig || null,
       leaderboard: buildCreatorLeaderboard(),
       forumPosts: adsgamonStore.forumPosts.slice(0, 40),
       myOrders: adsgamonStore.dealOrders.filter((o) => o.buyerId === reqUser.id),
@@ -1470,14 +1482,27 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(409).json({ error: "All slots for this deal are sold out." });
     }
 
+    const hasVipPro = Boolean(
+      reqUser.isProMode || reqUser.vipTier === "VIP" || reqUser.subscriptionPlan === "VIP"
+    );
+    const discountPct = hasVipPro
+      ? Math.min(40, Math.max(0, Number(adsgamonStore.governanceConfig?.vipDealDiscountPct ?? 15)))
+      : 0;
+    const finalPriceNgn = Number((Number(deal.priceNgn || 0) * (1 - discountPct / 100)).toFixed(2));
+
     try {
       const { wallet } = recordWalletTransaction({
         userId: reqUser.id,
         type: "MARKETPLACE_BUY",
         walletBucket: "MAIN",
-        delta: -deal.priceNgn,
+        delta: -finalPriceNgn,
         gateway: "INTERNAL",
-        metadata: { dealId: deal.id, title: deal.title, couponCode: deal.couponCode },
+        metadata: {
+          dealId: deal.id,
+          title: deal.title,
+          couponCode: deal.couponCode,
+          vipDiscountApplied: discountPct,
+        },
       });
 
       deal.soldCount += 1;
@@ -1488,6 +1513,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         if (deal.category === "VIP_PASS") {
           reqUser.vipTier = "VIP";
           reqUser.subscriptionPlan = "VIP";
+          reqUser.isProMode = true;
+          reqUser.isSeller = true;
           recordWalletTransaction({
             userId: reqUser.id,
             type: "BONUS_CREDIT",
@@ -1500,7 +1527,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       }
 
       if (deal.sellerId && deal.sellerId !== "PLATFORM" && adsgamonStore.users[deal.sellerId]) {
-        const creatorShare = Number((deal.priceNgn * (deal.payoutRate || 0.75)).toFixed(2));
+        const creatorShare = Number((finalPriceNgn * (deal.payoutRate || 0.75)).toFixed(2));
         const seller = adsgamonStore.users[deal.sellerId];
         seller.creatorEarnings = Number(((seller.creatorEarnings || 0) + creatorShare).toFixed(2));
         recordWalletTransaction({
@@ -1521,7 +1548,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         couponCode: deal.couponCode,
         buyerId: reqUser.id,
         buyerName: reqUser.fullName,
-        priceNgn: deal.priceNgn,
+        priceNgn: finalPriceNgn,
+        originalPriceNgn: deal.priceNgn,
+        vipDiscountApplied: discountPct,
         status: "RELEASED",
         createdAt: new Date().toISOString(),
       };
@@ -1530,7 +1559,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       pushNotification({
         category: "DEAL",
         title: `Deal Unlocked: ${deal.title}`,
-        message: `${reqUser.fullName} purchased ${deal.category}. Voucher ${deal.couponCode} activated.`,
+        message: `${reqUser.fullName} purchased ${deal.category}${discountPct > 0 ? ` (${discountPct}% VIP Pro off)` : ""}. Voucher ${deal.couponCode} activated.`,
         severity: "success",
       });
       persistNow();

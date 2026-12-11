@@ -7,6 +7,8 @@ coverage/
 .env*
 !.env.example
 server/adsgamon/data/
+server/adsgamon-games/data/
+server/adsgamon-multiplayer/data/
 server/adsmoviehub/data/
 .pm2/
 

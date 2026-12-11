@@ -131,6 +131,12 @@ export interface User {
   role: "Guest" | "Registered User" | "Premium User" | "Moderator" | "Administrator";
   subscriptionPlan: "Free" | "Premium" | "VIP";
   kycStatus?: "UNVERIFIED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+  vipTier?: string;
+  isProMode?: boolean;
+  isSeller?: boolean;
+  governanceRole?: string;
+  agencyId?: string | null;
+  managedTerritory?: string;
   stripeCustomerId?: string;
   cardLast4?: string;
   renewalDate?: string;

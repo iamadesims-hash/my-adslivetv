@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Lock,
   TrendingUp,
@@ -15,18 +15,20 @@ import {
   Sparkles,
   ChevronRight,
   RefreshCw,
+  Crown,
 } from "lucide-react";
 import {
   AdSGamOnMatch,
   AdSGamOnTransaction,
   BetSlipLeg,
   BetTicket,
-  InstantGameRound,
   JackpotPool,
   PlayerVertical,
-  VirtualRoundState,
   formatNaira,
 } from "./types";
+import { VirtualSportsArena } from "../adsgamon-games/VirtualSportsArena";
+import { CrashAndCasinoArena } from "../adsgamon-games/CrashAndCasinoArena";
+import { CasinoLobbyHub } from "../adsgamon-casino/CasinoLobbyHub";
 
 interface SportsbookViewProps {
   vertical: PlayerVertical;
@@ -37,12 +39,9 @@ interface SportsbookViewProps {
   onSyncMatches: () => Promise<void>;
   syncingMatches: boolean;
   onWatchLiveStream: () => void;
-  virtuals: VirtualRoundState;
-  onPlayVirtualBet: (matchId: string, pick: string, odds: number, stake: number) => Promise<void>;
-  instantGamesHistory: InstantGameRound[];
-  onPlayCrash: (stake: number, autoCashout: number) => Promise<{ crashPoint: number; won: boolean; payout: number } | null>;
-  onPlaySpin: (stake: number, pickColor: string) => Promise<InstantGameRound | null>;
-  onPlayPenalty: (stake: number, zone: string) => Promise<InstantGameRound | null>;
+  authToken?: string | null;
+  onWalletUpdated: () => Promise<void> | void;
+  onNotify: (type: "ok" | "err", msg: string) => void;
   jackpotPools: JackpotPool[];
   jackpotEntries: { id: string; poolName: string; entryFee: number; picksCount: number; status: string; createdAt: string }[];
   onSubmitJackpot: (poolId: string, picks: Record<string, "1" | "X" | "2">) => Promise<void>;
@@ -73,12 +72,9 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
   onSyncMatches,
   syncingMatches,
   onWatchLiveStream,
-  virtuals,
-  onPlayVirtualBet,
-  instantGamesHistory,
-  onPlayCrash,
-  onPlaySpin,
-  onPlayPenalty,
+  authToken,
+  onWalletUpdated,
+  onNotify,
   jackpotPools,
   jackpotEntries,
   onSubmitJackpot,
@@ -93,25 +89,6 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
   const [marketCategory, setMarketCategory] = useState<"ALL" | "MAIN" | "GOALS" | "PROPS">("ALL");
-
-  // Virtual countdown tick
-  const [virtualCountdown, setVirtualCountdown] = useState(virtuals.secondsRemaining);
-  const [virtualStake, setVirtualStake] = useState(500);
-  useEffect(() => {
-    setVirtualCountdown(virtuals.secondsRemaining);
-    const id = setInterval(() => {
-      setVirtualCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [virtuals.roundNumber, virtuals.secondsRemaining]);
-
-  // Crash / Spin / Penalty state
-  const [crashStake, setCrashStake] = useState(500);
-  const [crashTarget, setCrashTarget] = useState(2.0);
-  const [crashDisplayMult, setCrashDisplayMult] = useState<number | null>(null);
-  const [crashResultText, setCrashResultText] = useState<string>("");
-  const [spinStake, setSpinStake] = useState(200);
-  const [penaltyStake, setPenaltyStake] = useState(300);
 
   // Jackpot state
   const [activePoolIdx, setActivePoolIdx] = useState(0);
@@ -153,22 +130,6 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
 
   const activePool = jackpotPools[activePoolIdx] || jackpotPools[0];
 
-  const handleLaunchCrash = async () => {
-    setCrashResultText("");
-    setCrashDisplayMult(1.0);
-    const res = await onPlayCrash(crashStake, crashTarget);
-    if (!res) {
-      setCrashDisplayMult(null);
-      return;
-    }
-    setCrashDisplayMult(res.crashPoint);
-    setCrashResultText(
-      res.won
-        ? `Cashed out at ${crashTarget.toFixed(2)}x! Won ${formatNaira(res.payout)} (Crash @ ${res.crashPoint}x)`
-        : `Flew away at ${res.crashPoint}x before ${crashTarget.toFixed(2)}x target.`
-    );
-  };
-
   return (
     <div className="space-y-4">
       {/* VERTICAL GAME HUB NAVIGATION */}
@@ -178,6 +139,7 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
             { id: "SPORTSBOOK", label: "Sportsbook", icon: Flame },
             { id: "VIRTUALS", label: "Virtual Sports", icon: Timer },
             { id: "INSTANT_GAMES", label: "Crash & Games", icon: Gamepad2 },
+            { id: "CASINO", label: "Live Casino (36)", icon: Crown },
             { id: "JACKPOT", label: "Super Jackpot", icon: Trophy },
             { id: "MY_BETS", label: `My Bets (${bets.length})`, icon: CheckCircle2 },
           ].map((item) => {
@@ -589,271 +551,31 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
         </div>
       )}
 
-      {/* ---------------- VERTICAL 2: VIRTUAL SPORTS ENGINE ---------------- */}
+      {/* ---------------- VERTICAL 2: AI VIRTUAL SPORTS ARENA ---------------- */}
       {vertical === "VIRTUALS" && (
-        <div className="space-y-4">
-          <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-extrabold text-[#FACC15]">
-                Virtual Football & SRL Instant Engine · Round #{virtuals.roundNumber}
-              </h3>
-              <p className="text-xs text-slate-300">
-                3-minute scheduled rounds with instant RNG match settlement into Main Cash Balance.
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="bg-[#0F172A] border border-[#FACC15]/50 px-4 py-2 rounded-xl text-center">
-                <div className="text-[10px] text-slate-400">Next Kickoff</div>
-                <div className="font-mono tabular-nums text-lg font-black text-[#FACC15]">
-                  {Math.floor(virtualCountdown / 60)}:{String(virtualCountdown % 60).padStart(2, "0")}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-slate-300">Stake ₦</span>
-                <input
-                  type="number"
-                  min={50}
-                  value={virtualStake}
-                  onChange={(e) => setVirtualStake(Math.max(50, Number(e.target.value)))}
-                  className="w-24 bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {virtuals.matches.map((vm) => (
-              <div
-                key={vm.id}
-                className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-3"
-              >
-                <div className="flex justify-between items-center text-xs text-slate-400">
-                  <span>{vm.league}</span>
-                  <span className="font-mono text-[#FACC15]">Instant Settlement</span>
-                </div>
-                <div className="text-sm font-bold text-white">
-                  {vm.homeTeam} vs {vm.awayTeam}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {[
-                    { code: "1", label: "1", odds: vm.odds1 },
-                    { code: "X", label: "X", odds: vm.oddsX },
-                    { code: "2", label: "2", odds: vm.odds2 },
-                    { code: "OV2.5", label: "Ov2.5", odds: vm.oddsOv25 },
-                    { code: "GG", label: "GG", odds: vm.oddsGG },
-                  ].map((opt) => (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => onPlayVirtualBet(vm.id, opt.code, opt.odds, virtualStake)}
-                      className="py-2 px-1 bg-[#0F172A] hover:bg-[#FACC15] hover:text-[#0A1128] border border-blue-900/60 rounded-lg text-center transition-colors cursor-pointer group"
-                    >
-                      <div className="text-[10px] text-slate-400 group-hover:text-[#0A1128]/80">{opt.label}</div>
-                      <div className="font-mono tabular-nums text-xs font-bold">{opt.odds.toFixed(2)}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {virtuals.lastResults.length > 0 && (
-            <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-2">
-              <div className="text-xs font-bold text-[#FACC15]">Previous Virtual Round Results</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {virtuals.lastResults.map((r) => (
-                  <div key={r.id} className="bg-[#0F172A] border border-blue-900/40 rounded-lg p-2.5 text-xs flex justify-between items-center">
-                    <span className="truncate text-slate-200">{r.homeTeam} vs {r.awayTeam}</span>
-                    <span className="font-mono font-bold text-emerald-400 shrink-0 ml-2">
-                      {r.homeScore} - {r.awayScore}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <VirtualSportsArena
+          authToken={authToken}
+          onWalletUpdated={onWalletUpdated}
+          onNotify={onNotify}
+        />
       )}
 
-      {/* ---------------- VERTICAL 3: CRASH & INSTANT GAMES HUB ---------------- */}
+      {/* ---------------- VERTICAL 3: AI CRASH & MONEY GAMES ARCADE ---------------- */}
       {vertical === "INSTANT_GAMES" && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* 1. AVIATOR CRASH */}
-            <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-4 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-base font-extrabold text-[#FACC15]">Aviator Multiplier Crash</h4>
-                  <span className="text-[11px] font-mono text-emerald-400">Provably Fair SHA-256</span>
-                </div>
-                <div className="h-32 bg-[#070C1D] border border-blue-900/60 rounded-xl flex flex-col items-center justify-center p-4 text-center">
-                  <div className="font-mono tabular-nums text-3xl font-black text-[#FACC15]">
-                    {crashDisplayMult !== null ? `${crashDisplayMult.toFixed(2)}x` : "READY"}
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    {crashResultText || "Set stake & auto-cashout multiplier to launch"}
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <label className="text-slate-400 block mb-1">Stake (₦)</label>
-                    <input
-                      type="number"
-                      min={50}
-                      value={crashStake}
-                      onChange={(e) => setCrashStake(Math.max(50, Number(e.target.value)))}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-3 py-2 font-mono font-bold text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-slate-400 block mb-1">Auto-Cashout (x)</label>
-                    <input
-                      type="number"
-                      step={0.1}
-                      min={1.05}
-                      value={crashTarget}
-                      onChange={(e) => setCrashTarget(Math.max(1.05, Number(e.target.value)))}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-3 py-2 font-mono font-bold text-white"
-                    />
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleLaunchCrash}
-                className="w-full py-2.5 bg-[#FACC15] hover:bg-[#EAB308] text-[#0A1128] font-black text-xs rounded-xl cursor-pointer"
-              >
-                Launch Round ({formatNaira(crashStake)} → {crashTarget.toFixed(2)}x)
-              </button>
-            </div>
+        <CrashAndCasinoArena
+          authToken={authToken}
+          onWalletUpdated={onWalletUpdated}
+          onNotify={onNotify}
+        />
+      )}
 
-            {/* 2. COLOR & NUMBER SPIN */}
-            <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-4 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-base font-extrabold text-white">AdS Color & Number Spin</h4>
-                  <span className="text-[11px] font-mono text-[#FACC15]">Up to 8.0x</span>
-                </div>
-                <p className="text-xs text-slate-300">
-                  Pick Championship Yellow (1.92x), Royal Blue (1.92x), or Gold #0 Jackpot (8.0x).
-                </p>
-                <div className="text-xs">
-                  <label className="text-slate-400 block mb-1">Spin Stake (₦)</label>
-                  <input
-                    type="number"
-                    min={50}
-                    value={spinStake}
-                    onChange={(e) => setSpinStake(Math.max(50, Number(e.target.value)))}
-                    className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-3 py-2 font-mono font-bold text-white"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onPlaySpin(spinStake, "YELLOW")}
-                  className="py-2.5 bg-[#FACC15] text-[#0A1128] font-black text-xs rounded-xl cursor-pointer"
-                >
-                  Yellow 1.92x
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onPlaySpin(spinStake, "BLUE")}
-                  className="py-2.5 bg-[#1E3A8A] text-white font-black text-xs rounded-xl cursor-pointer"
-                >
-                  Blue 1.92x
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onPlaySpin(spinStake, "GOLD")}
-                  className="py-2.5 bg-amber-500 text-[#0A1128] font-black text-xs rounded-xl cursor-pointer"
-                >
-                  Gold 8.0x
-                </button>
-              </div>
-            </div>
-
-            {/* 3. PENALTY SHOOTOUT */}
-            <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-4 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-base font-extrabold text-white">Penalty Shootout 1.24x</h4>
-                  <span className="text-[11px] font-mono text-emerald-400">80% Win Zone</span>
-                </div>
-                <p className="text-xs text-slate-300">
-                  Choose where to strike against the AI keeper. Beat the dive to win instant cash.
-                </p>
-                <div className="text-xs">
-                  <label className="text-slate-400 block mb-1">Kick Stake (₦)</label>
-                  <input
-                    type="number"
-                    min={50}
-                    value={penaltyStake}
-                    onChange={(e) => setPenaltyStake(Math.max(50, Number(e.target.value)))}
-                    className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-3 py-2 font-mono font-bold text-white"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                {[
-                  { id: "TOP_LEFT", label: "Top Left" },
-                  { id: "CENTER", label: "Top Center" },
-                  { id: "TOP_RIGHT", label: "Top Right" },
-                  { id: "BOTTOM_LEFT", label: "Low Left" },
-                  { id: "BOTTOM_RIGHT", label: "Low Right" },
-                ].map((z) => (
-                  <button
-                    key={z.id}
-                    type="button"
-                    onClick={() => onPlayPenalty(penaltyStake, z.id)}
-                    className="py-2 px-2 bg-[#0F172A] hover:bg-[#FACC15] hover:text-[#0A1128] border border-blue-900/60 rounded-lg font-bold transition-colors cursor-pointer"
-                  >
-                    {z.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* PROVABLY FAIR HASH LOG */}
-          <div className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-3">
-            <h4 className="text-sm font-bold text-[#FACC15]">Provably Fair Round Verification Ledger</h4>
-            {instantGamesHistory.length === 0 ? (
-              <p className="text-xs text-slate-400">Play any instant round above to inspect its SHA-256 verification hash.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="text-slate-400 border-b border-blue-900/60">
-                    <tr>
-                      <th className="py-2 pr-3">Game</th>
-                      <th className="py-2 pr-3">Target</th>
-                      <th className="py-2 pr-3">Outcome</th>
-                      <th className="py-2 pr-3 text-right">Payout</th>
-                      <th className="py-2">SHA-256 Seed Hash</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-blue-900/40 font-mono tabular-nums">
-                    {instantGamesHistory.slice(0, 10).map((g) => (
-                      <tr key={g.id}>
-                        <td className="py-2 pr-3 font-sans font-semibold text-white">{g.game}</td>
-                        <td className="py-2 pr-3 text-slate-300">{g.target}</td>
-                        <td className={`py-2 pr-3 font-bold ${g.won ? "text-emerald-400" : "text-red-400"}`}>
-                          {g.outcome}
-                        </td>
-                        <td className="py-2 pr-3 text-right font-bold text-[#FACC15]">
-                          {formatNaira(g.payout)}
-                        </td>
-                        <td className="py-2 text-[11px] text-slate-400 truncate max-w-[220px]">
-                          {g.provableHash}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+      {/* ---------------- VERTICAL 3B: 36-GAME AI MULTIPLAYER CASINO ---------------- */}
+      {vertical === "CASINO" && (
+        <CasinoLobbyHub
+          authToken={authToken}
+          onWalletUpdated={onWalletUpdated}
+          onNotify={onNotify}
+        />
       )}
 
       {/* ---------------- VERTICAL 4: SUPER JACKPOT & WEEKLY 1X2 POOLS ---------------- */}

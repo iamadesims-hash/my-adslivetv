@@ -30,6 +30,8 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude '.env' \
     --exclude '.env.*' \
     --exclude 'server/adsgamon/data' \
+    --exclude 'server/adsgamon-games/data' \
+    --exclude 'server/adsgamon-multiplayer/data' \
     --exclude 'server/adsmoviehub/data' \
     . "${APP_DIR}/"
 fi

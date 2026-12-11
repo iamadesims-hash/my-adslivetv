@@ -31,6 +31,11 @@ const PERSISTED_KEYS = [
   "notificationsFeed",
   "webhookLogs",
   "socialDispatchLogs",
+  "governanceConfig",
+  "roleApplications",
+  "agencies",
+  "managerChecklist",
+  "governanceLogs",
 ];
 
 let saveTimer = null;
@@ -50,9 +55,15 @@ export function loadPersistedStore(store) {
 
     for (const key of PERSISTED_KEYS) {
       if (parsed[key] !== undefined && parsed[key] !== null) {
-        if (key === "users" || key === "wallets" || key === "bookingCodes") {
+        if (key === "users") {
+          const mergedUsers = { ...store.users };
+          for (const [uid, uObj] of Object.entries(parsed.users || {})) {
+            mergedUsers[uid] = { ...(store.users[uid] || {}), ...uObj };
+          }
+          store.users = mergedUsers;
+        } else if (key === "wallets" || key === "bookingCodes") {
           store[key] = { ...store[key], ...parsed[key] };
-        } else if (key === "shop" || key === "agent" || key === "riskConfig") {
+        } else if (key === "shop" || key === "agent" || key === "riskConfig" || key === "governanceConfig") {
           store[key] = { ...store[key], ...parsed[key] };
         } else {
           store[key] = parsed[key];

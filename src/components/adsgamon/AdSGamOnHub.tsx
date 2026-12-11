@@ -398,67 +398,9 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
             onSyncMatches={handleSyncMatches}
             syncingMatches={syncingMatches}
             onWatchLiveStream={onWatchLiveStream}
-            virtuals={data.virtuals}
-            onPlayVirtualBet={async (matchId, pick, odds, stake) => {
-              const res = await fetch("/api/adsgamon/virtuals/bet", {
-                method: "POST",
-                headers: authHeaders(),
-                body: JSON.stringify({ matchId, pick, odds, stake }),
-              });
-              const json = await res.json();
-              if (!res.ok) {
-                notify("err", json.error || "Virtual bet failed");
-                return;
-              }
-              notify(
-                json.settled.won ? "ok" : "err",
-                `Virtual FT ${json.settled.score}: ${json.settled.won ? `Won ${formatNaira(json.settled.payout)}` : "Better luck next round"}`
-              );
-              await fetchBootstrap();
-            }}
-            instantGamesHistory={data.instantGamesHistory}
-            onPlayCrash={async (stake, autoCashout) => {
-              const res = await fetch("/api/adsgamon/games/crash/play", {
-                method: "POST",
-                headers: authHeaders(),
-                body: JSON.stringify({ stake, autoCashout }),
-              });
-              const json = await res.json();
-              if (!res.ok) {
-                notify("err", json.error || "Crash round failed");
-                return null;
-              }
-              await fetchBootstrap();
-              return { crashPoint: json.crashPoint, won: json.round.won, payout: json.round.payout };
-            }}
-            onPlaySpin={async (stake, pickColor) => {
-              const res = await fetch("/api/adsgamon/games/spin/play", {
-                method: "POST",
-                headers: authHeaders(),
-                body: JSON.stringify({ stake, pickColor }),
-              });
-              const json = await res.json();
-              if (!res.ok) {
-                notify("err", json.error || "Spin round failed");
-                return null;
-              }
-              await fetchBootstrap();
-              return json.round;
-            }}
-            onPlayPenalty={async (stake, zone) => {
-              const res = await fetch("/api/adsgamon/games/penalty/play", {
-                method: "POST",
-                headers: authHeaders(),
-                body: JSON.stringify({ stake, zone }),
-              });
-              const json = await res.json();
-              if (!res.ok) {
-                notify("err", json.error || "Penalty round failed");
-                return null;
-              }
-              await fetchBootstrap();
-              return json.round;
-            }}
+            authToken={authToken}
+            onWalletUpdated={fetchBootstrap}
+            onNotify={notify}
             jackpotPools={data.jackpotPools}
             jackpotEntries={data.jackpotEntries}
             onSubmitJackpot={async (poolId, picks) => {

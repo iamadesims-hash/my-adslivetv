@@ -180,6 +180,41 @@ export const AdminPortalPage: React.FC = () => {
 
         <div className="flex items-center gap-2 shrink-0">
           <NotificationCenter compact onNavigatePath={navigateToPath} />
+          <button
+            type="button"
+            onClick={() => navigateToPath("/administrator-panel")}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Administrator
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateToPath("/manager-panel")}
+            className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-xs font-bold text-indigo-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Manager
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateToPath("/games-admin")}
+            className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Games Admin
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateToPath("/casino-admin")}
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Casino (36) Admin
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateToPath("/multiplayer-admin")}
+            className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-yellow-400/30 text-xs font-bold text-yellow-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Ludo/Whot Admin
+          </button>
           {adminToken && (
             <button
               type="button"
@@ -284,7 +319,14 @@ export const AdminPortalPage: React.FC = () => {
               })}
             </nav>
 
-            <div className="hidden lg:block mt-6 pt-4 border-t border-white/10">
+            <div className="hidden lg:block mt-6 pt-4 border-t border-white/10 space-y-2">
+              <button
+                type="button"
+                onClick={() => navigateToPath("/games-admin")}
+                className="w-full py-2 px-3 rounded-lg bg-[#1E3A8A] hover:bg-blue-700 border border-yellow-400/30 text-yellow-400 text-xs font-bold text-left"
+              >
+                AI Games &amp; Players Admin →
+              </button>
               <button
                 type="button"
                 onClick={() => {

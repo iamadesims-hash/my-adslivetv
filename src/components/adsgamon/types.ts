@@ -1,5 +1,5 @@
 export type PlatformRole = "PLAYER" | "SHOP" | "AGENT" | "ADMIN";
-export type PlayerVertical = "SPORTSBOOK" | "VIRTUALS" | "INSTANT_GAMES" | "JACKPOT" | "MY_BETS";
+export type PlayerVertical = "SPORTSBOOK" | "VIRTUALS" | "INSTANT_GAMES" | "CASINO" | "JACKPOT" | "MY_BETS";
 export type BetMode = "SINGLE" | "MULTIPLE" | "SYSTEM";
 export type SystemBetType = "Trixie" | "Yankee" | "Heinz" | "RoundRobin";
 
@@ -418,9 +418,90 @@ export interface AdSGamOnUserProfile {
   kycTier: string;
   isSeller: boolean;
   sellerTier: string;
+  isProMode?: boolean;
+  governanceRole?: "PLAYER" | "ADMIN" | "AGENT" | "AGENCY" | "MANAGER" | "ADMINISTRATOR" | string;
+  agencyId?: string | null;
+  managedTerritory?: string;
   creatorEarnings: number;
   status?: string;
   checkInStreak: number;
+}
+
+export interface GovernanceConfig {
+  vipProActivationFeeNgn: number;
+  vipDealDiscountPct: number;
+  proCreatorPayoutRate: number;
+  agencyDefaultCommissionPct: number;
+  agentMaxDailyFloat: number;
+  dailyShiftTargetNgn: number;
+  autoApproveVipAgencies: boolean;
+  vipSellerInstantPublish: boolean;
+  proModeMarketplaceEnabled: boolean;
+  shopPosEnabled: boolean;
+  agentCashInEnabled: boolean;
+  platformPolicyBanner?: string;
+}
+
+export interface RoleApplicationItem {
+  id: string;
+  userId: string;
+  applicantName: string;
+  email: string;
+  targetRole: "ADMIN" | "AGENT" | "AGENCY" | "MANAGER" | "ADMINISTRATOR";
+  businessName: string;
+  region: string;
+  territory: string;
+  phone?: string;
+  socialHandle?: string;
+  experience: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewedBy: string | null;
+  reviewNote: string;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface AgencyRecord {
+  id: string;
+  code: string;
+  name: string;
+  ownerUserId: string;
+  ownerName: string;
+  tier: "AGENT_DESK" | "MASTER_AGENCY" | string;
+  region: string;
+  commissionPct: number;
+  floatBalance: number;
+  maxDailyFloat: number;
+  turnoverTotal: number;
+  subAgentsCount: number;
+  status: "ACTIVE" | "PAUSED" | "SUSPENDED";
+  socialHandle?: string;
+  createdAt: string;
+}
+
+export interface ManagerChecklistItem {
+  id: string;
+  label: string;
+  area: string;
+  completed: boolean;
+  completedBy?: string | null;
+  updatedBy?: string | null;
+  updatedAt?: string;
+}
+
+export interface GovernanceLogItem {
+  id: string;
+  actor: string;
+  role: string;
+  action: string;
+  createdAt: string;
+}
+
+export interface RoleInstructionSection {
+  title: string;
+  subtitle: string;
+  panelPath: string;
+  steps: string[];
 }
 
 export interface AdSGamOnBootstrapPayload {

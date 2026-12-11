@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@types/ws": "^8.18.2",
     "@videojs/google-cast": "10.8.0",
     "@videojs/hlsjs-video": "10.8.0",
     "@videojs/mux-data": "10.8.0",
@@ -23,7 +24,8 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "react-dom": "^19.0.1",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.14",
