@@ -74,7 +74,7 @@ export const AdminMovieHubManager: React.FC<AdminMovieHubManagerProps> = ({
   const [posterAsset, setPosterAsset] = useState("lagos");
   const [posterUrl, setPosterUrl] = useState("");
   const [streamUrl, setStreamUrl] = useState("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8");
-  const [trailerUrl, setTrailerUrl] = useState("https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4");
+  const [trailerUrl, setTrailerUrl] = useState("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4");
   const [synopsis, setSynopsis] = useState("");
   const [isFeaturedHero, setIsFeaturedHero] = useState(false);
 
@@ -83,7 +83,7 @@ export const AdminMovieHubManager: React.FC<AdminMovieHubManagerProps> = ({
   const [epSeason, setEpSeason] = useState(1);
   const [epNum, setEpNum] = useState(2);
   const [epTitle, setEpTitle] = useState("");
-  const [epStreamUrl, setEpStreamUrl] = useState("https://test-streams.mux.dev/pts_700k/playlist.m3u8");
+  const [epStreamUrl, setEpStreamUrl] = useState("https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8");
 
   // Risk & API Credential Form State
   const [riskForm, setRiskForm] = useState<MediaRiskConfig | null>(null);

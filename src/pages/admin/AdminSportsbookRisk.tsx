@@ -7,13 +7,19 @@ import {
   Send,
   Zap,
   CheckCircle2,
+  RefreshCw,
+  CreditCard,
+  Search,
 } from "lucide-react";
 import {
   AdSGamOnMatch,
   GatewayMaskedStatus,
+  PaystackAdminInfo,
+  PaystackTransactionDetail,
   RiskAlertItem,
   RiskConfigState,
   SocialDispatchLogItem,
+  formatNaira,
 } from "../../components/adsgamon/types";
 
 interface AdminSportsbookRiskProps {
@@ -22,6 +28,10 @@ interface AdminSportsbookRiskProps {
   matches: AdSGamOnMatch[];
   gateways: GatewayMaskedStatus;
   socialDispatchLogs: SocialDispatchLogItem[];
+  paystackInfo: PaystackAdminInfo | null;
+  paystackLoading: boolean;
+  onRefreshPaystackInfo: () => Promise<void>;
+  onLookupPaystackRef: (reference: string) => Promise<PaystackTransactionDetail | null>;
   onUpdateRisk: (patch: Partial<RiskConfigState>) => Promise<void>;
   onControlMatch: (matchId: string, patch: { isSuspended?: boolean; isBoosted?: boolean }) => Promise<void>;
   onSettleMatch: (matchId: string, homeScore: number, awayScore: number) => Promise<void>;
@@ -35,6 +45,10 @@ export const AdminSportsbookRisk: React.FC<AdminSportsbookRiskProps> = ({
   matches,
   gateways,
   socialDispatchLogs,
+  paystackInfo,
+  paystackLoading,
+  onRefreshPaystackInfo,
+  onLookupPaystackRef,
   onUpdateRisk,
   onControlMatch,
   onSettleMatch,
@@ -49,6 +63,9 @@ export const AdminSportsbookRisk: React.FC<AdminSportsbookRiskProps> = ({
   const [awayScore, setAwayScore] = useState("1");
   const [gatewayDraft, setGatewayDraft] = useState<Record<string, string>>({});
   const [testingWebhooks, setTestingWebhooks] = useState(false);
+  const [lookupRef, setLookupRef] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupDetail, setLookupDetail] = useState<PaystackTransactionDetail | null>(null);
 
   return (
     <div className="space-y-5">
@@ -347,6 +364,169 @@ export const AdminSportsbookRisk: React.FC<AdminSportsbookRiskProps> = ({
               ))
             )}
           </div>
+        </div>
+      </div>
+
+      {/* ROW 3: LIVE PAYSTACK ACCOUNT DETAILS, BALANCES, TRANSACTIONS & REFERENCE LOOKUP */}
+      <div className="bg-[#0F172A] border border-emerald-500/30 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+              <CreditCard className="w-4 h-4" /> Live Paystack Account Details, Balances &amp; Transactions
+            </h3>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Live data fetched directly from Paystack API · Mode:{" "}
+              <b className="text-white">{paystackInfo?.mode || "READY"}</b>
+              {paystackInfo?.fetchedAt
+                ? ` · Synced ${new Date(paystackInfo.fetchedAt).toLocaleTimeString()}`
+                : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={paystackLoading}
+            onClick={onRefreshPaystackInfo}
+            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] font-black text-[11px] flex items-center gap-1.5 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${paystackLoading ? "animate-spin" : ""}`} />
+            {paystackLoading ? "Fetching Paystack..." : "Fetch Live Paystack Details"}
+          </button>
+        </div>
+
+        {paystackInfo?.error && (
+          <div className="bg-red-500/15 border border-red-500/30 rounded-lg px-3 py-2 text-xs text-red-300">
+            {paystackInfo.error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="bg-[#0A1128] border border-white/10 rounded-xl p-3">
+            <span className="text-[10px] uppercase text-slate-400 font-bold">Paystack Payout Balance</span>
+            <p className="text-lg font-black text-emerald-400 font-mono tabular-nums mt-0.5">
+              {paystackInfo?.balances?.length
+                ? paystackInfo.balances.map((b) => `${b.currency} ${b.balanceNgn.toLocaleString()}`).join(" · ")
+                : "₦0"}
+            </p>
+            <span className="text-[10px] text-slate-500 font-mono">
+              Key: {paystackInfo?.maskedSecret || gateways.PAYSTACK_SECRET_KEY.masked}
+            </span>
+          </div>
+
+          <div className="bg-[#0A1128] border border-white/10 rounded-xl p-3">
+            <span className="text-[10px] uppercase text-slate-400 font-bold">Total Paystack Volume</span>
+            <p className="text-lg font-black text-white font-mono tabular-nums mt-0.5">
+              {formatNaira(paystackInfo?.totals?.totalVolumeNgn || 0)}
+            </p>
+            <span className="text-[10px] text-slate-400 font-mono">
+              {paystackInfo?.totals?.totalTransactions || 0} total tx(s)
+            </span>
+          </div>
+
+          <div className="bg-[#0A1128] border border-white/10 rounded-xl p-3">
+            <span className="text-[10px] uppercase text-slate-400 font-bold">Pending Transfers</span>
+            <p className="text-lg font-black text-yellow-400 font-mono tabular-nums mt-0.5">
+              {formatNaira(paystackInfo?.totals?.pendingTransfersNgn || 0)}
+            </p>
+            <span className="text-[10px] text-slate-400 font-mono">
+              Settlements: {paystackInfo?.settlements?.length || 0}
+            </span>
+          </div>
+
+          <div className="bg-[#0A1128] border border-white/10 rounded-xl p-3">
+            <span className="text-[10px] uppercase text-slate-400 font-bold">Nigerian Banks Directory</span>
+            <p className="text-lg font-black text-blue-300 font-mono tabular-nums mt-0.5">
+              {paystackInfo?.banksCount || 0} Banks
+            </p>
+            <span className="text-[10px] text-slate-400 truncate block">
+              PK: {paystackInfo?.publicKey ? `${paystackInfo.publicKey.slice(0, 14)}...` : "Not Set"}
+            </span>
+          </div>
+        </div>
+
+        {/* INSPECT PAYSTACK TRANSACTION BY REFERENCE */}
+        <div className="bg-[#0A1128] border border-white/10 rounded-xl p-3.5 space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={lookupRef}
+              onChange={(e) => setLookupRef(e.target.value)}
+              placeholder="Inspect any Paystack reference (e.g. PSK_...)"
+              className="flex-1 bg-[#0F172A] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white outline-none focus:border-emerald-400"
+            />
+            <button
+              type="button"
+              disabled={lookupLoading || !lookupRef.trim()}
+              onClick={async () => {
+                setLookupLoading(true);
+                try {
+                  const detail = await onLookupPaystackRef(lookupRef.trim());
+                  setLookupDetail(detail);
+                } finally {
+                  setLookupLoading(false);
+                }
+              }}
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {lookupLoading ? "Checking..." : "Verify Paystack Ref"}
+            </button>
+          </div>
+          {lookupDetail && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-[#0F172A] border border-emerald-500/25 rounded-lg p-2.5 font-mono">
+              <div>Status: <b className="text-emerald-300">{lookupDetail.status}</b></div>
+              <div>Amount: <b className="text-white">{formatNaira(lookupDetail.amountNgn)}</b></div>
+              <div>Channel: <b className="text-blue-300">{lookupDetail.channel || "—"}</b></div>
+              <div>Email: <b className="text-slate-200">{lookupDetail.customerEmail || "—"}</b></div>
+            </div>
+          )}
+        </div>
+
+        {/* RECENT PAYSTACK TRANSACTIONS */}
+        <div className="overflow-x-auto border border-white/10 rounded-xl">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#0A1128] text-[10px] uppercase text-slate-400">
+              <tr>
+                <th className="p-2.5">Reference</th>
+                <th className="p-2.5">Customer</th>
+                <th className="p-2.5">Channel / Bank</th>
+                <th className="p-2.5">Status</th>
+                <th className="p-2.5 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 font-mono tabular-nums">
+              {!paystackInfo || paystackInfo.transactions.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4 text-center text-slate-400 font-sans">
+                    No live Paystack transactions returned yet. Initialize a checkout or click Fetch Live Paystack Details.
+                  </td>
+                </tr>
+              ) : (
+                paystackInfo.transactions.map((t) => (
+                  <tr key={t.reference} className="hover:bg-white/5">
+                    <td className="p-2.5 text-slate-200">{t.reference}</td>
+                    <td className="p-2.5 text-slate-300 font-sans">{t.customerEmail || "—"}</td>
+                    <td className="p-2.5 text-blue-300">
+                      {t.channel || "—"} {t.bank ? `· ${t.bank}` : t.last4 ? `· ••••${t.last4}` : ""}
+                    </td>
+                    <td className="p-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          t.status === "success"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-yellow-400/20 text-yellow-300"
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+                    <td className="p-2.5 text-right font-bold text-white">
+                      {formatNaira(t.amountNgn)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

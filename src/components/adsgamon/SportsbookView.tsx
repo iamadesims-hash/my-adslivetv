@@ -16,6 +16,7 @@ import {
   ChevronRight,
   RefreshCw,
   Crown,
+  BarChart3,
 } from "lucide-react";
 import {
   AdSGamOnMatch,
@@ -24,8 +25,10 @@ import {
   BetTicket,
   JackpotPool,
   PlayerVertical,
+  SportsbookProvidersStatus,
   formatNaira,
 } from "./types";
+import { MatchDetailModal } from "./MatchDetailModal";
 import { VirtualSportsArena } from "../adsgamon-games/VirtualSportsArena";
 import { CrashAndCasinoArena } from "../adsgamon-games/CrashAndCasinoArena";
 import { CasinoLobbyHub } from "../adsgamon-casino/CasinoLobbyHub";
@@ -50,6 +53,7 @@ interface SportsbookViewProps {
   onCashoutBet: (betId: string, fraction: number) => Promise<void>;
   onRebetTicket: (ticket: BetTicket) => void;
   onStartEditTicket: (ticket: BetTicket) => void;
+  providersStatus?: SportsbookProvidersStatus;
 }
 
 const SPORTS_LIST = [
@@ -83,11 +87,13 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
   onCashoutBet,
   onRebetTicket,
   onStartEditTicket,
+  providersStatus,
 }) => {
   const [sportFilter, setSportFilter] = useState("All Sports");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "LIVE" | "UPCOMING">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
+  const [detailMatch, setDetailMatch] = useState<AdSGamOnMatch | null>(null);
   const [marketCategory, setMarketCategory] = useState<"ALL" | "MAIN" | "GOALS" | "PROPS">("ALL");
 
   // Jackpot state
@@ -265,8 +271,26 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="text-[11px] text-slate-400">
-                ESPN · Sportmonks · TheOddsAPI Live Feed
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                {providersStatus ? (
+                  [
+                    providersStatus.espn,
+                    providersStatus.sportmonks,
+                    providersStatus.rapidapi,
+                    providersStatus.oddsApi,
+                    providersStatus.openligadb,
+                  ].map((p, idx) => (
+                    <React.Fragment key={p.label}>
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <span className={p.active ? "text-emerald-400 font-semibold" : "text-slate-500"}>
+                        {p.label}
+                        {p.count > 0 ? ` (${p.count})` : ""}
+                      </span>
+                    </React.Fragment>
+                  ))
+                ) : (
+                  <span>ESPN · SportMonks · RapidAPI · TheOddsAPI Live Feed</span>
+                )}
               </div>
             </div>
 
@@ -289,9 +313,21 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
             ) : (
               <div className="space-y-2.5">
                 {filteredMatches.map((match) => {
-                  const m1x2 = match.markets.find((mk) => mk.marketKey === "1X2");
-                  const mOu25 = match.markets.find((mk) => mk.marketKey === "OU_2.5");
+                  const primaryMarket =
+                    match.markets.find((mk) => mk.marketKey === "1X2" || mk.marketKey === "MONEYLINE") ||
+                    match.markets[0];
+                  const secondaryMarket =
+                    match.markets.find(
+                      (mk) =>
+                        mk.marketKey === "OU_2.5" ||
+                        mk.marketKey === "TOTAL_POINTS" ||
+                        mk.marketKey.startsWith("TOTAL_GOALS_") ||
+                        mk.marketKey === "TOTAL_GAMES" ||
+                        mk.marketKey === "TOTAL_RUNS"
+                    ) || match.markets.find((mk) => mk.marketKey === "SPREAD");
                   const isExpanded = expandedMatchId === match.id;
+                  const primaryCols =
+                    primaryMarket?.selections?.length === 2 ? "grid-cols-2 min-w-[140px]" : "grid-cols-3 min-w-[205px]";
 
                   return (
                     <div
@@ -303,19 +339,38 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                             <span className={match.status === "LIVE" ? "text-red-400 font-bold" : "text-slate-300"}>
-                              {match.status === "LIVE" ? `LIVE ${match.minute}'` : "Upcoming"}
+                              {match.status === "LIVE"
+                                ? `LIVE ${match.statusDetail || `${match.minute}'`}`
+                                : match.status === "FINISHED"
+                                  ? "Full Time"
+                                  : new Date(match.kickoffAt).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
                             </span>
-                            <span>·</span>
-                            <span className="truncate">{match.sport} / {match.league}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">
+                              {match.sport} / {match.league}
+                            </span>
+                            {match.broadcastChannels && match.broadcastChannels.length > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-blue-300 truncate max-w-[180px]">
+                                  {match.broadcastChannels[0]}
+                                </span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span className="text-slate-500">{match.provider}</span>
                             {match.isBoosted && (
                               <>
-                                <span>·</span>
+                                <span aria-hidden="true">·</span>
                                 <span className="text-[#FACC15] font-bold">Odds Boosted</span>
                               </>
                             )}
                             {match.isSuspended && (
                               <>
-                                <span>·</span>
+                                <span aria-hidden="true">·</span>
                                 <span className="text-amber-400 font-bold flex items-center gap-1">
                                   <Lock className="w-3 h-3" /> Market Suspended
                                 </span>
@@ -323,10 +378,44 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between gap-4">
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="text-sm font-bold text-white truncate">{match.homeTeam}</div>
-                              <div className="text-sm font-bold text-slate-200 truncate">{match.awayTeam}</div>
+                          <div
+                            onClick={() => setDetailMatch(match)}
+                            className="flex items-center justify-between gap-4 cursor-pointer group"
+                            title="Open Match Detail, Stats, Lineups & All Markets"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-2">
+                                {match.homeLogo && (
+                                  <img
+                                    src={match.homeLogo}
+                                    alt={match.homeTeam}
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                    className="w-4 h-4 rounded-sm object-contain shrink-0"
+                                  />
+                                )}
+                                <span className="text-sm font-bold text-white group-hover:text-[#FACC15] transition-colors truncate">
+                                  {match.homeTeam}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {match.awayLogo && (
+                                  <img
+                                    src={match.awayLogo}
+                                    alt={match.awayTeam}
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                    className="w-4 h-4 rounded-sm object-contain shrink-0"
+                                  />
+                                )}
+                                <span className="text-sm font-bold text-slate-200 group-hover:text-[#FACC15] transition-colors truncate">
+                                  {match.awayTeam}
+                                </span>
+                              </div>
                             </div>
                             <div className="font-mono tabular-nums text-right shrink-0 pr-2">
                               <div className="text-sm font-black text-[#FACC15]">
@@ -339,64 +428,13 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                           </div>
                         </div>
 
-                        {/* PRIMARY QUICK ODDS BUTTONS (1 X 2 + O/U 2.5) */}
+                        {/* PRIMARY QUICK ODDS BUTTONS (SPORT-ACCURATE WINNER + TOTALS) */}
                         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                          <div className="grid grid-cols-3 gap-1.5 min-w-[205px]">
-                            {(m1x2?.selections || []).map((sel) => {
-                              const picked = isLegSelected(match.id, "1X2", sel.key);
-                              const locked = match.isSuspended || m1x2?.suspended;
-                              return (
-                                <button
-                                  key={sel.key}
-                                  type="button"
-                                  disabled={locked}
-                                  onClick={() =>
-                                    onToggleSelection({
-                                      matchId: match.id,
-                                      matchName: `${match.homeTeam} vs ${match.awayTeam}`,
-                                      league: match.league,
-                                      marketKey: "1X2",
-                                      selectionKey: sel.key,
-                                      selectionName: `${sel.label} (1X2)`,
-                                      odds: sel.odds,
-                                      isBanker: false,
-                                    })
-                                  }
-                                  className={`min-h-[44px] px-2.5 py-1.5 rounded-lg border text-center transition-all cursor-pointer disabled:opacity-50 ${
-                                    picked
-                                      ? "bg-[#FACC15] text-[#0A1128] border-[#FACC15] font-black"
-                                      : "bg-[#0F172A] hover:bg-[#1E3A8A] border-blue-900/60 text-white"
-                                  }`}
-                                >
-                                  <div className={`text-[10px] ${picked ? "text-[#0A1128]/80" : "text-slate-400"}`}>
-                                    {sel.shortLabel}
-                                  </div>
-                                  <div className="font-mono tabular-nums text-xs font-bold flex items-center justify-center gap-0.5">
-                                    {locked ? (
-                                      <Lock className="w-3 h-3 text-amber-400" />
-                                    ) : (
-                                      <>
-                                        <span>{sel.odds.toFixed(2)}</span>
-                                        {sel.trend === "up" && !picked && (
-                                          <TrendingUp className="w-3 h-3 text-emerald-400" />
-                                        )}
-                                        {sel.trend === "down" && !picked && (
-                                          <TrendingDown className="w-3 h-3 text-red-400" />
-                                        )}
-                                      </>
-                                    )}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* OVER / UNDER 2.5 QUICK PAIR */}
-                          {mOu25 && (
-                            <div className="grid grid-cols-2 gap-1.5 min-w-[130px]">
-                              {mOu25.selections.map((sel) => {
-                                const picked = isLegSelected(match.id, "OU_2.5", sel.key);
-                                const locked = match.isSuspended || mOu25.suspended;
+                          {primaryMarket && (
+                            <div className={`grid gap-1.5 ${primaryCols}`}>
+                              {primaryMarket.selections.map((sel) => {
+                                const picked = isLegSelected(match.id, primaryMarket.marketKey, sel.key);
+                                const locked = match.isSuspended || primaryMarket.suspended;
                                 return (
                                   <button
                                     key={sel.key}
@@ -407,7 +445,60 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                                         matchId: match.id,
                                         matchName: `${match.homeTeam} vs ${match.awayTeam}`,
                                         league: match.league,
-                                        marketKey: "OU_2.5",
+                                        marketKey: primaryMarket.marketKey,
+                                        selectionKey: sel.key,
+                                        selectionName: `${sel.label} (${primaryMarket.marketKey})`,
+                                        odds: sel.odds,
+                                        isBanker: false,
+                                      })
+                                    }
+                                    className={`min-h-[44px] px-2.5 py-1.5 rounded-lg border text-center transition-all cursor-pointer disabled:opacity-50 ${
+                                      picked
+                                        ? "bg-[#FACC15] text-[#0A1128] border-[#FACC15] font-black"
+                                        : "bg-[#0F172A] hover:bg-[#1E3A8A] border-blue-900/60 text-white"
+                                    }`}
+                                  >
+                                    <div className={`text-[10px] ${picked ? "text-[#0A1128]/80" : "text-slate-400"}`}>
+                                      {sel.shortLabel}
+                                    </div>
+                                    <div className="font-mono tabular-nums text-xs font-bold flex items-center justify-center gap-0.5">
+                                      {locked ? (
+                                        <Lock className="w-3 h-3 text-amber-400" />
+                                      ) : (
+                                        <>
+                                          <span>{sel.odds.toFixed(2)}</span>
+                                          {sel.trend === "up" && !picked && (
+                                            <TrendingUp className="w-3 h-3 text-emerald-400" />
+                                          )}
+                                          {sel.trend === "down" && !picked && (
+                                            <TrendingDown className="w-3 h-3 text-red-400" />
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* SECONDARY TOTALS / SPREAD QUICK PAIR */}
+                          {secondaryMarket && (
+                            <div className="grid grid-cols-2 gap-1.5 min-w-[138px]">
+                              {secondaryMarket.selections.slice(0, 2).map((sel) => {
+                                const picked = isLegSelected(match.id, secondaryMarket.marketKey, sel.key);
+                                const locked = match.isSuspended || secondaryMarket.suspended;
+                                return (
+                                  <button
+                                    key={sel.key}
+                                    type="button"
+                                    disabled={locked}
+                                    onClick={() =>
+                                      onToggleSelection({
+                                        matchId: match.id,
+                                        matchName: `${match.homeTeam} vs ${match.awayTeam}`,
+                                        league: match.league,
+                                        marketKey: secondaryMarket.marketKey,
                                         selectionKey: sel.key,
                                         selectionName: sel.label,
                                         odds: sel.odds,
@@ -420,7 +511,7 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                                         : "bg-[#0F172A] hover:bg-[#1E3A8A] border-blue-900/60 text-white"
                                     }`}
                                   >
-                                    <div className={`text-[10px] ${picked ? "text-[#0A1128]/80" : "text-slate-400"}`}>
+                                    <div className={`text-[10px] truncate ${picked ? "text-[#0A1128]/80" : "text-slate-400"}`}>
                                       {sel.shortLabel}
                                     </div>
                                     <div className="font-mono tabular-nums text-xs font-bold">
@@ -431,6 +522,16 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                               })}
                             </div>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => setDetailMatch(match)}
+                            title="Open Match Detail, Lineups, Stats & Bookmaker Odds"
+                            className="min-h-[44px] px-2.5 py-1.5 rounded-lg border bg-[#0F172A] hover:bg-[#1E3A8A] border-blue-900/60 text-slate-200 hover:text-[#FACC15] text-xs font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                          >
+                            <BarChart3 className="w-3.5 h-3.5 text-[#FACC15]" />
+                            <span className="hidden sm:inline">Detail</span>
+                          </button>
 
                           <button
                             type="button"
@@ -454,9 +555,9 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                             <div className="flex flex-wrap gap-1.5 text-xs">
                               {[
                                 { id: "ALL", label: "All Markets" },
-                                { id: "MAIN", label: "1X2 · DC · DNB · Handicap" },
-                                { id: "GOALS", label: "O/U 0.5–5.5 · GG/NG · Correct Score" },
-                                { id: "PROPS", label: "HT/FT · Scorers · Corners · Cards" },
+                                { id: "MAIN", label: "Winner · Handicap · Halves" },
+                                { id: "GOALS", label: "Totals · BTTS · Exact Scores" },
+                                { id: "PROPS", label: "Props · Margins · Specials" },
                               ].map((cat) => (
                                 <button
                                   key={cat.id}
@@ -472,22 +573,58 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                                 </button>
                               ))}
                             </div>
-                            <button
-                              type="button"
-                              onClick={onWatchLiveStream}
-                              className="text-xs font-bold text-[#FACC15] hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <Tv className="w-3.5 h-3.5" /> Open Live Match Stream
-                            </button>
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => setDetailMatch(match)}
+                                className="text-xs font-bold text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <BarChart3 className="w-3.5 h-3.5" /> Full Match Detail &amp; Stats
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onWatchLiveStream}
+                                className="text-xs font-bold text-[#FACC15] hover:underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <Tv className="w-3.5 h-3.5" /> Live Stream
+                              </button>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {match.markets
                               .filter((mk) => {
                                 if (marketCategory === "ALL") return true;
-                                if (marketCategory === "MAIN") return ["1X2", "DC", "DNB", "HANDICAP"].includes(mk.marketKey);
-                                if (marketCategory === "GOALS") return mk.marketKey.startsWith("OU_") || ["GG_NG", "CORRECT_SCORE"].includes(mk.marketKey);
-                                return ["HT_FT", "SCORER", "CORNERS", "CARDS"].includes(mk.marketKey);
+                                if (marketCategory === "MAIN")
+                                  return [
+                                    "1X2",
+                                    "MONEYLINE",
+                                    "DC",
+                                    "DNB",
+                                    "HANDICAP",
+                                    "SPREAD",
+                                    "PUCK_LINE",
+                                    "HANDICAP_SETS",
+                                    "FIRST_HALF_1X2",
+                                    "HALF_1_WINNER",
+                                    "SET_1_WINNER",
+                                    "PERIOD_1_WINNER",
+                                  ].includes(mk.marketKey);
+                                if (marketCategory === "GOALS")
+                                  return (
+                                    mk.marketKey.startsWith("OU_") ||
+                                    mk.marketKey.startsWith("TOTAL_") ||
+                                    ["GG_NG", "CORRECT_SCORE", "CORRECT_SET_SCORE", "ODD_EVEN_POINTS"].includes(mk.marketKey)
+                                  );
+                                return [
+                                  "HT_FT",
+                                  "SCORER",
+                                  "CORNERS",
+                                  "CARDS",
+                                  "WIN_MARGIN",
+                                  "HIGHEST_POWERPLAY",
+                                  "TOP_BATSMAN_TEAM",
+                                ].includes(mk.marketKey);
                               })
                               .map((mk) => (
                                 <div
@@ -531,7 +668,7 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
                                         >
                                           <span className="truncate">{sel.shortLabel}</span>
                                           <span className="font-mono tabular-nums font-bold shrink-0">
-                                            {locked ? "🔒" : sel.odds.toFixed(2)}
+                                            {locked ? "Locked" : sel.odds.toFixed(2)}
                                           </span>
                                         </button>
                                       );
@@ -549,6 +686,16 @@ export const SportsbookView: React.FC<SportsbookViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {detailMatch && (
+        <MatchDetailModal
+          match={detailMatch}
+          selectedLegs={selectedLegs}
+          onToggleSelection={onToggleSelection}
+          onWatchLiveStream={onWatchLiveStream}
+          onClose={() => setDetailMatch(null)}
+        />
       )}
 
       {/* ---------------- VERTICAL 2: AI VIRTUAL SPORTS ARENA ---------------- */}

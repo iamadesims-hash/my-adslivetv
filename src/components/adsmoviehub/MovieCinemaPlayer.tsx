@@ -91,7 +91,35 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
   );
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [subtitleLang, setSubtitleLang] = useState<string>("EN");
+  const hasYoutubeTrailer = Boolean(
+    title.youtubeTrailerUrl && /^https:\/\/www\.youtube\.com\/embed\//.test(title.youtubeTrailerUrl)
+  );
+  const youtubeEmbedSrc = useMemo(() => {
+    if (!hasYoutubeTrailer || !title.youtubeTrailerUrl) return "";
+    const sep = title.youtubeTrailerUrl.includes("?") ? "&" : "?";
+    return title.youtubeTrailerUrl.includes("autoplay=")
+      ? title.youtubeTrailerUrl
+      : `${title.youtubeTrailerUrl}${sep}autoplay=1&rel=0`;
+  }, [hasYoutubeTrailer, title.youtubeTrailerUrl]);
+
+  const hasDirectApiVideo = Boolean(
+    title.sourceProvider !== "STUDIO_ORIGINAL" &&
+      title.trailerUrl &&
+      !title.trailerUrl.includes("flower.mp4") &&
+      !title.trailerUrl.includes("commondatastorage.googleapis.com")
+  );
+  const isFullMovieTitle = Boolean(
+    title.isFullMovie ||
+      title.sourceProvider === "ARCHIVE_ORG" ||
+      title.sourceProvider === "YOUTUBE_FULL"
+  );
+  const isApiSyncedTitle = title.sourceProvider !== "STUDIO_ORIGINAL";
+
   const [theaterMode, setTheaterMode] = useState<boolean>(false);
+  const [showYoutubeTrailer, setShowYoutubeTrailer] = useState<boolean>(hasYoutubeTrailer);
+  const [previewExpanded, setPreviewExpanded] = useState<boolean>(
+    hasYoutubeTrailer || hasDirectApiVideo || isApiSyncedTitle
+  );
   const [activeSubTab, setActiveSubTab] = useState<"WATCH_PARTY" | "EPISODES" | "XRAY">("WATCH_PARTY");
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(title.runtimeMinutes * 60);
@@ -107,21 +135,41 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
   const [reportDetail, setReportDetail] = useState("");
   const [downloadQuality, setDownloadQuality] = useState("1080p HD");
 
+  useEffect(() => {
+    const canYt = Boolean(
+      title.youtubeTrailerUrl && /^https:\/\/www\.youtube\.com\/embed\//.test(title.youtubeTrailerUrl)
+    );
+    const hasApiClip = Boolean(
+      title.sourceProvider !== "STUDIO_ORIGINAL" &&
+        title.trailerUrl &&
+        !title.trailerUrl.includes("flower.mp4") &&
+        !title.trailerUrl.includes("commondatastorage.googleapis.com")
+    );
+    setShowYoutubeTrailer(canYt);
+    setPreviewExpanded(canYt || hasApiClip || title.sourceProvider !== "STUDIO_ORIGINAL");
+    setActiveEpisodeId(initialEpisodeId || title.episodes?.[0]?.id || null);
+  }, [title.id, title.unlocked, title.youtubeTrailerUrl, title.trailerUrl, title.sourceProvider, initialEpisodeId, title.episodes]);
+
   const activeStreamUrl = useMemo(() => {
+    if (isFullMovieTitle && title.sourceProvider === "ARCHIVE_ORG") {
+      return title.qualityStreams?.[selectedQuality] || title.streamUrl || title.trailerUrl || title.fallbackMp4;
+    }
+    if (hasDirectApiVideo && title.trailerUrl) return title.trailerUrl;
     if (!title.unlocked) return title.trailerUrl || title.fallbackMp4;
     if (activeEpisode) return activeEpisode.streamUrl || activeEpisode.fallbackMp4;
     return title.qualityStreams?.[selectedQuality] || title.streamUrl || title.fallbackMp4;
-  }, [title, activeEpisode, selectedQuality]);
+  }, [title, activeEpisode, selectedQuality, hasDirectApiVideo, isFullMovieTitle]);
 
   const activeFallbackUrl = useMemo(() => {
+    if (hasDirectApiVideo && title.trailerUrl) return title.fallbackMp4 || title.trailerUrl;
     if (!title.unlocked) return title.trailerUrl || title.fallbackMp4;
     if (activeEpisode) return activeEpisode.fallbackMp4;
     return title.fallbackMp4;
-  }, [title, activeEpisode]);
+  }, [title, activeEpisode, hasDirectApiVideo]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !activeStreamUrl) return;
+    if (!video || !activeStreamUrl || showYoutubeTrailer) return;
 
     let hls: Hls | null = null;
     const isHls = activeStreamUrl.toLowerCase().includes(".m3u8");
@@ -134,7 +182,13 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
     };
 
     if (isHls && Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        backBufferLength: 30,
+      });
       hls.loadSource(activeStreamUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -142,7 +196,12 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
         video.play().catch(() => {});
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal && activeFallbackUrl && activeFallbackUrl !== activeStreamUrl) {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls?.recoverMediaError();
+          return;
+        }
+        if (activeFallbackUrl && activeFallbackUrl !== activeStreamUrl) {
           hls?.destroy();
           video.src = activeFallbackUrl;
           video.play().catch(() => {});
@@ -162,7 +221,7 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
       hls?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeStreamUrl, title.unlocked, activeEpisodeId]);
+  }, [activeStreamUrl, title.unlocked, activeEpisodeId, showYoutubeTrailer]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -182,13 +241,24 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
     return () => clearInterval(timer);
   }, [title.id, title.unlocked, activeEpisodeId, duration, onSaveProgress]);
 
+  const filteredSubtitles = useMemo(() => {
+    return (title.subtitles || [])
+      .map((s) => ({
+        ...s,
+        cues: (s.cues || []).filter(
+          (c) => !String(c).includes("AdSMovieHub Cloud") && !String(c).includes("Synced live via AdSMovieHub")
+        ),
+      }))
+      .filter((s) => s.cues.length > 0);
+  }, [title.subtitles]);
+
   const activeSubtitleCue = useMemo(() => {
     if (subtitleLang === "OFF") return "";
-    const track = (title.subtitles || []).find((s) => s.lang === subtitleLang);
+    const track = filteredSubtitles.find((s) => s.lang === subtitleLang);
     if (!track || track.cues.length === 0) return "";
     const idx = Math.floor(currentTime / 14) % track.cues.length;
     return track.cues[idx].replace(/^\[[^\]]+\]\s*/, "");
-  }, [subtitleLang, title.subtitles, currentTime]);
+  }, [subtitleLang, filteredSubtitles, currentTime]);
 
   const showSkipIntro =
     title.unlocked &&
@@ -237,9 +307,13 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
         {/* TOP PLAYER HEADER */}
         <div className="bg-[#0F172A] border-b border-white/10 px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider text-yellow-400">
-                AdSMovieHub Cinema
+                {isFullMovieTitle
+                  ? `Full Movie (${title.runtimeMinutes}m) · Synced live via APIs`
+                  : isApiSyncedTitle
+                    ? `Synced live via APIs · ${title.sourceProvider}`
+                    : "AdSMovieHub Cinema"}
               </span>
               <span className="text-slate-600">·</span>
               <span className="text-[11px] font-semibold text-slate-300 tabular-nums">
@@ -253,6 +327,23 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {hasYoutubeTrailer && (
+              <button
+                type="button"
+                onClick={() => setShowYoutubeTrailer((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                  showYoutubeTrailer
+                    ? "bg-red-600 text-white border-red-400"
+                    : "bg-white/5 hover:bg-white/10 text-yellow-300 border-white/10"
+                }`}
+              >
+                {showYoutubeTrailer
+                  ? "Adaptive Stream"
+                  : isFullMovieTitle
+                    ? "Full Movie Stream"
+                    : "Official API Video"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setTheaterMode((v) => !v)}
@@ -283,19 +374,29 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
 
         {/* VIDEO STAGE */}
         <div className="relative bg-black aspect-video w-full overflow-hidden">
-          <video
-            ref={videoRef}
-            poster={resolveBackdropSrc(title.backdropUrl, title.backdropAsset, title.posterAsset)}
-            controls
-            playsInline
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-            onLoadedMetadata={(e) => {
-              if (Number.isFinite(e.currentTarget.duration)) {
-                setDuration(e.currentTarget.duration);
-              }
-            }}
-            className="w-full h-full object-contain bg-black"
-          />
+          {showYoutubeTrailer && youtubeEmbedSrc ? (
+            <iframe
+              src={youtubeEmbedSrc}
+              title={`${title.title} Official API Video`}
+              className="w-full h-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              poster={resolveBackdropSrc(title.backdropUrl, title.backdropAsset, title.posterAsset, title.posterUrl)}
+              controls
+              playsInline
+              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => {
+                if (Number.isFinite(e.currentTarget.duration)) {
+                  setDuration(e.currentTarget.duration);
+                }
+              }}
+              className="w-full h-full object-contain bg-black"
+            />
+          )}
 
           {/* Anti-Piracy Watermark (Admin Risk Controlled) */}
           {antiPiracyWatermark && title.unlocked && (
@@ -324,7 +425,7 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
           )}
 
           {/* Preview Indicator + Paywall Card when Locked */}
-          {!title.unlocked && (
+          {!title.unlocked && !previewExpanded && (
             <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128] via-[#0A1128]/75 to-black/35 flex items-end sm:items-center justify-center p-4">
               <div className="bg-[#0F172A]/95 border border-yellow-400/50 rounded-2xl p-4 sm:p-6 max-w-lg w-full shadow-2xl space-y-4">
                 <div className="flex items-start justify-between gap-3">
@@ -338,6 +439,13 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
                       Trailer preview playing. Unlock full {title.qualityBadge} streaming & offline MovieBox downloads instantly.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewExpanded(true)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-yellow-300 font-bold text-[11px] whitespace-nowrap shrink-0"
+                  >
+                    Watch Trailer
+                  </button>
                 </div>
 
                 {/* Payment Wallet Selector */}
@@ -414,6 +522,17 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
               </div>
             </div>
           )}
+
+          {!title.unlocked && previewExpanded && (
+            <button
+              type="button"
+              onClick={() => setPreviewExpanded(false)}
+              className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs shadow-lg flex items-center gap-1.5"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              Unlock Full Movie (₦{title.effectiveRentNgn.toLocaleString()})
+            </button>
+          )}
         </div>
 
         {/* ADAPTIVE STREAM CONTROLS BAR (Quality, Speed, Subtitles, Next Ep) */}
@@ -452,21 +571,23 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
             </label>
 
             {/* Subtitles / CC */}
-            <label className="flex items-center gap-1 text-slate-300 font-semibold">
-              <Subtitles className="w-3.5 h-3.5 text-yellow-400" />
-              <select
-                value={subtitleLang}
-                onChange={(e) => setSubtitleLang(e.target.value)}
-                className="bg-[#0A1128] border border-white/15 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none focus:border-yellow-400"
-              >
-                <option value="OFF">CC Off</option>
-                {(title.subtitles || []).map((s) => (
-                  <option key={s.lang} value={s.lang}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {filteredSubtitles.length > 0 && (
+              <label className="flex items-center gap-1 text-slate-300 font-semibold">
+                <Subtitles className="w-3.5 h-3.5 text-yellow-400" />
+                <select
+                  value={subtitleLang}
+                  onChange={(e) => setSubtitleLang(e.target.value)}
+                  className="bg-[#0A1128] border border-white/15 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none focus:border-yellow-400"
+                >
+                  <option value="OFF">CC Off</option>
+                  {filteredSubtitles.map((s) => (
+                    <option key={s.lang} value={s.lang}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <span className="text-[11px] font-mono text-slate-400 tabular-nums">
               {formatSec(currentTime)} / {formatSec(duration)}
@@ -485,7 +606,13 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
               </button>
             )}
             <span className="text-[11px] font-bold text-emerald-400">
-              {title.unlocked ? `Unlocked (${title.accessReason})` : "Preview Mode"}
+              {isFullMovieTitle
+                ? `Synced live via APIs · Full Feature Film (${title.runtimeMinutes}m)`
+                : isApiSyncedTitle
+                  ? `Synced live via APIs · ${title.unlocked ? "Ready" : "API Preview"}`
+                  : title.unlocked
+                    ? `Unlocked (${title.accessReason})`
+                    : "Preview Mode"}
             </span>
           </div>
         </div>

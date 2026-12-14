@@ -203,6 +203,11 @@ function evaluateLegOutcome(leg, match) {
       if (leg.selectionKey === "X") return h === a ? "WON" : "LOST";
       if (leg.selectionKey === "2") return a > h ? "WON" : "LOST";
       break;
+    case "MONEYLINE":
+      if (h === a) return "VOID";
+      if (leg.selectionKey === "1") return h > a ? "WON" : "LOST";
+      if (leg.selectionKey === "2") return a > h ? "WON" : "LOST";
+      break;
     case "DC":
       if (leg.selectionKey === "1X") return h >= a ? "WON" : "LOST";
       if (leg.selectionKey === "12") return h !== a ? "WON" : "LOST";
@@ -217,9 +222,33 @@ function evaluateLegOutcome(leg, match) {
       if (leg.selectionKey === "DNB1") return h > a ? "WON" : "LOST";
       if (leg.selectionKey === "DNB2") return a > h ? "WON" : "LOST";
       break;
-    default:
-      if (leg.marketKey.startsWith("OU_")) {
-        const line = parseFloat(leg.marketKey.replace("OU_", "")) || 2.5;
+    case "ODD_EVEN_POINTS":
+      if (leg.selectionKey === "ODD") return total % 2 === 1 ? "WON" : "LOST";
+      if (leg.selectionKey === "EVEN") return total % 2 === 0 ? "WON" : "LOST";
+      break;
+    case "SPREAD":
+    case "HANDICAP":
+    case "PUCK_LINE": {
+      const m = String(leg.selectionKey || "").match(/_(H|A)_([+-]?\d+(?:\.\d+)?)/);
+      if (m) {
+        const side = m[1];
+        const line = parseFloat(m[2]) || 0;
+        const diff = side === "H" ? h + line - a : a + line - h;
+        if (diff === 0) return "VOID";
+        return diff > 0 ? "WON" : "LOST";
+      }
+      break;
+    }
+    default: {
+      if (
+        leg.marketKey.startsWith("OU_") ||
+        leg.marketKey === "TOTAL_POINTS" ||
+        leg.marketKey.startsWith("TOTAL_GOALS_") ||
+        leg.marketKey === "TOTAL_GAMES" ||
+        leg.marketKey === "TOTAL_RUNS"
+      ) {
+        const lineMatch = String(leg.selectionKey || leg.marketKey).match(/(\d+(?:\.\d+)?)/);
+        const line = lineMatch ? parseFloat(lineMatch[1]) : 2.5;
         if (leg.selectionKey.startsWith("OV")) return total > line ? "WON" : "LOST";
         if (leg.selectionKey.startsWith("UN")) return total < line ? "WON" : "LOST";
       }
@@ -229,6 +258,7 @@ function evaluateLegOutcome(leg, match) {
         .update(`${match.id}:${leg.marketKey}:${leg.selectionKey}`)
         .digest()[0];
       return sig % 100 < 52 ? "WON" : "LOST";
+    }
   }
   return "OPEN";
 }

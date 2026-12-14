@@ -431,6 +431,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
               setMobileSlipOpen(true);
               notify("ok", `Editing open ticket ${ticket.ticketCode}`);
             }}
+            providersStatus={data.providersStatus}
           />
         </div>
 
@@ -482,6 +483,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
         coupons={data.coupons}
         referralCode={data.user.referralCode}
         checkInStreak={data.user.checkInStreak}
+        userEmail={data.user.email}
         kycRequiredNotice={kycWithdrawRequired}
         onOpenKycModal={onRequireKycPopup}
         onDeposit={async (amount, gateway, couponCode) => {
@@ -501,6 +503,20 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
           );
           await fetchBootstrap();
         }}
+        onInitializePaystack={async (amount, email, couponCode) => {
+          const res = await fetch("/api/adsgamon/payments/paystack/initialize", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ amount, email, couponCode }),
+          });
+          const json = await res.json();
+          if (!res.ok) {
+            notify("err", json.error || "Failed to initialize Paystack checkout");
+            return null;
+          }
+          notify("ok", `Paystack checkout initialized (${json.reference})`);
+          return json;
+        }}
         onVerifyPayment={async (gateway, reference, amount, couponCode) => {
           const res = await fetch("/api/adsgamon/payments/verify", {
             method: "POST",
@@ -510,7 +526,11 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
           const json = await res.json();
           if (!res.ok) {
             notify("err", json.error || "Gateway verification failed");
-            return;
+            return {
+              ok: false,
+              paystackDetails: json.paystackDetails || null,
+              message: json.error || "Gateway verification failed",
+            };
           }
           notify(
             "ok",
@@ -519,6 +539,13 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
               : `${gateway} payment verified (${json.verifiedMode})!`
           );
           await fetchBootstrap();
+          return {
+            ok: true,
+            paystackDetails: json.paystackDetails || null,
+            message: json.duplicate
+              ? "Reference already credited — live Paystack details loaded."
+              : `Verified via ${json.verifiedMode}`,
+          };
         }}
         onWithdraw={async (amount, gateway, destination) => {
           setKycWithdrawRequired(false);

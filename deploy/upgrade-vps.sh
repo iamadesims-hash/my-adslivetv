@@ -85,6 +85,9 @@ else
       fi
     fi
   done < .env.example
+  if grep -qE '^APP_URL="?(https?://(www\.)?adslivetv\.xyz)/?"?$' .env; then
+    sed -i 's|^APP_URL=.*|APP_URL="https://app.adslivetv.xyz"|' .env
+  fi
 fi
 
 echo "==> [4/7] Cleaning stale build caches, installing packages, type-checking & building..."
@@ -107,10 +110,11 @@ echo "==> [6/7] Zero-downtime PM2 reload + flush old logs..."
 pm2 startOrReload ecosystem.config.cjs --update-env
 pm2 save
 
-echo "==> [7/7] Running post-upgrade health & domain smoke checks..."
+echo "==> [7/7] Running post-upgrade health, MovieHub full-film sync & domain smoke checks..."
 sleep 2
 curl -fsS http://127.0.0.1:3000/health
 echo ""
+curl -fsS -X POST -H "Content-Type: application/json" -d '{"force":true}' http://127.0.0.1:3000/api/moviehub/sync >/dev/null || true
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "SPA app.adslivetv.xyz => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "SPA adslivetv.xyz     => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "MovieHub Admin        => HTTP %{http_code}\n" http://127.0.0.1/moviehub-admin
@@ -120,6 +124,7 @@ curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Casino (36) Admin     =>
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Master Admin          => HTTP %{http_code}\n" http://127.0.0.1/admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Administrator Panel   => HTTP %{http_code}\n" http://127.0.0.1/administrator-panel
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Manager Panel         => HTTP %{http_code}\n" http://127.0.0.1/manager-panel
+curl -fsS -o /dev/null -w "ESPN Direct Streams   => HTTP %{http_code}\n" http://127.0.0.1:3000/api/streams/transponders
 curl -fsS -o /dev/null -w "AdSGamOn API          => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon/bootstrap
 curl -fsS -o /dev/null -w "VIP Governance API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/vip-governance/bootstrap
 curl -fsS -o /dev/null -w "AdSGamOn Games API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-games/bootstrap

@@ -21,6 +21,7 @@ rsync -avz --delete \
   --exclude 'server/adsgamon/data' \
   --exclude 'server/adsgamon-games/data' \
   --exclude 'server/adsgamon-multiplayer/data' \
+  --exclude 'server/adsgamon-casino/data' \
   --exclude 'server/adsmoviehub/data' \
   --exclude '*.log' \
   ./ "${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}/"

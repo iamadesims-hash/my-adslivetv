@@ -37,6 +37,8 @@ interface HlsVideoPlayerProps {
   streamResolution: string;
   onResolutionChange: (res: string) => void;
   vodSourceUrl?: string;
+  manualTransponderOverride?: boolean;
+  onUseDirectApiStream?: () => void;
 }
 
 type QualityOption = "Auto" | "1080p" | "720p" | "480p";
@@ -99,7 +101,20 @@ const SleepMoodPlayerGuard: React.FC<{
   return null;
 };
 
-export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
+const WatchClockBadge: React.FC<{ seconds: number }> = ({ seconds }) => (
+  <span
+    className="hidden md:inline-flex items-center gap-1 bg-white/5 border border-white/10 text-zinc-300 text-[10px] font-mono px-2 py-1 rounded-md"
+    title="Active session playback duration"
+  >
+    <Clock className="w-3 h-3 text-blue-400" />
+    {formatWatchDuration(seconds)}
+  </span>
+);
+
+const SAFE_FALLBACK_HLS = "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8";
+const SAFE_FALLBACK_MP4 = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+
+const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
   match,
   transponders,
   activeTransponder,
@@ -115,11 +130,13 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
   streamResolution,
   onResolutionChange,
   vodSourceUrl,
+  manualTransponderOverride = false,
+  onUseDirectApiStream,
 }) => {
   const mediaElRef = useRef<HTMLVideoElement | null>(null);
 
   const [selectedQuality, setSelectedQuality] = useState<QualityOption>("Auto");
-  const [usingFallback, setUsingFallback] = useState(false);
+  const [failoverStage, setFailoverStage] = useState<0 | 1 | 2>(0);
   const [watchedSeconds, setWatchedSeconds] = useState(0);
 
   const [validating, setValidating] = useState(false);
@@ -129,46 +146,71 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
   } | null>(null);
 
   const isVodMode = Boolean(vodSourceUrl) || match.status === MatchStatus.FINISHED;
+  const usingDirectApiFeed = Boolean(
+    !vodSourceUrl && !manualTransponderOverride && match.hasDirectApiStream && match.streamUrl
+  );
+
+  const primaryUrl =
+    vodSourceUrl ||
+    (usingDirectApiFeed
+      ? match.streamUrl!
+      : activeTransponder?.streamUrl ||
+        match.streamUrl ||
+        match.playbackId ||
+        SAFE_FALLBACK_HLS);
+  const rawFallbackMp4 = activeTransponder?.fallbackMp4;
+  const fallbackMp4 =
+    rawFallbackMp4 && !rawFallbackMp4.includes("commondatastorage.googleapis.com")
+      ? rawFallbackMp4
+      : SAFE_FALLBACK_MP4;
 
   const activeUrl =
-    vodSourceUrl ||
-    activeTransponder?.streamUrl ||
-    match.streamUrl ||
-    match.playbackId ||
-    "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
-  const fallbackMp4 =
-    activeTransponder?.fallbackMp4 ||
-    "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+    failoverStage === 2
+      ? fallbackMp4
+      : failoverStage === 1
+        ? SAFE_FALLBACK_HLS
+        : primaryUrl;
 
   const envVars = (import.meta as { env?: Record<string, string | undefined> }).env;
   const muxEnvKey = envVars?.VITE_MUX_DATA_ENV_KEY;
   const envCustomDomain = envVars?.VITE_MUX_CUSTOM_DOMAIN;
+  const castReceiverId = envVars?.VITE_GOOGLE_CAST_RECEIVER_ID;
 
   const muxDetails = useMemo<ParsedMuxDetails | null>(() => {
     const parsed = parseMuxUrl(activeUrl);
     if (parsed) return parsed;
-    if (!vodSourceUrl && activeTransponder?.playbackId) {
+    if (failoverStage === 0 && !vodSourceUrl && !usingDirectApiFeed && activeTransponder?.playbackId) {
       return {
         playbackId: activeTransponder.playbackId,
         token: activeTransponder.muxPlaybackToken,
         customDomain: activeTransponder.customDomain,
       };
     }
-    if (!vodSourceUrl && !activeTransponder?.streamUrl && match.playbackId) {
+    if (failoverStage === 0 && !vodSourceUrl && !usingDirectApiFeed && !activeTransponder?.streamUrl && match.playbackId) {
       return { playbackId: match.playbackId };
     }
     return null;
-  }, [activeUrl, vodSourceUrl, activeTransponder, match.playbackId]);
+  }, [
+    activeUrl,
+    failoverStage,
+    vodSourceUrl,
+    usingDirectApiFeed,
+    activeTransponder?.playbackId,
+    activeTransponder?.muxPlaybackToken,
+    activeTransponder?.customDomain,
+    activeTransponder?.streamUrl,
+    match.playbackId,
+  ]);
 
   const isHlsUrl = activeUrl.toLowerCase().includes(".m3u8");
   const maxAutoResolution = selectedQuality === "Auto" ? undefined : selectedQuality;
 
-  // Reset fallback, verification banner, and watch counter when changing stream/match
+  // Reset failover, verification banner, and watch counter when primary stream URL or match changes
   useEffect(() => {
-    setUsingFallback(false);
+    setFailoverStage(0);
     setValidationResult(null);
     setWatchedSeconds(0);
-  }, [activeUrl, match.id]);
+  }, [primaryUrl, match.id]);
 
   const handleQualityChange = (q: QualityOption) => {
     setSelectedQuality(q);
@@ -199,12 +241,21 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
     }
   };
 
-  const handleTimeUpdate = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+  const handleTimeUpdate = React.useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const current = Math.floor(e.currentTarget.currentTime);
-    if (current > 0 && current !== watchedSeconds) {
-      setWatchedSeconds(current);
+    if (current > 0) {
+      setWatchedSeconds((prev) => (prev === current ? prev : current));
     }
-  };
+  }, []);
+
+  const handleMediaError = React.useCallback(() => {
+    setFailoverStage((prev) => {
+      if (prev === 0) {
+        return primaryUrl === SAFE_FALLBACK_HLS ? 2 : 1;
+      }
+      return 2;
+    });
+  }, [primaryUrl]);
 
   const muxSource = useMemo<MuxSource | null>(() => {
     if (!muxDetails) return null;
@@ -222,108 +273,151 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
       playback: playbackToken ? { token: playbackToken } : undefined,
       poster: posterToken
         ? { token: posterToken, ...(isVodMode ? {} : { latest: true }) }
-        : isVodMode
-          ? undefined
-          : { latest: true },
+        : undefined,
       storyboard: storyboardToken ? { token: storyboardToken } : undefined,
       drm: drmToken ? { token: drmToken } : undefined,
     };
-  }, [muxDetails, activeTransponder, envCustomDomain, maxAutoResolution, isVodMode]);
+  }, [
+    muxDetails,
+    activeTransponder?.muxPlaybackToken,
+    activeTransponder?.muxPosterToken,
+    activeTransponder?.muxStoryboardToken,
+    activeTransponder?.muxDrmToken,
+    activeTransponder?.customDomain,
+    envCustomDomain,
+    maxAutoResolution,
+    isVodMode,
+  ]);
 
-  const engineLabel = usingFallback
-    ? "MP4 Fallback Active"
-    : muxSource
-      ? "Video.js v10 • Mux"
-      : isHlsUrl
-        ? "Video.js v10 • HLS.js"
-        : "Video.js v10 • HTML5";
+  // Stabilized HLS source object reference — never re-created on watch clock or spectator re-renders
+  const hlsSource = useMemo(
+    () => ({
+      src: activeUrl,
+      maxAutoResolution,
+      engine: {
+        hlsJs: {
+          enableWorker: true,
+          lowLatencyMode: false,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
+          liveSyncDurationCount: 3,
+          backBufferLength: 30,
+        },
+      },
+    }),
+    [activeUrl, maxAutoResolution]
+  );
 
   const matchTitle = `${match.homeTeam} vs ${match.awayTeam} — ${match.league}`;
-  const posterUrl = "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=1200&fit=crop&q=80";
 
-  const skinStyle = {
-    width: "100%",
-    height: "100%",
-    aspectRatio: "16 / 9",
-    "--media-object-fit": "cover",
-    "--media-accent-color": "#2563EB",
-  } as React.CSSProperties;
+  const muxMetadata = useMemo(
+    () => ({
+      video_id: match.id,
+      video_title: matchTitle,
+      video_stream_type: isVodMode ? ("on-demand" as const) : ("live" as const),
+    }),
+    [match.id, matchTitle, isVodMode]
+  );
 
-  const mediaContent =
-    muxSource && !usingFallback ? (
-      <>
-        <MuxVideo
-          ref={mediaElRef}
-          source={muxSource}
-          playsInline
-          crossOrigin="anonymous"
-          autoPlay={!locked}
-          muted
-          loop={!isVodMode}
-          onTimeUpdate={handleTimeUpdate}
-          onError={() => setUsingFallback(true)}
-        />
-        <MuxData
-          envKey={muxEnvKey}
-          metadata={{
-            video_id: match.id,
-            video_title: matchTitle,
-            video_stream_type: isVodMode ? "on-demand" : "live",
-          }}
-        />
-      </>
-    ) : isHlsUrl && !usingFallback ? (
-      <>
-        <HlsJsVideo
-          ref={mediaElRef}
-          source={{
-            src: activeUrl,
-            maxAutoResolution,
-            engine: {
-              hlsJs: {
-                enableWorker: true,
-                lowLatencyMode: !isVodMode,
-                backBufferLength: 30,
-              },
-            },
-          }}
-          playsInline
-          crossOrigin="anonymous"
-          autoPlay={!locked}
-          muted
-          loop={!isVodMode}
-          onTimeUpdate={handleTimeUpdate}
-          onError={() => setUsingFallback(true)}
-        />
-        {muxEnvKey && (
-          <MuxData
-            envKey={muxEnvKey}
-            metadata={{
-              video_id: match.id,
-              video_title: matchTitle,
-              video_stream_type: isVodMode ? "on-demand" : "live",
-            }}
+  const usingFallback = failoverStage > 0;
+  const engineLabel =
+    failoverStage === 2
+      ? "Safe MP4 Stream"
+      : failoverStage === 1
+        ? "ESPN Direct Backup HLS"
+        : muxSource
+          ? "ESPN Direct • Mux"
+          : isHlsUrl
+            ? "ESPN Direct • HLS"
+            : "ESPN Direct • HTML5";
+
+  const posterUrl = undefined;
+
+  const skinStyle = useMemo(
+    () =>
+      ({
+        width: "100%",
+        height: "100%",
+        aspectRatio: "16 / 9",
+        "--media-object-fit": "cover",
+        "--media-accent-color": "#2563EB",
+      }) as React.CSSProperties,
+    []
+  );
+
+  const mediaContent = useMemo(() => {
+    if (muxSource && failoverStage < 2) {
+      return (
+        <>
+          <MuxVideo
+            ref={mediaElRef}
+            source={muxSource}
+            playsInline
+            preload="auto"
+            autoPlay={!locked}
+            muted
+            loop={!isVodMode}
+            onTimeUpdate={handleTimeUpdate}
+            onError={handleMediaError}
           />
-        )}
-      </>
-    ) : (
+          {muxEnvKey && <MuxData envKey={muxEnvKey} metadata={muxMetadata} />}
+        </>
+      );
+    }
+    if (isHlsUrl && failoverStage < 2) {
+      return (
+        <>
+          <HlsJsVideo
+            ref={mediaElRef}
+            source={hlsSource}
+            playsInline
+            preload="auto"
+            autoPlay={!locked}
+            muted
+            loop={!isVodMode}
+            onTimeUpdate={handleTimeUpdate}
+            onError={handleMediaError}
+          />
+          {muxEnvKey && <MuxData envKey={muxEnvKey} metadata={muxMetadata} />}
+        </>
+      );
+    }
+    return (
       <Video
         ref={mediaElRef}
-        src={usingFallback ? fallbackMp4 : activeUrl}
+        src={activeUrl}
         playsInline
-        crossOrigin="anonymous"
+        preload="auto"
         autoPlay={!locked}
         muted
         loop={!isVodMode}
         onTimeUpdate={handleTimeUpdate}
+        onError={handleMediaError}
       />
     );
+  }, [
+    muxSource,
+    failoverStage,
+    locked,
+    isVodMode,
+    handleTimeUpdate,
+    handleMediaError,
+    muxEnvKey,
+    muxMetadata,
+    isHlsUrl,
+    hlsSource,
+    activeUrl,
+  ]);
 
-  const castExtension = (
-    <GoogleCast
-      receiver={envVars?.VITE_GOOGLE_CAST_RECEIVER_ID || undefined}
-      streamType={isVodMode ? "on-demand" : "live"}
-    />
+  const castExtension = useMemo(
+    () =>
+      castReceiverId ? (
+        <GoogleCast
+          receiver={castReceiverId}
+          streamType={isVodMode ? "on-demand" : "live"}
+        />
+      ) : null,
+    [castReceiverId, isVodMode]
   );
 
   return (
@@ -341,12 +435,14 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
           </span>
           <span className="bg-black/70 border border-white/10 text-zinc-200 text-[10px] font-mono px-2.5 py-1 rounded-md flex items-center gap-1.5">
             <Radio className="w-3 h-3 text-emerald-400" />
-            {activeTransponder?.name || `${match.streamProvider} Feed`}
+            {usingDirectApiFeed
+              ? `${match.dataSource || "ESPN"} Direct Player`
+              : activeTransponder?.name || "ESPN Direct Player"}
           </span>
           <span
             className={`text-[10px] font-mono px-2 py-1 rounded-md border ${
               usingFallback
-                ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
                 : "bg-blue-500/10 border-blue-500/30 text-blue-300"
             }`}
           >
@@ -361,13 +457,7 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
               Signed Stream
             </span>
           )}
-          <span
-            className="hidden md:inline-flex items-center gap-1 bg-white/5 border border-white/10 text-zinc-300 text-[10px] font-mono px-2 py-1 rounded-md"
-            title="Active session playback duration"
-          >
-            <Clock className="w-3 h-3 text-blue-400" />
-            {formatWatchDuration(watchedSeconds)}
-          </span>
+          <WatchClockBadge seconds={watchedSeconds} />
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -513,8 +603,26 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {match.hasDirectApiStream && match.streamUrl && (
+            <button
+              type="button"
+              onClick={() => onUseDirectApiStream?.()}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                usingDirectApiFeed
+                  ? "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25"
+                  : "bg-black/40 text-emerald-300 border-emerald-500/30 hover:border-emerald-400"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  usingDirectApiFeed ? "bg-white animate-pulse" : "bg-emerald-400"
+                }`}
+              />
+              <span>{match.dataSource || "API"} Direct Stream</span>
+            </button>
+          )}
           {transponders.map((t) => {
-            const isSelected = activeTransponder?.id === t.id;
+            const isSelected = !usingDirectApiFeed && activeTransponder?.id === t.id;
             return (
               <button
                 key={t.id}
@@ -541,3 +649,5 @@ export const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
     </div>
   );
 };
+
+export const HlsVideoPlayer = React.memo(HlsVideoPlayerInner);

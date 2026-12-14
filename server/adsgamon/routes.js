@@ -16,6 +16,8 @@ import {
   runAutoSettlementPass,
 } from "./settlementEngine.js";
 import {
+  fetchMatchDetailFromApis,
+  getSportsbookProvidersStatus,
   refreshVirtualSportsRound,
   syncSportsbookMatches,
   tickLiveInPlayOdds,
@@ -155,6 +157,75 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   const router = express.Router();
   startAdSGamOnWorkers();
 
+  let paystackBanksCache = { banks: [], fetchedAt: 0 };
+
+  function getPaystackCredentials() {
+    const secretKey = String(
+      adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET_KEY || ""
+    ).trim();
+    const publicKey = String(
+      adsgamonStore.gatewayConfig.PAYSTACK_PUBLIC_KEY || process.env.PAYSTACK_PUBLIC_KEY || ""
+    ).trim();
+    const mode = secretKey.startsWith("sk_live_")
+      ? "LIVE"
+      : secretKey.startsWith("sk_test_")
+        ? "TEST"
+        : secretKey
+          ? "CONFIGURED"
+          : "UNCONFIGURED";
+    return { secretKey, publicKey, mode };
+  }
+
+  async function paystackApiRequest(apiPath, options = {}) {
+    const { secretKey } = getPaystackCredentials();
+    if (!secretKey) {
+      const err = new Error("PAYSTACK_SECRET_KEY is not configured.");
+      err.statusCode = 400;
+      throw err;
+    }
+    const cleanPath = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+    const res = await fetch(`https://api.paystack.co${cleanPath}`, {
+      method: options.method || "GET",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(6500),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.status === false) {
+      const err = new Error(json?.message || `Paystack API error (${res.status})`);
+      err.statusCode = res.status >= 400 && res.status < 600 ? res.status : 502;
+      err.payload = json;
+      throw err;
+    }
+    return json;
+  }
+
+  function formatPaystackTxDetail(txData) {
+    if (!txData || typeof txData !== "object") return null;
+    return {
+      id: txData.id ?? null,
+      reference: txData.reference || "",
+      status: txData.status || "unknown",
+      amountNgn: Number(((txData.amount || 0) / 100).toFixed(2)),
+      feesNgn: Number(((txData.fees || 0) / 100).toFixed(2)),
+      currency: txData.currency || "NGN",
+      channel: txData.channel || "",
+      gatewayResponse: txData.gateway_response || "",
+      paidAt: txData.paid_at || null,
+      createdAt: txData.created_at || null,
+      customerEmail: txData.customer?.email || "",
+      customerCode: txData.customer?.customer_code || "",
+      bank: txData.authorization?.bank || "",
+      cardType: txData.authorization?.card_type || "",
+      last4: txData.authorization?.last4 || "",
+      brand: txData.authorization?.brand || "",
+      domain: txData.domain || "",
+    };
+  }
+
   function requireAdSGamOnAdmin(req, res, next) {
     const authHeader = req.headers.authorization || "";
     const token = authHeader.startsWith("Bearer ")
@@ -205,6 +276,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     return {
       ODDS_API_KEY: { configured: Boolean(g.ODDS_API_KEY), masked: maskSecret(g.ODDS_API_KEY) },
       SPORTMONKS_TOKEN: { configured: Boolean(g.SPORTMONKS_TOKEN), masked: maskSecret(g.SPORTMONKS_TOKEN) },
+      RAPIDAPI_KEY: { configured: Boolean(g.RAPIDAPI_KEY), masked: maskSecret(g.RAPIDAPI_KEY) },
       PAYSTACK_SECRET_KEY: { configured: Boolean(g.PAYSTACK_SECRET_KEY), masked: maskSecret(g.PAYSTACK_SECRET_KEY) },
       PAYSTACK_PUBLIC_KEY: { configured: Boolean(g.PAYSTACK_PUBLIC_KEY), masked: maskSecret(g.PAYSTACK_PUBLIC_KEY) },
       FLUTTERWAVE_SECRET_KEY: { configured: Boolean(g.FLUTTERWAVE_SECRET_KEY), masked: maskSecret(g.FLUTTERWAVE_SECRET_KEY) },
@@ -222,7 +294,14 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 1. BOOTSTRAP ENTIRE ECOSYSTEM STATE
   router.get("/bootstrap", async (req, res) => {
-    await syncSportsbookMatches(false);
+    if (adsgamonStore.matches.length > 0) {
+      syncSportsbookMatches(false).catch(() => {});
+    } else {
+      await Promise.race([
+        syncSportsbookMatches(false).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 3500)),
+      ]);
+    }
     ensureSeededSampleBets();
     const matchesById = new Map(adsgamonStore.matches.map((m) => [m.id, m]));
     for (const b of adsgamonStore.bets) {
@@ -260,6 +339,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       sealedDeals: adsgamonStore.sealedDeals.filter((d) => d.approved && !d.sealed),
       creatorLeaderboard: buildCreatorLeaderboard(),
       forumPosts: adsgamonStore.forumPosts.slice(0, 30),
+      providersStatus: getSportsbookProvidersStatus(),
     });
   });
 
@@ -272,16 +352,33 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     return res.status(401).json({ error: "Invalid administrator passcode." });
   });
 
-  // 2. LIVE MATCHES & ODDS SYNC
+  // 2. LIVE MATCHES, MATCH DETAIL HYDRATION & ODDS SYNC
+  router.get("/providers-status", (_req, res) => {
+    res.json({ success: true, providersStatus: getSportsbookProvidersStatus() });
+  });
+
   router.get("/matches", async (req, res) => {
     const force = req.query.force === "true";
     const result = await syncSportsbookMatches(force);
     res.json(result);
   });
 
+  router.get("/matches/:id", async (req, res) => {
+    const match = await fetchMatchDetailFromApis(req.params.id);
+    if (!match) {
+      return res.status(404).json({ error: "Match fixture not found." });
+    }
+    res.json({ success: true, match });
+  });
+
   router.post("/matches/sync", async (_req, res) => {
     const result = await syncSportsbookMatches(true);
-    res.json({ success: true, count: result.matches.length, matches: result.matches });
+    res.json({
+      success: true,
+      count: result.matches.length,
+      matches: result.matches,
+      providersStatus: result.providersStatus,
+    });
   });
 
   // 3. BET QUOTE & PLACEMENT (PLAYER OR SHOP POS)
@@ -683,31 +780,47 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(400).json({ error: "Payment reference is required for verification." });
     }
 
+    const { secretKey } = getPaystackCredentials();
+    let paystackDetails = null;
+
     const existing = adsgamonStore.transactions.find((t) => t.metadata?.gatewayRef === cleanRef);
     if (existing) {
+      if (gateway === "PAYSTACK" && secretKey && !cleanRef.startsWith("SANDBOX-")) {
+        try {
+          const dupVerify = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(cleanRef)}`);
+          paystackDetails = formatPaystackTxDetail(dupVerify.data);
+        } catch {
+          paystackDetails = existing.metadata?.paystackDetails || null;
+        }
+      }
       return res.json({
         success: true,
         duplicate: true,
         wallet: getWallet(userId),
         tx: existing,
+        paystackDetails,
       });
     }
 
     let verifiedAmount = Number(amount || 0);
     let verifiedMode = "SANDBOX";
 
-    if (gateway === "PAYSTACK" && adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY && !cleanRef.startsWith("SANDBOX-")) {
+    if (gateway === "PAYSTACK" && secretKey && !cleanRef.startsWith("SANDBOX-")) {
       try {
         const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(cleanRef)}`, {
-          headers: { Authorization: `Bearer ${adsgamonStore.gatewayConfig.PAYSTACK_SECRET_KEY}` },
-          signal: AbortSignal.timeout(5000),
+          headers: { Authorization: `Bearer ${secretKey}` },
+          signal: AbortSignal.timeout(6500),
         });
-        const verifyJson = await verifyRes.json();
+        const verifyJson = await verifyRes.json().catch(() => ({}));
+        paystackDetails = formatPaystackTxDetail(verifyJson?.data);
         if (!verifyRes.ok || verifyJson?.data?.status !== "success") {
-          return res.status(400).json({ error: verifyJson?.message || "Paystack verification failed." });
+          return res.status(400).json({
+            error: verifyJson?.message || `Paystack status: ${verifyJson?.data?.status || "failed"}`,
+            paystackDetails,
+          });
         }
         verifiedAmount = Number((verifyJson.data.amount || 0) / 100);
-        verifiedMode = "LIVE_PAYSTACK";
+        verifiedMode = secretKey.startsWith("sk_live_") ? "LIVE_PAYSTACK" : "TEST_PAYSTACK";
       } catch (err) {
         return res.status(502).json({ error: `Paystack verification error: ${err?.message || "timeout"}` });
       }
@@ -744,7 +857,11 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       amount: verifiedAmount,
       gateway,
       couponCode,
-      metadata: { gatewayRef: cleanRef, verifiedMode },
+      metadata: {
+        gatewayRef: cleanRef,
+        verifiedMode,
+        ...(paystackDetails ? { paystackDetails } : {}),
+      },
     });
 
     adsgamonStore.webhookLogs.unshift({
@@ -765,7 +882,128 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     });
     persistNow();
 
-    res.json({ success: true, verifiedMode, bonusGranted, wallet, tx });
+    res.json({ success: true, verifiedMode, bonusGranted, wallet, tx, paystackDetails });
+  });
+
+  router.get("/payments/paystack/banks", async (_req, res) => {
+    const { secretKey } = getPaystackCredentials();
+    if (!secretKey) {
+      return res.status(400).json({ error: "Paystack secret key is not configured.", banks: [] });
+    }
+    const now = Date.now();
+    if (paystackBanksCache.banks.length > 0 && now - paystackBanksCache.fetchedAt < 15 * 60 * 1000) {
+      return res.json({
+        banks: paystackBanksCache.banks,
+        source: "PAYSTACK_LIVE_CACHE",
+        fetchedAt: new Date(paystackBanksCache.fetchedAt).toISOString(),
+      });
+    }
+    try {
+      const json = await paystackApiRequest("/bank?country=nigeria&perPage=100");
+      const banks = (Array.isArray(json.data) ? json.data : [])
+        .filter((b) => b && b.name && b.code && b.active !== false)
+        .map((b) => ({
+          name: String(b.name),
+          code: String(b.code),
+          slug: String(b.slug || ""),
+          type: String(b.type || "nuban"),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      paystackBanksCache = { banks, fetchedAt: now };
+      return res.json({
+        banks,
+        source: "PAYSTACK_LIVE",
+        fetchedAt: new Date(now).toISOString(),
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err?.message || "Failed to fetch Paystack banks.",
+        banks: paystackBanksCache.banks,
+      });
+    }
+  });
+
+  router.post("/payments/paystack/resolve-account", async (req, res) => {
+    const accountNumber = String(req.body?.accountNumber || "").trim();
+    const bankCode = String(req.body?.bankCode || "").trim();
+    if (!/^\d{10}$/.test(accountNumber)) {
+      return res.status(400).json({ error: "Account number must be exactly 10 digits." });
+    }
+    if (!/^[0-9A-Za-z_-]{2,15}$/.test(bankCode)) {
+      return res.status(400).json({ error: "Select a valid Nigerian bank." });
+    }
+    try {
+      const json = await paystackApiRequest(
+        `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`
+      );
+      return res.json({
+        success: true,
+        accountNumber: json.data?.account_number || accountNumber,
+        accountName: json.data?.account_name || "",
+        bankId: json.data?.bank_id ?? null,
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Could not resolve bank account name on Paystack.",
+      });
+    }
+  });
+
+  router.post("/payments/paystack/initialize", async (req, res) => {
+    const reqUser = resolveRequestUser(req);
+    const { amount = 0, email = "", couponCode = "" } = req.body || {};
+    const numAmount = Number(amount);
+    if (!Number.isFinite(numAmount) || numAmount < 100) {
+      return res.status(400).json({ error: "Minimum Paystack checkout deposit is ₦100." });
+    }
+    const rawEmail = String(email || reqUser.email || "").trim();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "player@adsgamon.ng";
+    const cleanCoupon = String(couponCode || "").trim().toUpperCase();
+    const { publicKey, mode } = getPaystackCredentials();
+    const reference = `PSK_${Date.now()}_${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    try {
+      const json = await paystackApiRequest("/transaction/initialize", {
+        method: "POST",
+        body: {
+          email: validEmail,
+          amount: Math.round(numAmount * 100),
+          reference,
+          currency: "NGN",
+          metadata: {
+            userId: reqUser.id,
+            couponCode: cleanCoupon || undefined,
+            platform: "AdSLiveTv-AdSGamOn",
+          },
+        },
+      });
+      const resData = json.data || {};
+      adsgamonStore.webhookLogs.unshift({
+        id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+        provider: "PAYSTACK",
+        event: "charge.initialize",
+        reference: resData.reference || reference,
+        amount: numAmount,
+        status: "INITIALIZED",
+        createdAt: new Date().toISOString(),
+      });
+      persistNow();
+      return res.json({
+        success: true,
+        reference: resData.reference || reference,
+        accessCode: resData.access_code || "",
+        authorizationUrl: resData.authorization_url || "",
+        publicKey,
+        amount: numAmount,
+        currency: "NGN",
+        mode,
+        email: validEmail,
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err?.message || "Failed to initialize Paystack checkout.",
+      });
+    }
   });
 
   router.post("/wallet/withdraw", async (req, res) => {
@@ -1990,6 +2228,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     const allowed = [
       "ODDS_API_KEY",
       "SPORTMONKS_TOKEN",
+      "RAPIDAPI_KEY",
       "PAYSTACK_SECRET_KEY",
       "PAYSTACK_PUBLIC_KEY",
       "FLUTTERWAVE_SECRET_KEY",
@@ -2053,6 +2292,107 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     }).catch(() => {});
 
     res.json({ success: true, withdrawal: wd, wallet: getWallet(wd.userId || DEFAULT_USER_ID) });
+  });
+
+  router.get("/admin/paystack/info", requireAdSGamOnAdmin, async (_req, res) => {
+    const { secretKey, publicKey, mode } = getPaystackCredentials();
+    if (!secretKey) {
+      return res.json({
+        configured: false,
+        mode,
+        publicKey,
+        maskedSecret: "",
+        balances: [],
+        totals: null,
+        transactions: [],
+        settlements: [],
+        banksCount: 0,
+        fetchedAt: new Date().toISOString(),
+        error: "PAYSTACK_SECRET_KEY is not configured.",
+      });
+    }
+
+    const [balRes, txRes, totRes, setRes, bankRes] = await Promise.allSettled([
+      paystackApiRequest("/balance"),
+      paystackApiRequest("/transaction?perPage=15"),
+      paystackApiRequest("/transaction/totals"),
+      paystackApiRequest("/settlement?perPage=5"),
+      paystackApiRequest("/bank?country=nigeria&perPage=100"),
+    ]);
+
+    const balances =
+      balRes.status === "fulfilled" && Array.isArray(balRes.value.data)
+        ? balRes.value.data.map((b) => ({
+            currency: String(b.currency || "NGN"),
+            balanceNgn: Number(((b.balance || 0) / 100).toFixed(2)),
+          }))
+        : [];
+
+    const totData = totRes.status === "fulfilled" ? totRes.value.data || {} : null;
+    const totals = totData
+      ? {
+          totalTransactions: Number(totData.total_transactions || 0),
+          totalVolumeNgn: Number(((totData.total_volume || 0) / 100).toFixed(2)),
+          pendingTransfersNgn: Number(((totData.pending_transfers || 0) / 100).toFixed(2)),
+        }
+      : null;
+
+    const transactions =
+      txRes.status === "fulfilled" && Array.isArray(txRes.value.data)
+        ? txRes.value.data.map(formatPaystackTxDetail).filter(Boolean)
+        : [];
+
+    const settlements =
+      setRes.status === "fulfilled" && Array.isArray(setRes.value.data)
+        ? setRes.value.data.map((s) => ({
+            id: s.id ?? null,
+            status: String(s.status || "pending"),
+            currency: String(s.currency || "NGN"),
+            totalAmountNgn: Number(((s.total_amount || 0) / 100).toFixed(2)),
+            settledBy: s.settled_by || "",
+            settlementDate: s.settlement_date || s.createdAt || null,
+          }))
+        : [];
+
+    const banksCount =
+      bankRes.status === "fulfilled" && Array.isArray(bankRes.value.data)
+        ? bankRes.value.data.length
+        : paystackBanksCache.banks.length;
+
+    const firstRejected = [balRes, txRes, totRes, setRes, bankRes].find((r) => r.status === "rejected");
+
+    res.json({
+      configured: true,
+      mode,
+      publicKey,
+      maskedSecret: maskSecret(secretKey),
+      balances,
+      totals,
+      transactions,
+      settlements,
+      banksCount,
+      fetchedAt: new Date().toISOString(),
+      error: firstRejected ? firstRejected.reason?.message || "Partial Paystack fetch issue" : null,
+    });
+  });
+
+  router.post("/admin/paystack/verify", requireAdSGamOnAdmin, async (req, res) => {
+    const cleanRef = String(req.body?.reference || "").trim();
+    if (!/^[A-Za-z0-9._-]{3,120}$/.test(cleanRef)) {
+      return res.status(400).json({ error: "Provide a valid Paystack reference." });
+    }
+    try {
+      const json = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(cleanRef)}`);
+      return res.json({
+        success: true,
+        details: formatPaystackTxDetail(json.data),
+        rawStatus: json.data?.status || "",
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Failed to fetch Paystack transaction details.",
+      });
+    }
   });
 
   return router;

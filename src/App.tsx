@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { 
   Play, 
   Pause, 
@@ -20,7 +20,6 @@ import {
   Users, 
   Heart, 
   Share2, 
-  Volume2, 
   Maximize2, 
   CreditCard, 
   ChevronRight, 
@@ -34,13 +33,12 @@ import {
   Gift,
   Moon,
   Copy,
-  VolumeX,
   ArrowLeft,
   ShoppingBag
 } from "lucide-react";
 
-import { 
-  Match, 
+import {
+  Match,
   MatchStatus, 
   NewsArticle, 
   User as UserType, 
@@ -62,6 +60,65 @@ interface AppProps {
   authToken?: string | null;
   onAuthTokenChange?: (token: string | null) => void;
 }
+
+const LiveSpectatorCount: React.FC<{ initialCount?: number }> = ({ initialCount = 14820 }) => {
+  const [count, setCount] = useState(initialCount);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCount((prev) => Math.max(1200, prev + Math.floor(Math.random() * 50) - 20));
+    }, 4000);
+    return () => clearInterval(id);
+  }, []);
+  return <span>👥 Specs: <b className="text-white tabular-nums">{count.toLocaleString()}</b></span>;
+};
+
+const DEFAULT_ESPN_TRANSPONDER: StreamTransponder = {
+  id: "espn-direct",
+  name: "ESPN Direct Player",
+  quality: "1080p Low-Latency",
+  streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
+  playbackId: "v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM",
+  fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+  protocol: "HLS",
+};
+
+const DEFAULT_ESPN_MATCH: Match = {
+  id: "espn-direct-hub",
+  league: "ESPN Direct Live Broadcast",
+  homeTeam: "ESPN Direct",
+  homeLogo: "",
+  awayTeam: "Live Sports Hub",
+  awayLogo: "",
+  homeScore: 0,
+  awayScore: 0,
+  status: MatchStatus.LIVE,
+  minute: 1,
+  date: "LIVE NOW",
+  time: "24/7",
+  venue: "ESPN Global Studio",
+  streamUrl: DEFAULT_ESPN_TRANSPONDER.streamUrl,
+  playbackId: DEFAULT_ESPN_TRANSPONDER.playbackId,
+  streamProvider: "MUX",
+  dataSource: "ESPN",
+  broadcastChannels: ["ESPN", "ESPN+"],
+  events: [],
+  stats: {
+    possession: { home: 50, away: 50 },
+    shots: { home: 0, away: 0 },
+    shotsOnTarget: { home: 0, away: 0 },
+    xG: { home: 0, away: 0 },
+    corners: { home: 0, away: 0 },
+    fouls: { home: 0, away: 0 },
+    saves: { home: 0, away: 0 },
+    yellowCards: { home: 0, away: 0 },
+    redCards: { home: 0, away: 0 },
+  },
+  lineups: {
+    home: { formation: "4-3-3", startingXI: [], substitutes: [] },
+    away: { formation: "4-3-3", startingXI: [], substitutes: [] },
+  },
+  commentary: [],
+};
 
 export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: AppProps = {}) {
   // STATE MANAGEMENT
@@ -104,7 +161,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [floatingReactions, setFloatingReactions] = useState<{ id: number; symbol: string; x: number; y: number }[]>([]);
   const [streamAudioLang, setStreamAudioLang] = useState("English (US)");
   const [streamResolution, setStreamResolution] = useState("1080p Ultra HD");
-  const [viewerCount, setViewerCount] = useState(14820);
   const [mockChats, setMockChats] = useState<{ id: string; user: string; text: string; sub: string }[]>([
     { id: "c1", user: "Zizou_Fan", text: "What a screamer from Vinícius!", sub: "VIP" },
     { id: "c2", user: "GoonerSam", text: "Saka's extension has literally made my year 🔴⚪", sub: "Premium" },
@@ -133,9 +189,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [sleepMood, setSleepMood] = useState<SleepMoodStatus | null>(null);
   const [referralStats, setReferralStats] = useState<ReferralStats | null>(null);
   const [referralModalOpen, setReferralModalOpen] = useState(false);
-  const [transponders, setTransponders] = useState<StreamTransponder[]>([]);
-  const [activeTransponder, setActiveTransponder] = useState<StreamTransponder | null>(null);
-  const [trailerSoundtrackOn, setTrailerSoundtrackOn] = useState<boolean>(true);
+  const [transponders, setTransponders] = useState<StreamTransponder[]>([DEFAULT_ESPN_TRANSPONDER]);
+  const [activeTransponder, setActiveTransponder] = useState<StreamTransponder | null>(DEFAULT_ESPN_TRANSPONDER);
   const [refFriendName, setRefFriendName] = useState("");
   const [refFriendPlan, setRefFriendPlan] = useState<"Free" | "Premium" | "VIP">("Free");
   const [referralClaiming, setReferralClaiming] = useState(false);
@@ -155,30 +210,35 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [activeBroadcast, setActiveBroadcast] = useState<{ id: string; title: string; message: string; type: string } | null>(null);
   const [dismissedBroadcastId, setDismissedBroadcastId] = useState<string | null>(null);
 
-  // --- NEW STATES FOR MATCH NOTIFICATION SUBSCRIPTIONS, TRAILERS, AND PIP ---
+  // --- MATCH NOTIFICATION SUBSCRIPTIONS AND PIP ---
   const [subscribedMatchIds, setSubscribedMatchIds] = useState<string[]>([]);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [goalAlert, setGoalAlert] = useState<{ matchId: string; title: string; subtitle: string; minute: number; homeTeam: string; awayTeam: string; homeScore: number; awayScore: number } | null>(null);
   const [isPlayoutActive, setIsPlayoutActive] = useState<boolean>(true);
-  const [activeTrailer, setActiveTrailer] = useState<any>(null);
-  const [isTrailerPlaying, setIsTrailerPlaying] = useState<boolean>(false);
-  const [currentTrailerSceneIdx, setCurrentTrailerSceneIdx] = useState<number>(0);
-  const [trailerLoading, setTrailerLoading] = useState<boolean>(false);
   const previousMatchesRef = useRef<Match[]>([]);
 
-  // External Feeds Integration (ESPN Primary Default, RapidAPI, SportMonks)
-  const [selectedApiFeed, setSelectedApiFeed] = useState<"espn" | "local" | "api-football">("espn");
-  const [activeDataSource, setActiveDataSource] = useState<string>("ESPN");
+  // External Feeds Integration (Strictly ESPN + SportMonks v3 + RapidAPI)
+  const [selectedApiFeed, setSelectedApiFeed] = useState<"all" | "espn" | "local" | "api-football">("all");
+  const [liveOnlyFeed, setLiveOnlyFeed] = useState<boolean>(false);
+  const [manualTransponderOverride, setManualTransponderOverride] = useState<boolean>(false);
+  const [activeDataSource, setActiveDataSource] = useState<string>("ESPN + SportMonks v3 + RapidAPI");
   const [apiLeagues, setApiLeagues] = useState<any[]>([]);
   const [apiFeatures, setApiFeatures] = useState<any[]>([]);
+  const [providersStatus, setProvidersStatus] = useState<Record<string, { active: boolean; mode: string }>>({});
   const [apiLoading, setApiLoading] = useState<boolean>(false);
   const selectedApiFeedRef = useRef(selectedApiFeed);
+  const liveOnlyFeedRef = useRef(liveOnlyFeed);
   const activeMatchRef = useRef<Match | null>(activeMatch);
   const subscribedMatchIdsRef = useRef<string[]>(subscribedMatchIds);
+  const hydratedMatchIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     selectedApiFeedRef.current = selectedApiFeed;
   }, [selectedApiFeed]);
+
+  useEffect(() => {
+    liveOnlyFeedRef.current = liveOnlyFeed;
+  }, [liveOnlyFeed]);
 
   useEffect(() => {
     activeMatchRef.current = activeMatch;
@@ -265,16 +325,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   useEffect(() => {
     fetchInitialData();
     // Refresh scores and commentary periodically to create real-time ticker
-    const interval = setInterval(() => refreshMatches(false), 8000);
+    const interval = setInterval(() => refreshMatches(false), 12000);
     return () => clearInterval(interval);
-  }, []);
-
-  // Sync spectator count simulation occasionally
-  useEffect(() => {
-    const spectatorInt = setInterval(() => {
-      setViewerCount(prev => prev + Math.floor(Math.random() * 50) - 20);
-    }, 4000);
-    return () => clearInterval(spectatorInt);
   }, []);
 
   const fetchSleepMoodAndReferrals = async () => {
@@ -338,10 +390,11 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
       if (trRes.status === "fulfilled" && trRes.value.ok) {
         const trData = await trRes.value.json();
-        const list = trData.transponders || [];
-        setTransponders(list);
+        const list: StreamTransponder[] = trData.transponders || [];
         if (list.length > 0) {
-          setActiveTransponder(list[0]);
+          setTransponders(list);
+          const espnFirst = list.find((t) => t.id === "espn-direct") || list[0];
+          setActiveTransponder(espnFirst);
         }
       }
 
@@ -366,18 +419,35 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         fetch("/api/external/features?provider=espn")
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => { if (Array.isArray(d)) setApiFeatures(d); }),
+        fetch("/api/external/providers-status")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (d && typeof d === "object") setProvidersStatus(d); }),
       ]);
     } catch (err) {
       console.warn("Initial data sync warning:", err);
     }
   };
 
+  const hydrateMatchDetails = useCallback(async (matchId: string, forceHydrate = false) => {
+    if (!matchId) return;
+    if (!forceHydrate && hydratedMatchIdsRef.current.has(matchId)) return;
+    hydratedMatchIdsRef.current.add(matchId);
+    try {
+      const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}`);
+      if (!res.ok) return;
+      const detailed: Match = await res.json();
+      setMatches((prev) => prev.map((m) => (m.id === detailed.id ? { ...m, ...detailed } : m)));
+      setActiveMatch((prev) => (prev && prev.id === detailed.id ? { ...prev, ...detailed } : prev));
+    } catch (err) {
+      console.warn("Match detail hydration skipped:", err);
+    }
+  }, []);
+
   const refreshMatches = async (force: boolean = false) => {
     try {
       const feed = selectedApiFeedRef.current;
-      const matchesUrl = feed === "local"
-        ? "/api/matches?provider=local"
-        : `/api/external/matches?provider=${feed}${force ? "&force=true" : ""}`;
+      const liveOnly = liveOnlyFeedRef.current;
+      const matchesUrl = `/api/external/matches?provider=${feed}&liveOnly=${liveOnly ? "true" : "false"}${force ? "&force=true" : ""}`;
 
       const [alertRes, userRes, smRes, matchesRes] = await Promise.allSettled([
         fetch("/api/broadcast/active"),
@@ -390,16 +460,35 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
       if (alertRes.status === "fulfilled" && alertRes.value.ok) {
         const alertData = await alertRes.value.json();
-        setActiveBroadcast(alertData.alert || null);
+        const nextAlert = alertData.alert || null;
+        setActiveBroadcast((prev) =>
+          JSON.stringify(prev) === JSON.stringify(nextAlert) ? prev : nextAlert
+        );
       }
 
       if (userRes.status === "fulfilled" && userRes.value.ok) {
         const u = await userRes.value.json();
-        setCurrentUser(u);
+        setCurrentUser((prev) =>
+          prev.id === u.id &&
+          prev.subscriptionPlan === u.subscriptionPlan &&
+          prev.role === u.role &&
+          prev.kycStatus === u.kycStatus
+            ? prev
+            : u
+        );
       }
 
       if (smRes.status === "fulfilled" && smRes.value.ok) {
-        setSleepMood(await smRes.value.json());
+        const nextSm = await smRes.value.json();
+        setSleepMood((prev) =>
+          prev &&
+          prev.locked === nextSm.locked &&
+          prev.viewsUsed === nextSm.viewsUsed &&
+          prev.viewsLimit === nextSm.viewsLimit &&
+          prev.reason === nextSm.reason
+            ? prev
+            : nextSm
+        );
       }
 
       if (matchesRes.status === "fulfilled" && matchesRes.value.ok) {
@@ -407,8 +496,17 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         const data = await matchesRes.value.json();
         if (!Array.isArray(data)) return;
 
-        const resolvedSource = headerSource || data[0]?.dataSource || (feed === "espn" ? "ESPN" : feed === "api-football" ? "RapidAPI" : "SportMonks");
-        setActiveDataSource(resolvedSource);
+        const resolvedSource =
+          headerSource ||
+          data[0]?.dataSource ||
+          (feed === "all"
+            ? "ESPN + SportMonks v3 + RapidAPI"
+            : feed === "espn"
+              ? "ESPN"
+              : feed === "api-football"
+                ? "RapidAPI"
+                : "SportMonks v3");
+        setActiveDataSource((prev) => (prev === resolvedSource ? prev : resolvedSource));
 
         // Real-time score change checking for subscribed matches
         const prevData = previousMatchesRef.current;
@@ -441,18 +539,92 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         }
 
         previousMatchesRef.current = data;
-        setMatches(data);
+        setMatches((prev) => {
+          const merged = data.map((m: Match) => {
+            const existing = prev.find((em) => em.id === m.id);
+            if (existing && (existing.lineups?.home?.startingXI?.length || existing.commentary?.length > (m.commentary?.length || 0))) {
+              return {
+                ...m,
+                lineups: m.lineups?.home?.startingXI?.length ? m.lineups : existing.lineups,
+                commentary: (m.commentary?.length || 0) >= (existing.commentary?.length || 0) ? m.commentary : existing.commentary,
+                events: (m.events?.length || 0) >= (existing.events?.length || 0) ? m.events : existing.events,
+                highlightsUrl: m.highlightsUrl || existing.highlightsUrl,
+                streamUrl: m.hasDirectApiStream ? m.streamUrl : existing.hasDirectApiStream ? existing.streamUrl : m.streamUrl,
+                hasDirectApiStream: m.hasDirectApiStream || existing.hasDirectApiStream,
+              };
+            }
+            return m;
+          });
+          if (
+            prev.length === merged.length &&
+            prev.every((pm, idx) => {
+              const nm = merged[idx];
+              return (
+                pm.id === nm.id &&
+                pm.status === nm.status &&
+                pm.minute === nm.minute &&
+                pm.homeScore === nm.homeScore &&
+                pm.awayScore === nm.awayScore &&
+                pm.streamUrl === nm.streamUrl &&
+                (pm.events?.length || 0) === (nm.events?.length || 0) &&
+                (pm.commentary?.length || 0) === (nm.commentary?.length || 0)
+              );
+            })
+          ) {
+            return prev;
+          }
+          return merged;
+        });
 
-        // Auto select active match if none or update existing selected match state
+        // Auto select active match if none or update existing selected match state ONLY when meaningful fields changed
         if (data.length > 0) {
           const currentActive = activeMatchRef.current;
           const updated = currentActive ? data.find((m: Match) => m.id === currentActive.id) : null;
           if (updated) {
-            setActiveMatch(updated);
+            setActiveMatch((prev) => {
+              if (!prev || prev.id !== updated.id) return updated;
+              const nextStreamUrl = updated.hasDirectApiStream
+                ? updated.streamUrl
+                : prev.hasDirectApiStream
+                  ? prev.streamUrl
+                  : updated.streamUrl;
+              const nextHasDirect = updated.hasDirectApiStream || prev.hasDirectApiStream;
+              const nextEventsLen = Math.max(updated.events?.length || 0, prev.events?.length || 0);
+              const nextCommLen = Math.max(updated.commentary?.length || 0, prev.commentary?.length || 0);
+              if (
+                prev.status === updated.status &&
+                prev.minute === updated.minute &&
+                prev.homeScore === updated.homeScore &&
+                prev.awayScore === updated.awayScore &&
+                prev.streamUrl === nextStreamUrl &&
+                prev.hasDirectApiStream === nextHasDirect &&
+                (prev.events?.length || 0) === nextEventsLen &&
+                (prev.commentary?.length || 0) === nextCommLen
+              ) {
+                return prev;
+              }
+              return {
+                ...updated,
+                lineups: updated.lineups?.home?.startingXI?.length ? updated.lineups : prev.lineups,
+                commentary: (updated.commentary?.length || 0) >= (prev.commentary?.length || 0) ? updated.commentary : prev.commentary,
+                events: (updated.events?.length || 0) >= (prev.events?.length || 0) ? updated.events : prev.events,
+                highlightsUrl: updated.highlightsUrl || prev.highlightsUrl,
+                streamUrl: nextStreamUrl,
+                hasDirectApiStream: nextHasDirect,
+              };
+            });
           } else {
+            const firstEspnLive = data.find(
+              (m: Match) => m.status === MatchStatus.LIVE && (m.dataSource === "ESPN" || m.id.startsWith("espn"))
+            );
             const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
-            setActiveMatch(firstLive || data[0]);
+            const firstEspn = data.find((m: Match) => m.dataSource === "ESPN" || m.id.startsWith("espn"));
+            const chosen = firstEspnLive || firstLive || firstEspn || data[0];
+            setActiveMatch(chosen);
+            if (chosen?.id) hydrateMatchDetails(chosen.id);
           }
+        } else {
+          setActiveMatch(null);
         }
       }
     } catch (e) {
@@ -482,56 +654,72 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     }
   };
 
-  const selectApiFeed = async (feed: "espn" | "local" | "api-football") => {
+  const selectApiFeed = async (
+    feed: "all" | "espn" | "local" | "api-football",
+    overrideLiveOnly?: boolean
+  ) => {
     setSelectedApiFeed(feed);
     selectedApiFeedRef.current = feed;
+    const liveOnly = overrideLiveOnly !== undefined ? overrideLiveOnly : liveOnlyFeedRef.current;
     setApiLoading(true);
     try {
-      if (feed === "local") {
-        const res = await fetch("/api/matches?provider=local");
-        if (res.ok) {
-          const headerSource = res.headers.get("x-data-source");
-          const data = await res.json();
-          setActiveDataSource(headerSource || data[0]?.dataSource || "SportMonks");
-          previousMatchesRef.current = data;
-          setMatches(data);
-          if (data.length > 0) {
-            const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
-            setActiveMatch(firstLive || data[0]);
-          }
-        }
-        setApiLeagues([]);
-        setApiFeatures([]);
-      } else {
-        const [matchesRes, leaguesRes, featuresRes] = await Promise.allSettled([
-          fetch(`/api/external/matches?provider=${feed}&force=true`),
-          fetch(`/api/external/leagues?provider=${feed}`),
-          fetch(`/api/external/features?provider=${feed}`)
-        ]);
+      const leagueProvider = feed === "api-football" ? "api-football" : "espn";
+      const [matchesRes, leaguesRes, featuresRes] = await Promise.allSettled([
+        fetch(`/api/external/matches?provider=${feed}&liveOnly=${liveOnly ? "true" : "false"}&force=true`),
+        fetch(`/api/external/leagues?provider=${leagueProvider}`),
+        fetch(`/api/external/features?provider=${feed}`)
+      ]);
 
-        if (matchesRes.status === "fulfilled" && matchesRes.value.ok) {
-          const headerSource = matchesRes.value.headers.get("x-data-source");
-          const data = await matchesRes.value.json();
-          setActiveDataSource(headerSource || data[0]?.dataSource || (feed === "espn" ? "ESPN" : "RapidAPI"));
+      if (matchesRes.status === "fulfilled" && matchesRes.value.ok) {
+        const headerSource = matchesRes.value.headers.get("x-data-source");
+        const data = await matchesRes.value.json();
+        if (Array.isArray(data)) {
+          setActiveDataSource(
+            headerSource ||
+              data[0]?.dataSource ||
+              (feed === "all"
+                ? "ESPN + SportMonks v3 + RapidAPI"
+                : feed === "espn"
+                  ? "ESPN"
+                  : feed === "local"
+                    ? "SportMonks v3"
+                    : "RapidAPI")
+          );
           previousMatchesRef.current = data;
           setMatches(data);
           if (data.length > 0) {
+            const firstEspnLive = data.find(
+              (m: Match) => m.status === MatchStatus.LIVE && (m.dataSource === "ESPN" || m.id.startsWith("espn"))
+            );
             const firstLive = data.find((m: Match) => m.status === MatchStatus.LIVE);
-            setActiveMatch(firstLive || data[0]);
+            const firstEspn = data.find((m: Match) => m.dataSource === "ESPN" || m.id.startsWith("espn"));
+            const chosen = firstEspnLive || firstLive || firstEspn || data[0];
+            setActiveMatch(chosen);
+            setManualTransponderOverride(false);
+            if (chosen?.id) hydrateMatchDetails(chosen.id, true);
+          } else {
+            setActiveMatch(null);
           }
         }
-        if (leaguesRes.status === "fulfilled" && leaguesRes.value.ok) {
-          setApiLeagues(await leaguesRes.value.json());
-        }
-        if (featuresRes.status === "fulfilled" && featuresRes.value.ok) {
-          setApiFeatures(await featuresRes.value.json());
-        }
+      }
+      if (leaguesRes.status === "fulfilled" && leaguesRes.value.ok) {
+        setApiLeagues(await leaguesRes.value.json());
+      }
+      if (featuresRes.status === "fulfilled" && featuresRes.value.ok) {
+        setApiFeatures(await featuresRes.value.json());
       }
     } catch (e) {
       console.warn("Error switching API Feed:", e);
     } finally {
       setApiLoading(false);
     }
+  };
+
+  const toggleLiveOnlyFeed = () => {
+    const next = !liveOnlyFeed;
+    setLiveOnlyFeed(next);
+    liveOnlyFeedRef.current = next;
+    selectApiFeed(selectedApiFeedRef.current, next);
   };
 
   const fetchSoccerSchedules = async (searchQuery?: string) => {
@@ -557,71 +745,34 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     }
   };
 
-  const handleGenerateTrailer = async (matchId: string) => {
-    setTrailerLoading(true);
-    try {
-      const res = await fetch("/api/ai/generate-trailer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ matchId })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setActiveTrailer(data.trailer);
-        setIsTrailerPlaying(true);
-        setCurrentTrailerSceneIdx(0);
-        setIsPlayoutActive(true);
-        if (trailerSoundtrackOn) playSubtleBeep();
-      } else {
-        setSuccessToast("Failed to connect with AI cinematic trailer generator.");
-        setTimeout(() => setSuccessToast(null), 4000);
-      }
-    } catch (err) {
-      console.error(err);
-      setSuccessToast("Error generating AI cinematic trailer.");
-      setTimeout(() => setSuccessToast(null), 4000);
-    } finally {
-      setTrailerLoading(false);
-    }
-  };
-
-  // Pre-match trailer cinematic play progress
-  useEffect(() => {
-    let interval: any;
-    if (isTrailerPlaying && activeTrailer) {
-      interval = setInterval(() => {
-        setCurrentTrailerSceneIdx(prev => {
-          if (prev < activeTrailer.scenes.length - 1) {
-            if (trailerSoundtrackOn) playSubtleBeep();
-            return prev + 1;
-          } else {
-            setIsTrailerPlaying(false);
-            return 0;
-          }
-        });
-      }, 6000);
-    }
-    return () => clearInterval(interval);
-  }, [isTrailerPlaying, activeTrailer, trailerSoundtrackOn]);
-
   const handleSelectMatch = (match: Match) => {
     setActiveMatch(match);
+    setManualTransponderOverride(false);
     fetchPoll(match.id);
-    setIsTrailerPlaying(false);
-    setActiveTrailer(null);
-    setCurrentTrailerSceneIdx(0);
+    hydrateMatchDetails(match.id, true);
     setIsPlayoutActive(true);
     if (match.status === MatchStatus.LIVE) {
       trackStreamView();
     }
   };
 
-  const handleSelectTransponder = (t: StreamTransponder) => {
+  const handleSelectTransponder = useCallback((t: StreamTransponder) => {
     setActiveTransponder(t);
+    setManualTransponderOverride(true);
     trackStreamView();
     setSuccessToast(`📡 Switched feed to ${t.name} (${t.quality})`);
     setTimeout(() => setSuccessToast(null), 3000);
-  };
+  }, []);
+
+  const handleUseDirectApiStream = useCallback(() => setManualTransponderOverride(false), []);
+  const handleUpgradeFromPlayer = useCallback(() => setActiveTab("vip"), []);
+  const handleOpenReferralsFromPlayer = useCallback(() => {
+    fetchSleepMoodAndReferrals();
+    setReferralModalOpen(true);
+  }, []);
+  const handleToggleFloatingPipFromPlayer = useCallback(() => {
+    setIsPlayoutActive((prev) => !prev);
+  }, []);
 
   const fetchPoll = async (matchId: string) => {
     try {
@@ -1218,313 +1369,214 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         {activeTab === "stream" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             
-            {/* MATCH LIVE BROADCAST PLAYER SCREEN */}
+            {/* MATCH LIVE BROADCAST PLAYER SCREEN (ESPN DIRECT PLAYER ALWAYS FIRST & FIXED) */}
             <div className="lg:col-span-8 flex flex-col gap-4">
-              {activeMatch ? (
-                <div className="bg-zinc-950/80 rounded-2xl border border-white/5 overflow-hidden shadow-2xl relative">
-                  
-                  {/* PLAYER HEADER STATS BAR Overlay */}
-                  <div className="bg-brand-dark/90 px-4 py-3 flex items-center justify-between border-b border-white/5 text-sm">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
-                      <span className="font-bold text-xs uppercase tracking-wider text-red-400">LIVE FEED</span>
-                      <span className="text-white/50">|</span>
-                      <p className="text-xs font-mono bg-zinc-900 px-2 py-0.5 rounded text-zinc-300">
-                        {activeMatch.league}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 sm:gap-3 text-xs text-zinc-400">
-                      <span className="hidden sm:inline">🎙️ Audio: <b className="text-white">{streamAudioLang}</b></span>
-                      <span>👥 Specs: <b className="text-white">{viewerCount.toLocaleString()}</b></span>
-                      <button
-                        id="btn-header-trailer"
-                        type="button"
-                        disabled={trailerLoading}
-                        onClick={() => handleGenerateTrailer(activeMatch.id)}
-                        className="text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-indigo-600/25 hover:bg-indigo-600/45 text-indigo-300 border border-indigo-500/40 transition-all cursor-pointer flex items-center gap-1 disabled:opacity-50"
-                        title="Generate 3-Scene AI Cinematic Match Trailer"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>{trailerLoading ? "Generating..." : "AI Trailer"}</span>
-                      </button>
-                      <button 
-                        id="toggle-pip-mode"
-                        onClick={() => {
-                          setIsPlayoutActive(!isPlayoutActive);
-                          playSubtleBeep();
-                        }}
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${isPlayoutActive ? "bg-secondary-green/20 text-secondary-green border border-secondary-green/30 font-semibold" : "bg-white/5 text-zinc-400 border border-white/10 hover:text-white hover:bg-white/10"}`}
-                        title={isPlayoutActive ? "PiP is active when you navigate away" : "PiP is disabled when you navigate away"}
-                      >
-                        📱 {isPlayoutActive ? "PiP: Active" : "PiP: Disabled"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* VISUAL STREAM PREVIEW CANVAS CONTAINER */}
-                  <div className="bg-black relative flex flex-col overflow-hidden">
-                    
-                    {/* Floating Reaction Emojis HUD Display */}
-                    <div className="absolute inset-0 pointer-events-none z-20">
-                      {floatingReactions.map(fr => (
-                        <div 
-                          key={fr.id} 
-                          className="absolute text-3xl animate-bounce"
-                          style={{ 
-                            left: `${fr.x}%`, 
-                            bottom: `${fr.y}%`, 
-                            transition: "all 2s ease-out",
-                            transform: "translateY(-150px)",
-                            opacity: 0,
-                          }}
-                        >
-                          {fr.symbol}
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* DYNAMIC PLAYER CONTAINER */}
-                    {isTrailerPlaying && activeTrailer ? (
-                      <div className="aspect-video w-full relative flex flex-col justify-between p-5 sm:p-6 bg-cover bg-center transition-all duration-700" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.82), rgba(0,0,0,0.88)), url(${activeTrailer.scenes[currentTrailerSceneIdx]?.image})` }}>
-                        
-                        {/* Trailer Header HUD */}
-                        <div className="flex flex-wrap justify-between items-center gap-2 z-10 select-none pb-2 border-b border-white/10">
-                          <div className="flex items-center gap-2 font-mono text-[11px]">
-                            <span className="bg-rose-500 text-white text-[9px] px-2 py-0.5 rounded font-bold uppercase tracking-widest animate-pulse flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 bg-white rounded-full"></span> AI CINEMATIC TRAILER
-                            </span>
-                            {activeTrailer.scenes[currentTrailerSceneIdx]?.stage && (
-                              <span className="bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[9px] px-2 py-0.5 rounded font-bold uppercase">
-                                {activeTrailer.scenes[currentTrailerSceneIdx].stage}
-                              </span>
-                            )}
-                            <span className="text-indigo-300 font-bold hidden sm:inline">{activeTrailer.title}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setTrailerSoundtrackOn(prev => !prev)}
-                            className="text-[10px] font-mono px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            {trailerSoundtrackOn ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-rose-400" />}
-                            <span>{trailerSoundtrackOn ? `Soundtrack: ${activeTrailer.music}` : "Soundtrack Paused"}</span>
-                          </button>
-                        </div>
-                        
-                        {/* Central Scene Illustration */}
-                        <div className="flex-1 flex flex-col items-center justify-center p-3 max-w-2xl mx-auto text-center space-y-2.5 z-10">
-                          <span className="text-indigo-400 text-xs font-mono tracking-widest uppercase">
-                            Scene {currentTrailerSceneIdx + 1} of {activeTrailer.scenes.length}
+              {(() => {
+                const displayMatch = activeMatch || DEFAULT_ESPN_MATCH;
+                return (
+                  <div className="bg-zinc-950/80 rounded-2xl border border-white/5 overflow-hidden shadow-2xl relative">
+                    {/* PLAYER HEADER STATS BAR Overlay */}
+                    <div className="bg-brand-dark/90 px-4 py-3 flex items-center justify-between border-b border-white/5 text-sm">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full ${displayMatch.status === MatchStatus.LIVE ? "bg-red-500 animate-ping" : "bg-emerald-400"}`}></span>
+                        <span className={`font-bold text-xs uppercase tracking-wider ${displayMatch.status === MatchStatus.LIVE ? "text-red-400" : "text-emerald-400"}`}>
+                          {displayMatch.status === MatchStatus.LIVE ? "ESPN DIRECT LIVE" : displayMatch.status === MatchStatus.UPCOMING ? "ESPN DIRECT • PRE-MATCH" : "HIGHLIGHTS"}
+                        </span>
+                        <span className="text-white/50">|</span>
+                        <p className="text-xs font-mono bg-zinc-900 px-2 py-0.5 rounded text-zinc-300">
+                          {displayMatch.league}
+                        </p>
+                        {displayMatch.broadcastChannels && displayMatch.broadcastChannels.length > 0 && (
+                          <span className="hidden md:inline-block text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 px-2 py-0.5 rounded">
+                            TV: {displayMatch.broadcastChannels.slice(0, 2).join(" / ")}
                           </span>
-                          <h3 className="text-lg sm:text-2xl font-black font-display text-white tracking-wide uppercase leading-tight">
-                            {activeTrailer.scenes[currentTrailerSceneIdx]?.title}
-                          </h3>
-                          <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed italic font-sans select-none">
-                            "{activeTrailer.scenes[currentTrailerSceneIdx]?.voiceoverScript || activeTrailer.scenes[currentTrailerSceneIdx]?.description}"
-                          </p>
-                          {(activeTrailer.scenes[currentTrailerSceneIdx]?.cameraMove || activeTrailer.scenes[currentTrailerSceneIdx]?.audioCue) && (
-                            <div className="flex flex-wrap justify-center gap-2 pt-1 text-[10px] font-mono">
-                              {activeTrailer.scenes[currentTrailerSceneIdx]?.cameraMove && (
-                                <span className="bg-black/60 border border-white/10 px-2.5 py-1 rounded-lg text-sky-300">
-                                  🎥 {activeTrailer.scenes[currentTrailerSceneIdx].cameraMove}
-                                </span>
-                              )}
-                              {activeTrailer.scenes[currentTrailerSceneIdx]?.audioCue && (
-                                <span className="bg-black/60 border border-white/10 px-2.5 py-1 rounded-lg text-amber-300">
-                                  🎵 {activeTrailer.scenes[currentTrailerSceneIdx].audioCue}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        
-                        {/* Controls bar */}
-                        <div className="bg-black/70 border border-white/10 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3 z-10 text-xs">
-                          <div className="flex items-center gap-3">
-                            <button 
-                              onClick={() => {
-                                setIsTrailerPlaying(false);
-                                playSubtleBeep();
-                              }}
-                              className="bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-[10px] font-bold text-white transition-all cursor-pointer"
-                            >
-                              Return to Live Player 📺
-                            </button>
-                            <div className="flex items-center gap-1.5">
-                              {activeTrailer.scenes.map((sc: any, idx: number) => (
-                                <button 
-                                  key={idx}
-                                  onClick={() => {
-                                    setCurrentTrailerSceneIdx(idx);
-                                    if (trailerSoundtrackOn) playSubtleBeep();
-                                  }}
-                                  title={sc.stage || `Scene ${idx + 1}`}
-                                  className={`h-2 rounded-full transition-all cursor-pointer ${idx === currentTrailerSceneIdx ? "w-7 bg-indigo-500" : "w-2 bg-white/25 hover:bg-white/50"}`}
-                                ></button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="font-mono text-[10px] text-zinc-400">
-                            Gemini Cinematic Match Engine
-                          </div>
-                        </div>
+                        )}
                       </div>
-                    ) : activeMatch.status === MatchStatus.UPCOMING ? (
-                      // UPCOMING FIXTURES PRE-GAME INTERACTIVE PANEL
-                      <div className="aspect-video w-full relative flex flex-col items-center justify-center p-6 bg-cover bg-center" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.9), rgba(0,0,0,0.9)), url('https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=1200&fit=crop')` }}>
-                        <div className="text-center max-w-sm sm:max-w-md space-y-5 z-10">
-                          <div className="inline-flex items-center gap-1.5 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 px-3 py-1 text-[11px] font-bold rounded-lg uppercase tracking-wide">
-                            Upcoming Event Preview Hub
-                          </div>
-                          
-                          <div className="space-y-1">
-                            <h3 className="text-2xl font-black font-display text-white">{activeMatch.homeTeam}</h3>
-                            <p className="text-xs text-zinc-400">vs</p>
-                            <h3 className="text-2xl font-black font-display text-white">{activeMatch.awayTeam}</h3>
-                          </div>
-                          
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl space-y-1 font-mono text-[10px] text-zinc-400 mx-auto w-fit">
-                            <p>🏆 Tournament: <span className="text-white font-bold">{activeMatch.league}</span></p>
-                            <p>📍 Location: <span>{activeMatch.venue}</span></p>
-                            <p>⏰ Kick-Off: <span>{activeMatch.date} at {activeMatch.time}</span></p>
-                          </div>
+                      <div className="flex items-center gap-2 sm:gap-3 text-xs text-zinc-400">
+                        <span className="hidden sm:inline">🎙️ Audio: <b className="text-white">{streamAudioLang}</b></span>
+                        <LiveSpectatorCount />
+                        <button 
+                          id="toggle-pip-mode"
+                          onClick={() => {
+                            setIsPlayoutActive(!isPlayoutActive);
+                            playSubtleBeep();
+                          }}
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${isPlayoutActive ? "bg-secondary-green/20 text-secondary-green border border-secondary-green/30 font-semibold" : "bg-white/5 text-zinc-400 border border-white/10 hover:text-white hover:bg-white/10"}`}
+                          title={isPlayoutActive ? "PiP is active when you navigate away" : "PiP is disabled when you navigate away"}
+                        >
+                          📱 {isPlayoutActive ? "PiP: Active" : "PiP: Disabled"}
+                        </button>
+                      </div>
+                    </div>
 
-                          <div className="flex flex-col sm:flex-row justify-center gap-3">
-                            <button 
-                              id="btn-watch-trailer"
-                              disabled={trailerLoading}
-                              onClick={() => handleGenerateTrailer(activeMatch.id)}
-                              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition-transform hover:scale-103 cursor-pointer shadow-lg shadow-indigo-600/20"
-                            >
-                              {trailerLoading ? (
-                                <>
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                  Generating 3-Scene AI Trailer...
-                                </>
-                              ) : (
-                                <>
-                                  🎬 Generate Cinematic Trailer Preview
-                                </>
-                              )}
-                            </button>
-                            <button 
-                              onClick={() => setActiveTab("vip")}
-                              className="px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 font-bold text-xs rounded-xl transition-all cursor-pointer"
-                            >
-                              Unlock Live DVR Nodes
-                            </button>
+                    {/* FIXED FIRST DISPLAY: ESPN DIRECT PLAYER */}
+                    <div className="bg-black relative flex flex-col overflow-hidden">
+                      {/* Floating Reaction Emojis HUD Display */}
+                      <div className="absolute inset-0 pointer-events-none z-20">
+                        {floatingReactions.map(fr => (
+                          <div 
+                            key={fr.id} 
+                            className="absolute text-3xl animate-bounce"
+                            style={{ 
+                              left: `${fr.x}%`, 
+                              bottom: `${fr.y}%`, 
+                              transition: "all 2s ease-out",
+                              transform: "translateY(-150px)",
+                              opacity: 0,
+                            }}
+                          >
+                            {fr.symbol}
                           </div>
-                        </div>
+                        ))}
                       </div>
-                    ) : activeMatch.status === MatchStatus.FINISHED &&
-                      activeMatch.highlightsUrl &&
-                      /youtube\.com|youtu\.be|player\.mux\.com|vimeo\.com/i.test(activeMatch.highlightsUrl) ? (
-                      <div className="aspect-video w-full relative">
-                        <iframe 
-                          className="w-full h-full"
-                          src={activeMatch.highlightsUrl}
-                          title="Match Highlights"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture-web-share"
-                          allowFullScreen
-                        ></iframe>
-                      </div>
-                    ) : (
+
                       <HlsVideoPlayer
-                        match={activeMatch}
+                        match={displayMatch}
                         transponders={transponders}
                         activeTransponder={activeTransponder}
                         onSelectTransponder={handleSelectTransponder}
+                        manualTransponderOverride={manualTransponderOverride}
+                        onUseDirectApiStream={handleUseDirectApiStream}
                         locked={Boolean(sleepMood?.locked)}
                         lockReason={sleepMood?.reason}
                         viewsUsed={sleepMood?.viewsUsed ?? 0}
                         viewsLimit={sleepMood?.viewsLimit ?? 2}
-                        onUpgradeClick={() => setActiveTab("vip")}
-                        onOpenReferrals={() => {
-                          fetchSleepMoodAndReferrals();
-                          setReferralModalOpen(true);
-                        }}
-                        onToggleFloatingPip={() => setIsPlayoutActive(prev => !prev)}
+                        onUpgradeClick={handleUpgradeFromPlayer}
+                        onOpenReferrals={handleOpenReferralsFromPlayer}
+                        onToggleFloatingPip={handleToggleFloatingPipFromPlayer}
                         isFloatingPipActive={isPlayoutActive}
                         streamResolution={streamResolution}
                         onResolutionChange={setStreamResolution}
-                        vodSourceUrl={activeMatch.status === MatchStatus.FINISHED ? activeMatch.highlightsUrl : undefined}
+                        vodSourceUrl={
+                          displayMatch.status === MatchStatus.FINISHED &&
+                          displayMatch.highlightsUrl &&
+                          /\.(m3u8|mp4)(\?.*)?$/i.test(displayMatch.highlightsUrl)
+                            ? displayMatch.highlightsUrl
+                            : undefined
+                        }
                       />
+                    </div>
+
+                    {/* SCORE TICKER & TEAM GRAPHICS Overlay Bar */}
+                    <div className="bg-brand-dark/95 border-t border-white/5 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                      <div className="flex items-center gap-4 w-full md:w-auto justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
+                            {displayMatch.homeLogo ? (
+                              <img
+                                src={displayMatch.homeLogo}
+                                alt={displayMatch.homeTeam}
+                                className="w-8 h-8 object-contain rounded-full"
+                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                              />
+                            ) : (
+                              <span className="text-[11px] font-mono font-bold text-primary-blue">
+                                {displayMatch.homeTeam.slice(0, 3).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-bold sm:text-base text-sm">{displayMatch.homeTeam}</span>
+                        </div>
+                        
+                        <div className="bg-black/60 px-4 py-1.5 rounded-xl border border-white/10 text-center font-mono">
+                          <span className="text-xl font-bold tracking-wider text-white">
+                            {displayMatch.homeScore} - {displayMatch.awayScore}
+                          </span>
+                          {displayMatch.status === MatchStatus.LIVE ? (
+                            <div className="text-[10px] font-bold text-emerald-400 uppercase animate-pulse">
+                              {displayMatch.minute}' MIN
+                            </div>
+                          ) : (
+                            <div className="text-[10px] font-bold text-zinc-400 uppercase">
+                              {displayMatch.status}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-bold sm:text-base text-sm">{displayMatch.awayTeam}</span>
+                          <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
+                            {displayMatch.awayLogo ? (
+                              <img
+                                src={displayMatch.awayLogo}
+                                alt={displayMatch.awayTeam}
+                                className="w-8 h-8 object-contain rounded-full"
+                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                              />
+                            ) : (
+                              <span className="text-[11px] font-mono font-bold text-emerald-400">
+                                {displayMatch.awayTeam.slice(0, 3).toUpperCase()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+                        <button 
+                          id="stream-heart-reaction"
+                          onClick={() => triggerReaction("❤️")}
+                          className="p-2 hover:bg-white/10 rounded-lg text-rose-500 transition-all text-sm"
+                          title="React Heart"
+                        >
+                          ❤️ Love
+                        </button>
+                        <button 
+                          id="stream-fire-reaction"
+                          onClick={() => triggerReaction("🔥")}
+                          className="p-2 hover:bg-white/10 rounded-lg text-amber-500 transition-all text-sm"
+                          title="React Fire"
+                        >
+                          🔥 Fire
+                        </button>
+                        <button 
+                          id="stream-clap-reaction"
+                          onClick={() => triggerReaction("👏")}
+                          className="p-2 hover:bg-white/10 rounded-lg text-blue-400 transition-all text-sm"
+                          title="React Clap"
+                        >
+                          👏 Clap
+                        </button>
+                        <button 
+                          id="stream-surprise-reaction"
+                          onClick={() => triggerReaction("😮")}
+                          className="p-2 hover:bg-white/10 rounded-lg text-yellow-500 transition-all text-sm"
+                          title="React Mindblown"
+                        >
+                          😮 Omg
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* UPCOMING MATCH PRE-SHOW INFO & KICKOFF ALERT BAR (BELOW ESPN DIRECT PLAYER) */}
+                    {displayMatch.status === MatchStatus.UPCOMING && (
+                      <div className="bg-[#080d1c] border-t border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-zinc-300">
+                          <span className="text-indigo-300 font-bold uppercase">Upcoming Kick-Off:</span>
+                          <span>📍 {displayMatch.venue}</span>
+                          <span>⏰ {displayMatch.date} at {displayMatch.time}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleSubscribe(e, displayMatch.id)}
+                            className="px-3.5 py-1.5 bg-primary-blue hover:bg-primary-blue/90 text-white font-bold text-xs rounded-lg cursor-pointer"
+                          >
+                            {subscribedMatchIds.includes(displayMatch.id) ? "🔔 Kickoff Alert Active" : "🔔 Notify Me at Kickoff"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("vip")}
+                            className="px-3.5 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 font-bold text-xs rounded-lg cursor-pointer"
+                          >
+                            Unlock Live DVR Nodes
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  {/* SCORE TICKER & TEAM GRAPHICS Overlay Bar */}
-                  <div className="bg-brand-dark/95 border-t border-white/5 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 w-full md:w-auto justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
-                          <img src={activeMatch.homeLogo} alt={activeMatch.homeTeam} className="w-8 h-8 object-cover rounded-full" />
-                        </div>
-                        <span className="font-bold sm:text-base text-sm">{activeMatch.homeTeam}</span>
-                      </div>
-                      
-                      <div className="bg-black/60 px-4 py-1.5 rounded-xl border border-white/10 text-center font-mono">
-                        <span className="text-xl font-bold tracking-wider text-white">
-                          {activeMatch.homeScore} - {activeMatch.awayScore}
-                        </span>
-                        {activeMatch.status === MatchStatus.LIVE ? (
-                          <div className="text-[10px] font-bold text-emerald-400 uppercase animate-pulse">
-                            {activeMatch.minute}' MIN
-                          </div>
-                        ) : (
-                          <div className="text-[10px] font-bold text-zinc-400 uppercase">
-                            {activeMatch.status}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold sm:text-base text-sm">{activeMatch.awayTeam}</span>
-                        <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
-                          <img src={activeMatch.awayLogo} alt={activeMatch.awayTeam} className="w-8 h-8 object-cover rounded-full" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                      <button 
-                        id="stream-heart-reaction"
-                        onClick={() => triggerReaction("❤️")}
-                        className="p-2 hover:bg-white/10 rounded-lg text-rose-500 transition-all text-sm"
-                        title="React Heart"
-                      >
-                        ❤️ Love
-                      </button>
-                      <button 
-                        id="stream-fire-reaction"
-                        onClick={() => triggerReaction("🔥")}
-                        className="p-2 hover:bg-white/10 rounded-lg text-amber-500 transition-all text-sm"
-                        title="React Fire"
-                      >
-                        🔥 Fire
-                      </button>
-                      <button 
-                        id="stream-clap-reaction"
-                        onClick={() => triggerReaction("👏")}
-                        className="p-2 hover:bg-white/10 rounded-lg text-blue-400 transition-all text-sm"
-                        title="React Clap"
-                      >
-                        👏 Clap
-                      </button>
-                      <button 
-                        id="stream-surprise-reaction"
-                        onClick={() => triggerReaction("😮")}
-                        className="p-2 hover:bg-white/10 rounded-lg text-yellow-500 transition-all text-sm"
-                        title="React Mindblown"
-                      >
-                        😮 Omg
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-brand-dark rounded-xl p-8 text-center text-zinc-400">
-                  <p>Choose an upcoming, live or highlighting matchup below.</p>
-                </div>
-              )}
+                );
+              })()}
 
               {/* DYNAMIC MATCH CENTER CONFIGURATOR (STATS / TIMELINE / COMMENTARY) */}
               {activeMatch && (
@@ -1940,15 +1992,11 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
               )}
 
               {/* OTHER FIXTURES MONITORING CORE GRID */}
-              <div className="bg-gradient-to-b from-brand-dark to-[#040817] p-4 rounded-xl border border-white/5 space-y-4">
+              <div className="bg-gradient-to-b from-brand-dark to-[#040817] p-4 rounded-xl border border-white/5 space-y-3">
                 <div className="flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-sm tracking-wide text-white font-display">🗓️ Fixtures on AdSLiveTv</h4>
-                    <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full font-bold uppercase ${
-                      activeDataSource.includes("Fallback")
-                        ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                        : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                    }`}>
+                    <h4 className="font-bold text-sm tracking-wide text-white font-display">🗓️ Live Match Feed</h4>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                       {activeDataSource}
                     </span>
                   </div>
@@ -1957,56 +2005,111 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                   </button>
                 </div>
 
-                <div className="space-y-3">
-                  {matches.map((item) => (
-                    <div 
-                      key={item.id}
-                      onClick={() => handleSelectMatch(item)}
-                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                        activeMatch?.id === item.id ? "bg-primary-blue/10 border-primary-blue" : "bg-black/40 border-white/5 hover:border-white/10"
-                      }`}
-                    >
-                      <div className="flex justify-between items-center text-[10px] font-mono mb-2 text-zinc-400 uppercase">
-                        <span>{item.league}</span>
-                        {item.status === MatchStatus.LIVE ? (
-                          <span className="text-red-400 bg-red-400/10 px-1.5 rounded flex items-center gap-1 font-bold animate-pulse">
-                            <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span> LIVE {item.minute}'
-                          </span>
-                        ) : (
-                          <span>{item.date} or {item.time}</span>
-                        )}
-                      </div>
+                {/* Quick API Source & Live-Only Controls */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 bg-black/30 p-1.5 rounded-lg border border-white/5 text-[10px] font-mono">
+                  <div className="flex flex-wrap gap-1">
+                    {([
+                      { id: "all", label: "All 3 APIs" },
+                      { id: "espn", label: "ESPN" },
+                      { id: "local", label: "SportMonks v3" },
+                      { id: "api-football", label: "RapidAPI" },
+                    ] as const).map((src) => (
+                      <button
+                        key={src.id}
+                        type="button"
+                        onClick={() => selectApiFeed(src.id)}
+                        className={`px-2 py-1 rounded transition-all cursor-pointer ${
+                          selectedApiFeed === src.id
+                            ? "bg-primary-blue text-white font-bold"
+                            : "text-zinc-400 hover:text-white hover:bg-white/5"
+                        }`}
+                      >
+                        {src.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleLiveOnlyFeed}
+                    className={`px-2 py-1 rounded border transition-all cursor-pointer ${
+                      liveOnlyFeed
+                        ? "bg-red-500/20 text-red-300 border-red-500/40 font-bold"
+                        : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                    }`}
+                  >
+                    {liveOnlyFeed ? "● Live Only" : "All Today"}
+                  </button>
+                </div>
 
-                      <div className="flex justify-between font-bold text-xs">
-                        <span>{item.homeTeam}</span>
-                        <span className="font-mono text-zinc-300">{item.homeScore}</span>
-                      </div>
-                      <div className="flex justify-between font-bold text-xs mt-1">
-                        <span>{item.awayTeam}</span>
-                        <span className="font-mono text-zinc-300">{item.awayScore}</span>
-                      </div>
+                <div className="space-y-3 max-h-[620px] overflow-y-auto pr-1">
+                  {matches.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-black/40 border border-white/5 text-center text-xs text-zinc-400 space-y-2">
+                      <p>
+                        {apiLoading
+                          ? "Fetching live events..."
+                          : "No matching live events returned right now."}
+                      </p>
+                      {liveOnlyFeed && (
+                        <button
+                          type="button"
+                          onClick={toggleLiveOnlyFeed}
+                          className="text-primary-blue underline text-[11px] font-bold cursor-pointer"
+                        >
+                          Switch to All Today&apos;s Fixtures
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    matches.map((item) => (
+                      <div 
+                        key={item.id}
+                        onClick={() => handleSelectMatch(item)}
+                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
+                          activeMatch?.id === item.id ? "bg-primary-blue/10 border-primary-blue" : "bg-black/40 border-white/5 hover:border-white/10"
+                        }`}
+                      >
+                        <div className="flex justify-between items-center text-[10px] font-mono mb-2 text-zinc-400 uppercase gap-2">
+                          <span className="truncate">{item.league}</span>
+                          {item.status === MatchStatus.LIVE ? (
+                            <span className="text-red-400 bg-red-400/10 px-1.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span> LIVE {item.minute}'
+                            </span>
+                          ) : (
+                            <span className="shrink-0">{item.date} · {item.time}</span>
+                          )}
+                        </div>
 
-                      <div className="pt-2 mt-2 border-t border-white/5 flex justify-between items-center">
-                        <span className="text-[10px] text-zinc-500">Venue: {item.venue.split(",")[0]}</span>
-                        <div className="flex items-center gap-1.5">
-                          <button 
-                            onClick={(e) => handleToggleSubscribe(e, item.id)}
-                            title={subscribedMatchIds.includes(item.id) ? "Unsubscribe Alerts" : "Alert Me For Goals!"}
-                            className={`p-1 rounded transition-all cursor-pointer ${
-                              subscribedMatchIds.includes(item.id) ? "bg-indigo-500/20 text-indigo-400" : "bg-white/5 text-zinc-500 hover:text-white hover:bg-white/10"
-                            }`}
-                          >
-                            {subscribedMatchIds.includes(item.id) ? (
-                              <svg className="w-3 h-3 fill-current animate-bounce" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
-                            ) : (
-                              <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                            )}
-                          </button>
-                          <span className="text-[10px] text-primary-blue bg-white/5 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">{item.streamProvider}</span>
+                        <div className="flex justify-between font-bold text-xs">
+                          <span>{item.homeTeam}</span>
+                          <span className="font-mono text-zinc-300">{item.homeScore}</span>
+                        </div>
+                        <div className="flex justify-between font-bold text-xs mt-1">
+                          <span>{item.awayTeam}</span>
+                          <span className="font-mono text-zinc-300">{item.awayScore}</span>
+                        </div>
+
+                        <div className="pt-2 mt-2 border-t border-white/5 flex justify-between items-center">
+                          <span className="text-[10px] text-zinc-500 truncate max-w-[150px]">{item.dataSource || "API"} · {item.venue.split(",")[0]}</span>
+                          <div className="flex items-center gap-1.5">
+                            <button 
+                              onClick={(e) => handleToggleSubscribe(e, item.id)}
+                              title={subscribedMatchIds.includes(item.id) ? "Unsubscribe Alerts" : "Alert Me For Goals!"}
+                              className={`p-1 rounded transition-all cursor-pointer ${
+                                subscribedMatchIds.includes(item.id) ? "bg-indigo-500/20 text-indigo-400" : "bg-white/5 text-zinc-500 hover:text-white hover:bg-white/10"
+                              }`}
+                            >
+                              {subscribedMatchIds.includes(item.id) ? (
+                                <svg className="w-3 h-3 fill-current animate-bounce" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                              ) : (
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                              )}
+                            </button>
+                            <span className="text-[10px] text-primary-blue bg-white/5 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">{item.streamProvider}</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -2021,46 +2124,81 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <div className="bg-brand-dark/40 border border-white/5 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded-full font-extrabold animate-pulse">
+                  <span className="text-[9px] uppercase font-mono tracking-widest text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded font-extrabold animate-pulse">
                     Live Feed Active
                   </span>
-                  <span className={`text-[9px] uppercase font-mono tracking-widest px-2 py-0.5 rounded-full font-bold ${
-                    activeDataSource.includes("Fallback")
-                      ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                      : "bg-white/5 text-zinc-300"
-                  }`}>
+                  <span className="text-[9px] uppercase font-mono tracking-widest px-2 py-0.5 rounded font-bold bg-white/5 text-zinc-300">
                     Source: {activeDataSource}
                   </span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold font-display text-white">AdSLiveTv Live Match Center</h3>
                 <p className="text-xs text-zinc-400">
-                  ESPN Scoreboard CDN is prioritized first across all views, with automatic SportMonks & RapidAPI failover.
+                  Real-time live matches, scores, and direct broadcast streams exclusively from ESPN, SportMonks v3, and RapidAPI.
                 </p>
+                {Object.keys(providersStatus).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-mono">
+                    {Object.entries(providersStatus).map(([k, info]) => (
+                      <span
+                        key={k}
+                        title={info.mode}
+                        className={`px-2 py-0.5 rounded border ${
+                          info.active
+                            ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/25"
+                            : "bg-zinc-800/80 text-zinc-400 border-white/10"
+                        }`}
+                      >
+                        {info.active ? "●" : "○"} {k === "sportmonks" ? "SPORTMONKS v3" : k.toUpperCase()}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="flex bg-black/40 p-1 rounded-xl border border-white/5 font-mono text-[10px] sm:text-xs font-bold shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap bg-black/40 p-1 rounded-xl border border-white/5 font-mono text-[10px] sm:text-xs font-bold gap-1">
+                  <button
+                    id="btn-feed-all"
+                    type="button"
+                    onClick={() => selectApiFeed("all")}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "all" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  >
+                    🌐 All Live APIs
+                  </button>
+                  <button
+                    id="btn-feed-espn"
+                    type="button"
+                    onClick={() => selectApiFeed("espn")}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "espn" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  >
+                    🔥 ESPN
+                  </button>
+                  <button
+                    id="btn-feed-local"
+                    type="button"
+                    onClick={() => selectApiFeed("local")}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "local" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  >
+                    🚀 SportMonks v3
+                  </button>
+                  <button
+                    id="btn-feed-rapidapi"
+                    type="button"
+                    onClick={() => selectApiFeed("api-football")}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "api-football" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  >
+                    ⚡ RapidAPI
+                  </button>
+                </div>
                 <button
-                  id="btn-feed-espn"
+                  id="btn-scores-live-only"
                   type="button"
-                  onClick={() => selectApiFeed("espn")}
-                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "espn" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+                  onClick={toggleLiveOnlyFeed}
+                  className={`px-3 py-2 rounded-xl border font-mono text-[10px] sm:text-xs font-bold transition-all cursor-pointer ${
+                    liveOnlyFeed
+                      ? "bg-red-500/20 border-red-500/40 text-red-300"
+                      : "bg-black/40 border-white/10 text-zinc-300 hover:text-white"
+                  }`}
                 >
-                  🔥 ESPN Scoreboard
-                </button>
-                <button
-                  id="btn-feed-local"
-                  type="button"
-                  onClick={() => selectApiFeed("local")}
-                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "local" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-                >
-                  🚀 SportMonks
-                </button>
-                <button
-                  id="btn-feed-rapidapi"
-                  type="button"
-                  onClick={() => selectApiFeed("api-football")}
-                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${selectedApiFeed === "api-football" ? "bg-primary-blue text-white shadow-md shadow-primary-blue/20" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-                >
-                  ⚡ RapidAPI
+                  {liveOnlyFeed ? "● Live Only" : "All Today"}
                 </button>
               </div>
             </div>
@@ -2068,10 +2206,16 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <div className="flex justify-between items-center sm:bg-white/5 sm:p-3 sm:rounded-xl">
               <div>
                 <h4 className="text-sm font-bold font-sans">
-                  {selectedApiFeed === "espn" ? "ESPN Live Scoreboard CDN Feed" : selectedApiFeed === "local" ? "SportMonks Integrated Match Telemetry" : "RapidAPI Live Fixtures List"}
+                  {selectedApiFeed === "all"
+                    ? "Unified ESPN + SportMonks v3 + RapidAPI Live Feed"
+                    : selectedApiFeed === "espn"
+                      ? "ESPN Live Scoreboard & Stream Feed"
+                      : selectedApiFeed === "local"
+                        ? "SportMonks v3 In-Play Telemetry"
+                        : "RapidAPI Live Fixtures List"}
                 </h4>
                 <p className="text-[10px] text-zinc-500">
-                  Showing real-time matches from {selectedApiFeed === "espn" ? `site.api.espn.com scoreboard (${activeDataSource})` : selectedApiFeed === "local" ? "SportMonks Core Database" : "api-football-v1.p.rapidapi.com"}
+                  Showing {liveOnlyFeed ? "in-play live matches" : "live & today's matches"} from {selectedApiFeed === "all" ? activeDataSource : selectedApiFeed === "espn" ? `site.api.espn.com (${activeDataSource})` : selectedApiFeed === "local" ? `SportMonks v3 (${activeDataSource})` : `RapidAPI (${activeDataSource})`}
                 </p>
               </div>
               <button 
@@ -2081,34 +2225,87 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                 className="bg-zinc-800 hover:bg-zinc-700 hover:text-white border border-white/10 px-4 py-2 rounded-xl text-xs font-bold font-mono text-zinc-300 flex items-center gap-2 transition-all shrink-0 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${apiLoading ? "animate-spin" : ""}`} /> 
-                Refetch {selectedApiFeed === "espn" ? "ESPN" : selectedApiFeed === "local" ? "SportMonks" : "RapidAPI"}
+                Refetch {selectedApiFeed === "all" ? "All 3 APIs" : selectedApiFeed === "espn" ? "ESPN" : selectedApiFeed === "local" ? "SportMonks v3" : "RapidAPI"}
               </button>
             </div>
 
+            {matches.length === 0 ? (
+              <div className="bg-brand-dark border border-white/10 rounded-2xl p-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-white">
+                  {apiLoading
+                    ? "Fetching matches from ESPN, SportMonks v3 & RapidAPI..."
+                    : liveOnlyFeed
+                      ? "No matches are currently live on this provider filter."
+                      : "No matches returned from this provider right now."}
+                </p>
+                <div className="flex justify-center gap-3">
+                  {liveOnlyFeed && (
+                    <button
+                      type="button"
+                      onClick={toggleLiveOnlyFeed}
+                      className="px-4 py-2 bg-primary-blue text-white rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Show All Today&apos;s API Matches
+                    </button>
+                  )}
+                  {selectedApiFeed !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => selectApiFeed("all")}
+                      className="px-4 py-2 bg-white/10 hover:bg-white/15 text-zinc-200 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Switch to All 3 APIs
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {matches.map(m => (
                 <div key={m.id} className="bg-brand-dark p-5 rounded-2xl border border-white/5 flex flex-col justify-between hover:border-white/15 transition-all relative">
                   <div>
-                    <div className="flex justify-between text-[11px] font-mono text-zinc-400 mb-2">
-                      <span>{m.league}</span>
+                    <div className="flex justify-between text-[11px] font-mono text-zinc-400 mb-2 gap-2">
+                      <span className="truncate">{m.league}</span>
                       {m.status === MatchStatus.LIVE ? (
-                        <span className="bg-red-500/10 text-red-400 px-2 py-0.5 rounded-full font-bold uppercase animate-pulse">Live {m.minute}'</span>
+                        <span className="bg-red-500/10 text-red-400 px-2 py-0.5 rounded font-bold uppercase animate-pulse shrink-0">Live {m.minute}'</span>
                       ) : (
-                        <span className="bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded-full uppercase">{m.status}</span>
+                        <span className="bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded uppercase shrink-0">{m.status}</span>
                       )}
                     </div>
 
                     <div className="space-y-3 pt-2">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <img src={m.homeLogo} alt="" className="w-6 h-6 object-cover rounded-full" />
+                          <div className="w-6 h-6 rounded-full bg-white/5 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                            {m.homeLogo ? (
+                              <img
+                                src={m.homeLogo}
+                                alt=""
+                                className="w-5 h-5 object-contain rounded-full"
+                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                              />
+                            ) : (
+                              <span className="text-[9px] font-mono font-bold text-primary-blue">{m.homeTeam.slice(0, 2).toUpperCase()}</span>
+                            )}
+                          </div>
                           <span className="font-semibold text-sm">{m.homeTeam}</span>
                         </div>
                         <span className="font-mono text-base font-bold">{m.homeScore}</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <img src={m.awayLogo} alt="" className="w-6 h-6 object-cover rounded-full" />
+                          <div className="w-6 h-6 rounded-full bg-white/5 border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                            {m.awayLogo ? (
+                              <img
+                                src={m.awayLogo}
+                                alt=""
+                                className="w-5 h-5 object-contain rounded-full"
+                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                              />
+                            ) : (
+                              <span className="text-[9px] font-mono font-bold text-emerald-400">{m.awayTeam.slice(0, 2).toUpperCase()}</span>
+                            )}
+                          </div>
                           <span className="font-semibold text-sm">{m.awayTeam}</span>
                         </div>
                         <span className="font-mono text-base font-bold">{m.awayScore}</span>
@@ -2131,7 +2328,9 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                         )}
                       </button>
-                      <span className="text-zinc-400 font-mono text-[10px] max-w-28 truncate">📍 {m.venue.split(",")[1] || m.venue}</span>
+                      <span className="text-zinc-400 font-mono text-[10px] max-w-28 truncate">
+                        {m.dataSource || "API"} · {m.venue.split(",")[1] || m.venue}
+                      </span>
                     </div>
                     <button 
                       onClick={() => {
@@ -2146,8 +2345,9 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                 </div>
               ))}
             </div>
+            )}
 
-            {selectedApiFeed !== "local" && (
+            {apiLeagues.length > 0 && (
               <div className="space-y-6 pt-6 border-t border-white/5 animate-fade-in">
                 {/* 1. Leagues Section */}
                 <div className="space-y-4">
@@ -2159,7 +2359,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                         </svg>
                         Professional Leagues Table Standings
                       </h4>
-                      <p className="text-xs text-zinc-400">Real-time standings fetched from {selectedApiFeed === "api-football" ? "RapidAPI" : "ESPN"} soccer feeds.</p>
+                      <p className="text-xs text-zinc-400">Real-time multi-league standings synced from live soccer feeds.</p>
                     </div>
                   </div>
 
@@ -3326,37 +3526,22 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                   </button>
                 </div>
               </div>
-            ) : isTrailerPlaying && activeTrailer ? (
-              // Mini trailer slide
-              <div className="w-full h-full relative" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.8)), url(${activeTrailer.scenes[currentTrailerSceneIdx]?.image})`, backgroundSize: "cover", backgroundPosition: "center" }}>
-                <div className="absolute inset-0 p-3 flex flex-col justify-between text-left">
-                  <span className="bg-indigo-600 text-white text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider w-fit font-mono">🎥 AI TRAILER</span>
-                  <div>
-                    <h5 className="text-[10px] font-bold text-white tracking-wide truncate">{activeTrailer.scenes[currentTrailerSceneIdx]?.title}</h5>
-                    <p className="text-[9px] text-zinc-400 line-clamp-2 mt-0.5 font-sans italic">"{activeTrailer.scenes[currentTrailerSceneIdx]?.description}"</p>
-                  </div>
-                  {/* progress bar */}
-                  <div className="w-full bg-white/10 h-0.5 rounded-full overflow-hidden">
-                    <div className="bg-indigo-500 h-full" style={{ width: `${((currentTrailerSceneIdx + 1) / activeTrailer.scenes.length) * 100}%` }}></div>
-                  </div>
-                </div>
-              </div>
-            ) : activeMatch.status === MatchStatus.FINISHED && activeMatch.highlightsUrl ? (
-              // Mini highlights iframe
-              <div className="w-full h-full">
-                <iframe 
-                  className="w-full h-full pointer-events-none"
-                  src={`${activeMatch.highlightsUrl}?controls=0&mute=1&autoplay=1`}
-                  title="PiP Highlights"
-                ></iframe>
-              </div>
+            ) : activeMatch.status === MatchStatus.FINISHED && activeMatch.highlightsUrl && /\.mp4(\?.*)?$/i.test(activeMatch.highlightsUrl) ? (
+              <video
+                className="w-full h-full object-cover"
+                src={activeMatch.highlightsUrl}
+                muted
+                autoPlay
+                playsInline
+                loop
+              />
             ) : (
               // Mini live HLS transponder status
-              <div className="w-full h-full bg-cover bg-center flex flex-col items-center justify-center p-2 relative" style={{ backgroundImage: "linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0.85)), url('https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=400&fit=crop')" }}>
+              <div className="w-full h-full bg-gradient-to-br from-[#0A1128] via-[#0F172A] to-black flex flex-col items-center justify-center p-2 relative">
                 <div className="text-center p-1 font-mono space-y-1">
                   <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                   <p className="text-[10px] text-emerald-400 font-bold tracking-wider">
-                    {activeTransponder?.name || activeMatch.streamProvider} LIVE
+                    {activeMatch.hasDirectApiStream ? `${activeMatch.dataSource || "API"} DIRECT STREAM` : `${activeTransponder?.name || activeMatch.streamProvider} LIVE`}
                   </p>
                   <p className="text-[8px] text-zinc-400">{streamResolution} • HLS Adaptive</p>
                 </div>

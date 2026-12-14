@@ -20,6 +20,8 @@ import {
   GatewayMaskedStatus,
   KycSubmission,
   LeaderboardEntry,
+  PaystackAdminInfo,
+  PaystackTransactionDetail,
   RiskAlertItem,
   RiskConfigState,
   SealedDeal,
@@ -57,6 +59,8 @@ export const AdminPortalPage: React.FC = () => {
   const [unlocking, setUnlocking] = useState(false);
   const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES">("FINANCE");
   const [overview, setOverview] = useState<AdminOverviewPayload | null>(null);
+  const [paystackInfo, setPaystackInfo] = useState<PaystackAdminInfo | null>(null);
+  const [paystackLoading, setPaystackLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
@@ -72,6 +76,28 @@ export const AdminPortalPage: React.FC = () => {
       "Content-Type": "application/json",
       ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
     }),
+    [adminToken]
+  );
+
+  const fetchPaystackInfo = useCallback(
+    async (tokenOverride?: string) => {
+      const tok = tokenOverride || adminToken;
+      if (!tok) return;
+      setPaystackLoading(true);
+      try {
+        const res = await fetch("/api/adsgamon/admin/paystack/info", {
+          headers: { Authorization: `Bearer ${tok}` },
+        });
+        const json = await res.json();
+        if (res.ok) {
+          setPaystackInfo(json);
+        }
+      } catch {
+        // Handled cleanly via error field if needed
+      } finally {
+        setPaystackLoading(false);
+      }
+    },
     [adminToken]
   );
 
@@ -93,13 +119,14 @@ export const AdminPortalPage: React.FC = () => {
         }
         const json: AdminOverviewPayload = await res.json();
         setOverview(json);
+        fetchPaystackInfo(tok);
       } catch (err) {
         notify("err", err instanceof Error ? err.message : "Failed to fetch overview");
       } finally {
         setLoading(false);
       }
     },
-    [adminToken, notify]
+    [adminToken, fetchPaystackInfo, notify]
   );
 
   useEffect(() => {
@@ -458,6 +485,26 @@ export const AdminPortalPage: React.FC = () => {
                     matches={overview.matches}
                     gateways={overview.gateways}
                     socialDispatchLogs={overview.socialDispatchLogs}
+                    paystackInfo={paystackInfo}
+                    paystackLoading={paystackLoading}
+                    onRefreshPaystackInfo={async () => {
+                      await fetchPaystackInfo();
+                      notify("ok", "Live Paystack details synced.");
+                    }}
+                    onLookupPaystackRef={async (reference): Promise<PaystackTransactionDetail | null> => {
+                      const res = await fetch("/api/adsgamon/admin/paystack/verify", {
+                        method: "POST",
+                        headers: adminHeaders(),
+                        body: JSON.stringify({ reference }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        notify("err", json.error || "Paystack lookup failed");
+                        return null;
+                      }
+                      notify("ok", `Paystack Ref ${reference}: ${json.rawStatus || "fetched"}`);
+                      return json.details || null;
+                    }}
                     onUpdateRisk={async (patch) => {
                       const res = await fetch("/api/adsgamon/admin/risk", {
                         method: "POST",

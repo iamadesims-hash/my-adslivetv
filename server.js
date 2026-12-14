@@ -86,7 +86,7 @@ const initialMatches = [
     venue: "Santiago Bernabéu, Madrid",
     streamProvider: "HLS",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    highlightsUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    highlightsUrl: "",
     events: [
       { id: "e1", minute: 14, type: "GOAL", player: "Erling Haaland", detail: "Powered header, assist by Kevin De Bruyne", team: "away" },
       { id: "e2", minute: 28, type: "YELLOW_CARD", player: "Antonio Rüdiger", detail: "Tactical foul in midfield", team: "home" },
@@ -177,8 +177,8 @@ const initialMatches = [
     time: "17:30",
     venue: "Emirates Stadium, London",
     streamProvider: "HLS",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-    highlightsUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+    highlightsUrl: "",
     events: [
       { id: "e10", minute: 23, type: "GOAL", player: "Bukayo Saka", detail: "Penalty scored after Marc Cucurella handball", team: "home" },
     ],
@@ -282,8 +282,8 @@ const initialMatches = [
     date: "2026-06-12",
     time: "18:00",
     venue: "MetLife Stadium, New York",
-    streamProvider: "YOUTUBE",
-    highlightsUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    streamProvider: "HLS",
+    highlightsUrl: "",
     events: [
       { id: "e20", minute: 23, type: "GOAL", player: "Lionel Messi", detail: "Penalty scored", team: "home" },
       { id: "e21", minute: 36, type: "GOAL", player: "Angel Di Maria", detail: "Beautiful fast-break finish", team: "home" },
@@ -669,36 +669,36 @@ function computeSleepMoodStatus(userId, subscriptionPlan) {
 
 const streamTransponders = [
   {
+    id: "espn-direct",
+    name: "ESPN Direct Player",
+    quality: "1080p Low-Latency",
+    streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
+    playbackId: "v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    protocol: "HLS",
+  },
+  {
     id: "bein-hd1",
     name: "beIN Sports HD1",
     quality: "1080p Ultra HD",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     protocol: "HLS",
   },
   {
     id: "sky-premier",
     name: "Sky Sports Premier",
     quality: "1080p HD",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     protocol: "HLS",
-  },
-  {
-    id: "espn-plus",
-    name: "ESPN+ (Mux Live)",
-    quality: "1080p Low-Latency",
-    streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
-    playbackId: "v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-    protocol: "MUX",
   },
   {
     id: "canal-sport",
     name: "Canal+ Sport",
     quality: "720p HD",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     protocol: "HLS",
   },
   {
@@ -706,7 +706,7 @@ const streamTransponders = [
     name: "Movistar LaLiga",
     quality: "1080p HD",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     protocol: "HLS",
   },
   {
@@ -714,7 +714,7 @@ const streamTransponders = [
     name: "FOX Sports 4K",
     quality: "1080p Ultra HD",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     protocol: "HLS",
   },
 ];
@@ -767,96 +767,10 @@ const serverUsersList = [
 
 let activeBroadcastAlert = null;
 
-// Live match clock simulation ticker + notifications + auto-settlement sync
+// Periodic real-time live match refresh from ESPN, SportMonks v3, and RapidAPI
 const tickerInterval = setInterval(() => {
-  let matchStateChanged = false;
-  serverMatches.forEach((match) => {
-    if (match.status === MatchStatus.LIVE && match.minute !== undefined) {
-      if (match.minute < 90) {
-        match.minute += 1;
-        const rand = Math.random();
-        if (rand < 0.05) {
-          const isHome = Math.random() > 0.5;
-          const scorer = isHome
-            ? match.homeTeam === "Real Madrid"
-              ? "Kylian Mbappé"
-              : "Bukayo Saka"
-            : match.awayTeam === "Manchester City"
-              ? "Kevin De Bruyne"
-              : "Cole Palmer";
-          const assister = isHome ? "Federico Valverde" : "Phil Foden";
-
-          if (rand < 0.02) {
-            if (isHome) match.homeScore += 1;
-            else match.awayScore += 1;
-            match.events.unshift({
-              id: "ev-" + Math.random().toString(36).slice(2, 11),
-              minute: match.minute,
-              type: "GOAL",
-              player: scorer,
-              detail: `Incredible first-time finish! Assisted by ${assister}`,
-              team: isHome ? "home" : "away",
-            });
-            match.commentary.unshift({
-              minute: match.minute,
-              text: `GOAL! ${scorer} blasts it into the net for ${isHome ? match.homeTeam : match.awayTeam}!`,
-              type: "GOAL",
-            });
-            pushNotification({
-              category: "GOAL",
-              title: `GOAL! ${scorer} (${match.minute}')`,
-              message: `${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam} · ${match.league}`,
-              matchId: match.id,
-              severity: "success",
-            });
-            matchStateChanged = true;
-          } else if (rand < 0.04) {
-            const offender = isHome ? "William Saliba" : "Moisés Caicedo";
-            match.events.unshift({
-              id: "ev-" + Math.random().toString(36).slice(2, 11),
-              minute: match.minute,
-              type: "YELLOW_CARD",
-              player: offender,
-              detail: "Late tackle halts the counter-attack",
-              team: isHome ? "home" : "away",
-            });
-            match.commentary.unshift({
-              minute: match.minute,
-              text: `YELLOW CARD! Referee penalises ${offender}.`,
-              type: "CARD",
-            });
-            pushNotification({
-              category: "CARD",
-              title: `Yellow Card: ${offender} (${match.minute}')`,
-              message: `${match.homeTeam} vs ${match.awayTeam} · ${match.league}`,
-              matchId: match.id,
-              severity: "warning",
-            });
-          } else {
-            match.commentary.unshift({
-              minute: match.minute,
-              text: "Intense midfield action as both sides press high.",
-              type: "INFO",
-            });
-          }
-        }
-      } else {
-        match.status = MatchStatus.FINISHED;
-        pushNotification({
-          category: "MATCH_END",
-          title: `Full-Time: ${match.homeTeam} ${match.homeScore} - ${match.awayScore} ${match.awayTeam}`,
-          message: `${match.league} finished. Triggering automated sportsbook settlement.`,
-          matchId: match.id,
-          severity: "success",
-        });
-        matchStateChanged = true;
-      }
-    }
-  });
-  if (matchStateChanged) {
-    syncAdSLiveTvMatchesIntoSportsbook(serverMatches);
-  }
-}, 10000);
+  getAllIntegratedMatches(false).catch(() => {});
+}, 45000);
 
 // --- REAL USER AUTHENTICATION (SCRYPT + MEMORY BEARER SESSIONS) & SUBSCRIPTION ROUTES ---
 function sanitizeClientUser(u) {
@@ -1114,20 +1028,93 @@ app.post("/api/user/subscribe", (req, res) => {
   });
 });
 
-// --- ESPN-FIRST SPORTS DATA ENGINE (25s CACHE + SHORT TIMEOUT + FALLBACK CHAIN) ---
+// --- REAL-TIME MULTI-PROVIDER SPORTS DATA ENGINE (ESPN + SPORTMONKS v3 + RAPIDAPI) ---
 const ESPN_CACHE_TTL_MS = 25000;
-const ESPN_LEAGUE_SLUGS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "fifa.world"];
+const ESPN_SUMMARY_TTL_MS = 60000;
+const EXTRA_PROVIDERS_TTL_MS = 45000;
+const PROVIDER_RETRY_COOLDOWN_MS = 90000;
+const ESPN_LEAGUE_SLUGS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa", "usa.1", "fifa.world"];
 const espnMatchesCache = { data: [], source: "ESPN", fetchedAt: 0 };
+const espnSummaryCache = new Map();
 const espnStandingsCache = { data: [], fetchedAt: 0 };
+const espnNewsCache = { data: [], fetchedAt: 0 };
+const sportMonksCache = { data: [], fetchedAt: 0, inFlight: null };
+const rapidApiCache = { data: [], fetchedAt: 0, cooldownUntil: 0, inFlight: null };
+
+function extractSportMonksToken() {
+  const candidates = [
+    adsgamonStore?.gatewayConfig?.SPORTMONKS_TOKEN,
+    process.env.SPORTMONKS_TOKEN,
+    serverApiConfig.sportMonksKey,
+    process.env.SPORTMONKS_API_KEY,
+  ];
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("SPORTMONKS_DEMO") || trimmed.startsWith("YOUR_") || trimmed.includes("****")) continue;
+    if (trimmed.includes("api_token=")) {
+      try {
+        const parsed = new URL(trimmed);
+        const tok = parsed.searchParams.get("api_token");
+        if (tok && tok.length > 8) return tok.trim();
+      } catch {
+        const m = trimmed.match(/api_token=([^&\s]+)/);
+        if (m?.[1]) return m[1].trim();
+      }
+    }
+    if (trimmed.length >= 16 && !trimmed.includes(" ") && !/^https?:\/\//i.test(trimmed)) return trimmed;
+  }
+  return "";
+}
+
+function getRapidApiCredentials() {
+  const keys = [
+    adsgamonStore?.gatewayConfig?.RAPIDAPI_KEY,
+    serverApiConfig.apiFootballKey,
+    process.env.RAPIDAPI_KEY,
+    process.env.RAPIDAPI_FOOTBALL_KEY,
+    ...(process.env.RAPIDAPI_BACKUP_KEYS ? process.env.RAPIDAPI_BACKUP_KEYS.split(",").map((k) => k.trim()) : []),
+  ].filter(
+    (k) =>
+      k &&
+      typeof k === "string" &&
+      !k.startsWith("API_FTB") &&
+      !k.startsWith("YOUR_") &&
+      !k.startsWith("X-RapidAPI") &&
+      !k.includes(" ") &&
+      !k.includes("*") &&
+      !k.includes("****") &&
+      k.trim().length > 10
+  );
+  const rawHost = String(process.env.RAPIDAPI_FOOTBALL_HOST || process.env.RAPIDAPI_HOST || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0];
+  const host = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(rawHost) ? rawHost : "api-football-v1.p.rapidapi.com";
+  return { keys: Array.from(new Set(keys.map((k) => k.trim()))), host };
+}
+
+function pickPlayableStreamUrl(candidates = []) {
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== "string") continue;
+    const url = raw.trim();
+    if (/^https?:\/\/.+\.(m3u8|mp4)(\?.*)?$/i.test(url) || /^https?:\/\/stream\.mux\.com\//i.test(url)) {
+      return url;
+    }
+  }
+  return "";
+}
 
 function formatEspnLeagueName(rawSlug, rawName) {
   if (rawName && typeof rawName === "string") return rawName;
-  if (!rawSlug) return "Global Soccer";
+  if (!rawSlug) return "Global Sports";
   return String(rawSlug)
     .replace(/^\d{4}-\d{2}-/, "")
+    .replace(/---+/g, " ")
     .split("-")
     .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
-    .join(" ");
+    .join(" ")
+    .trim();
 }
 
 function getStatValue(statsArr, statName, fallback = 0) {
@@ -1138,10 +1125,10 @@ function getStatValue(statsArr, statName, fallback = 0) {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
-function mapEspnEventToMatch(ev, idx) {
+function mapEspnEventToMatch(ev, idx, leagueLookup = {}) {
   const comp = ev.competitions?.[0] || {};
-  const homeComp = (comp.competitors || []).find((c) => c.homeAway === "home") || {};
-  const awayComp = (comp.competitors || []).find((c) => c.homeAway === "away") || {};
+  const homeComp = (comp.competitors || []).find((c) => c.homeAway === "home") || comp.competitors?.[0] || {};
+  const awayComp = (comp.competitors || []).find((c) => c.homeAway === "away") || comp.competitors?.[1] || {};
   const homeTeamId = String(homeComp.team?.id || "");
   const state = ev.status?.type?.state || "pre";
 
@@ -1195,24 +1182,65 @@ function mapEspnEventToMatch(ev, idx) {
 
   const venueParts = [comp.venue?.fullName, comp.venue?.address?.city].filter(Boolean);
   const transponder = streamTransponders[idx % streamTransponders.length];
+  const espnLeagueSlug = comp.league?.slug || ev._leagueSlug || "all";
+  const espnSportPath = ev._espnSportPath || `soccer/${espnLeagueSlug}`;
+  const resolvedLeagueName =
+    comp.league?.name ||
+    leagueLookup[espnLeagueSlug] ||
+    ev._leagueName ||
+    formatEspnLeagueName(ev.season?.slug, null);
+
+  const broadcastNames = [];
+  if (Array.isArray(comp.broadcasts)) {
+    comp.broadcasts.forEach((b) => {
+      if (Array.isArray(b.names)) broadcastNames.push(...b.names);
+    });
+  }
+  if (Array.isArray(comp.geoBroadcasts)) {
+    comp.geoBroadcasts.forEach((gb) => {
+      if (gb.media?.shortName) broadcastNames.push(gb.media.shortName);
+    });
+  }
+
+  const highlightCandidates = [];
+  if (Array.isArray(comp.highlights)) {
+    comp.highlights.forEach((h) => {
+      highlightCandidates.push(
+        h?.links?.source?.HLS?.href,
+        h?.links?.source?.HD?.href,
+        h?.links?.source?.full?.href,
+        h?.links?.source?.href,
+        h?.links?.mobile?.streaming?.href,
+        h?.links?.mobile?.source?.href
+      );
+    });
+  }
+  const directMediaUrl = pickPlayableStreamUrl(highlightCandidates);
+  const espnWebHighlight = comp.highlights?.[0]?.links?.web?.href || "";
+  const resolvedStreamUrl = directMediaUrl || transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
 
   return {
     id: "espn-" + ev.id,
-    league: formatEspnLeagueName(ev.season?.slug, comp.league?.name),
+    espnEventId: String(ev.id),
+    espnLeagueSlug,
+    espnSportPath,
+    league: resolvedLeagueName,
     homeTeam: homeComp.team?.displayName || "Home Team",
-    homeLogo: homeComp.team?.logo || "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    homeLogo: homeComp.team?.logo || "",
     awayTeam: awayComp.team?.displayName || "Away Team",
-    awayLogo: awayComp.team?.logo || "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    awayLogo: awayComp.team?.logo || "",
     homeScore: parseInt(homeComp.score || "0", 10) || 0,
     awayScore: parseInt(awayComp.score || "0", 10) || 0,
     status: statusStr,
     minute,
     date: ev.date ? ev.date.split("T")[0] : new Date().toISOString().split("T")[0],
     time: ev.date ? ev.date.split("T")[1]?.substring(0, 5) : "15:00",
-    venue: venueParts.join(", ") || "ESPN Broadcast Arena",
-    streamProvider: transponder?.protocol || "HLS",
-    streamUrl: transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    highlightsUrl: comp.highlights?.[0]?.links?.web?.href || "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    venue: venueParts.join(", ") || "ESPN Official Venue",
+    broadcastChannels: Array.from(new Set(broadcastNames.filter(Boolean))).slice(0, 4),
+    streamProvider: directMediaUrl ? (directMediaUrl.includes(".m3u8") ? "HLS" : "MP4") : transponder?.protocol || "HLS",
+    streamUrl: resolvedStreamUrl,
+    hasDirectApiStream: Boolean(directMediaUrl),
+    highlightsUrl: directMediaUrl || espnWebHighlight || "",
     events,
     stats: {
       possession: { home: homePoss, away: awayPoss },
@@ -1246,47 +1274,76 @@ async function fetchEspnScoreboardMatches(force = false) {
   }
 
   let events = [];
-  try {
-    const response = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard", {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data.events) && data.events.length > 0) {
-        events = data.events;
+  const leagueLookup = {};
+  const seen = new Set();
+
+  const soccerLeagues = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa"];
+  const multiSports = [
+    { path: "basketball/nba", name: "NBA Basketball", slug: "nba" },
+    { path: "hockey/nhl", name: "NHL Ice Hockey", slug: "nhl" },
+  ];
+
+  const [allRes, ...otherResults] = await Promise.allSettled([
+    fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard", {
+      signal: AbortSignal.timeout(4000),
+    }).then((r) => (r.ok ? r.json() : null)),
+    ...soccerLeagues.map((slug) =>
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`, {
+        signal: AbortSignal.timeout(3500),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => (json ? { sportPath: `soccer/${slug}`, slug, json } : null))
+    ),
+    ...multiSports.map((sp) =>
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/${sp.path}/scoreboard`, {
+        signal: AbortSignal.timeout(3500),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => (json ? { sportPath: sp.path, slug: sp.slug, fallbackName: sp.name, json } : null))
+    ),
+  ]);
+
+  for (const res of otherResults) {
+    if (res.status === "fulfilled" && res.value?.json) {
+      const { sportPath, slug, fallbackName, json } = res.value;
+      const lgName = json.leagues?.[0]?.name || fallbackName || formatEspnLeagueName(slug);
+      leagueLookup[slug] = lgName;
+      for (const ev of json.events || []) {
+        if (ev?.id && !seen.has(ev.id)) {
+          seen.add(ev.id);
+          ev._leagueSlug = slug;
+          ev._leagueName = lgName;
+          ev._espnSportPath = sportPath;
+          events.push(ev);
+        }
       }
     }
-  } catch (err) {
-    console.warn("ESPN all/scoreboard failed or timed out, checking major league endpoints:", err?.message || err);
   }
 
-  // Parallel major-league fallback query if /all/scoreboard failed or was empty
-  if (events.length === 0) {
-    const results = await Promise.allSettled(
-      ESPN_LEAGUE_SLUGS.map(async (slug) => {
-        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`, {
-          signal: AbortSignal.timeout(2500),
-        });
-        if (!res.ok) return [];
-        const json = await res.json();
-        return Array.isArray(json.events) ? json.events : [];
-      })
-    );
-    const seen = new Set();
-    results.forEach((r) => {
-      if (r.status === "fulfilled") {
-        r.value.forEach((ev) => {
-          if (ev?.id && !seen.has(ev.id)) {
-            seen.add(ev.id);
-            events.push(ev);
-          }
-        });
+  if (allRes.status === "fulfilled" && allRes.value) {
+    const data = allRes.value;
+    if (Array.isArray(data.leagues)) {
+      data.leagues.forEach((lg) => {
+        if (lg?.slug && lg?.name) leagueLookup[lg.slug] = lg.name;
+      });
+    }
+    for (const ev of data.events || []) {
+      if (ev?.id && !seen.has(ev.id)) {
+        seen.add(ev.id);
+        ev._espnSportPath = ev._espnSportPath || `soccer/${ev.competitions?.[0]?.league?.slug || "all"}`;
+        events.push(ev);
       }
-    });
+    }
   }
 
   if (events.length > 0) {
-    const mapped = sortMatchesLiveFirst(events.slice(0, 48).map((ev, idx) => mapEspnEventToMatch(ev, idx)));
+    // Prioritize LIVE ("in") and UPCOMING ("pre") events BEFORE capping list size
+    const stateRank = { in: 0, pre: 1, post: 2 };
+    events.sort((a, b) => (stateRank[a.status?.type?.state] ?? 3) - (stateRank[b.status?.type?.state] ?? 3));
+
+    const mapped = sortMatchesLiveFirst(
+      events.slice(0, 80).map((ev, idx) => mapEspnEventToMatch(ev, idx, leagueLookup))
+    );
     espnMatchesCache.data = mapped;
     espnMatchesCache.source = "ESPN";
     espnMatchesCache.fetchedAt = Date.now();
@@ -1297,116 +1354,598 @@ async function fetchEspnScoreboardMatches(force = false) {
   return { matches: [], source: "ESPN_UNAVAILABLE", cached: false };
 }
 
-async function fetchRapidApiMatches() {
-  const keys = [
-    serverApiConfig.apiFootballKey,
-    ...(process.env.RAPIDAPI_BACKUP_KEYS ? process.env.RAPIDAPI_BACKUP_KEYS.split(",").map((k) => k.trim()) : []),
-  ].filter((k) => k && !k.startsWith("API_FTB") && !k.startsWith("YOUR_") && !k.includes("****"));
+async function enrichMatchFromEspnSummary(match) {
+  if (!match || !String(match.id).startsWith("espn-")) return match;
+  const espnEventId = match.espnEventId || String(match.id).replace(/^espn-/, "");
+  const cached = espnSummaryCache.get(espnEventId);
+  if (cached && Date.now() - cached.fetchedAt < ESPN_SUMMARY_TTL_MS) {
+    return { ...match, ...cached.patch };
+  }
 
-  for (const apiKey of keys) {
+  const candidatePaths = Array.from(
+    new Set(
+      [
+        match.espnSportPath,
+        match.espnLeagueSlug ? `soccer/${match.espnLeagueSlug}` : null,
+        "soccer/eng.1",
+        "soccer/esp.1",
+        "soccer/uefa.champions",
+        "soccer/all",
+      ].filter((s) => s && !s.endsWith("undefined"))
+    )
+  );
+
+  for (const sportPath of candidatePaths) {
     try {
-      const response = await fetch("https://api-football-v1.p.rapidapi.com/v3/fixtures?live=all", {
-        signal: AbortSignal.timeout(3500),
-        headers: {
-          "x-rapidapi-key": apiKey,
-          "x-rapidapi-host": "api-football-v1.p.rapidapi.com",
-        },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const mapped = (data.response || []).map((item) => ({
-          id: "apiftb-" + item.fixture.id,
-          league: item.league.name,
-          homeTeam: item.teams.home.name,
-          homeLogo: item.teams.home.logo,
-          awayTeam: item.teams.away.name,
-          awayLogo: item.teams.away.logo,
-          homeScore: item.goals.home ?? 0,
-          awayScore: item.goals.away ?? 0,
-          status: item.fixture.status.short === "FT" ? MatchStatus.FINISHED : MatchStatus.LIVE,
-          minute: item.fixture.status.elapsed ?? 45,
-          date: item.fixture.date.split("T")[0],
-          time: item.fixture.date.split("T")[1]?.substring(0, 5) || "20:00",
-          venue: item.fixture.venue?.name || "European Arena",
-          streamProvider: "HLS",
-          streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-          events: [],
-          stats: {
-            possession: { home: 50, away: 50 },
-            shots: { home: 10, away: 10 },
-            shotsOnTarget: { home: 4, away: 4 },
-            xG: { home: 1.1, away: 1.1 },
-            corners: { home: 5, away: 5 },
-            fouls: { home: 10, away: 10 },
-            saves: { home: 3, away: 3 },
-            yellowCards: { home: 1, away: 1 },
-            redCards: { home: 0, away: 0 },
-          },
-          commentary: [{ minute: item.fixture.status.elapsed || 45, text: `Live feed from API-Football (${item.league.name}).`, type: "INFO" }],
-          lineups: { home: { formation: "4-3-3", startingXI: [], substitutes: [] }, away: { formation: "4-3-3", startingXI: [], substitutes: [] } },
-          dataSource: "RapidAPI",
-        }));
-        if (mapped.length > 0) return mapped;
+      const r = await fetch(
+        `https://site.api.espn.com/apis/site/v2/sports/${sportPath}/summary?event=${encodeURIComponent(espnEventId)}`,
+        { signal: AbortSignal.timeout(3500) }
+      );
+      if (!r.ok) continue;
+      const summary = await r.json();
+      if (!summary || (!summary.rosters && !summary.commentary && !summary.keyEvents && !summary.boxscore && !summary.videos)) continue;
+
+      const patch = {};
+
+      // 1. Real Lineups (Starting XI & Substitutes + Formation)
+      if (Array.isArray(summary.rosters) && summary.rosters.length >= 2) {
+        const parseRoster = (teamRoster) => {
+          const entries = Array.isArray(teamRoster?.roster) ? teamRoster.roster : [];
+          const startingXI = [];
+          const substitutes = [];
+          for (const item of entries) {
+            const playerObj = {
+              number: parseInt(item.jersey || "0", 10) || 0,
+              name: item.athlete?.displayName || item.athlete?.shortName || "Player",
+              position: item.position?.abbreviation || "MID",
+              rating: item.stats?.find((s) => s.name === "rating")?.value || undefined,
+            };
+            if (item.starter) startingXI.push(playerObj);
+            else substitutes.push(playerObj);
+          }
+          return {
+            formation: teamRoster?.formation || "4-3-3",
+            startingXI: startingXI.slice(0, 11),
+            substitutes: substitutes.slice(0, 9),
+          };
+        };
+
+        const homeRoster = summary.rosters.find((ro) => ro.homeAway === "home") || summary.rosters[0];
+        const awayRoster = summary.rosters.find((ro) => ro.homeAway === "away") || summary.rosters[1];
+        patch.lineups = {
+          home: parseRoster(homeRoster),
+          away: parseRoster(awayRoster),
+        };
       }
-    } catch (e) {
-      console.warn("API-Football key failed, trying next/fallback:", e?.message || e);
+
+      // 2. Real Play-by-Play Commentary
+      if (Array.isArray(summary.commentary) && summary.commentary.length > 0) {
+        patch.commentary = summary.commentary
+          .slice()
+          .reverse()
+          .slice(0, 60)
+          .map((c) => {
+            const txt = String(c.text || "");
+            const low = txt.toLowerCase();
+            return {
+              minute: parseInt(String(c.time?.displayValue || "0").split("'")[0], 10) || 0,
+              text: txt,
+              type: low.includes("goal") ? "GOAL" : low.includes("card") ? "CARD" : low.includes("var") ? "VAR" : "INFO",
+            };
+          });
+      }
+
+      // 3. Real Key Match Events
+      if (Array.isArray(summary.keyEvents) && summary.keyEvents.length > 0) {
+        const homeTeamName = String(match.homeTeam || "").toLowerCase();
+        patch.events = summary.keyEvents
+          .slice()
+          .reverse()
+          .map((ev, idx) => {
+            const text = String(ev.text || ev.shortText || ev.type?.text || "");
+            const low = text.toLowerCase();
+            const evType = ev.scoringPlay || low.includes("goal")
+              ? "GOAL"
+              : low.includes("red card")
+                ? "RED_CARD"
+                : low.includes("yellow card")
+                  ? "YELLOW_CARD"
+                  : "SUBSTITUTION";
+            const evTeamName = String(ev.team?.displayName || "").toLowerCase();
+            const team = evTeamName && homeTeamName && evTeamName.includes(homeTeamName.slice(0, 5)) ? "home" : "away";
+            return {
+              id: `espn-ke-${espnEventId}-${idx}`,
+              minute: parseInt(String(ev.clock?.displayValue || "45").split("'")[0], 10) || 45,
+              type: evType,
+              player: ev.participants?.[0]?.athlete?.displayName || ev.team?.displayName || "Match Event",
+              detail: text || ev.type?.text || "Match update",
+              team,
+            };
+          });
+      }
+
+      // 4. Real Boxscore Team Stats
+      if (Array.isArray(summary.boxscore?.teams) && summary.boxscore.teams.length >= 2) {
+        const hStats = summary.boxscore.teams.find((t) => t.homeAway === "home")?.statistics || summary.boxscore.teams[0]?.statistics || [];
+        const aStats = summary.boxscore.teams.find((t) => t.homeAway === "away")?.statistics || summary.boxscore.teams[1]?.statistics || [];
+        const hPoss = getStatValue(hStats, "possessionPct", match.stats.possession.home);
+        const aPoss = getStatValue(aStats, "possessionPct", Math.max(0, 100 - hPoss));
+        patch.stats = {
+          ...match.stats,
+          possession: { home: hPoss, away: aPoss },
+          shots: { home: getStatValue(hStats, "totalShots", match.stats.shots.home), away: getStatValue(aStats, "totalShots", match.stats.shots.away) },
+          shotsOnTarget: { home: getStatValue(hStats, "shotsOnTarget", match.stats.shotsOnTarget.home), away: getStatValue(aStats, "shotsOnTarget", match.stats.shotsOnTarget.away) },
+          corners: { home: getStatValue(hStats, "wonCorners", match.stats.corners.home), away: getStatValue(aStats, "wonCorners", match.stats.corners.away) },
+          fouls: { home: getStatValue(hStats, "foulsCommitted", match.stats.fouls.home), away: getStatValue(aStats, "foulsCommitted", match.stats.fouls.away) },
+        };
+      }
+
+      // 5. Real ESPN Playable Video Stream (.m3u8 / .mp4) & Highlights
+      if (Array.isArray(summary.videos) && summary.videos.length > 0) {
+        const videoCandidates = [];
+        for (const v of summary.videos) {
+          videoCandidates.push(
+            v?.links?.source?.HLS?.href,
+            v?.links?.source?.HD?.href,
+            v?.links?.source?.full?.href,
+            v?.links?.source?.href,
+            v?.links?.mobile?.streaming?.href,
+            v?.links?.mobile?.source?.href
+          );
+        }
+        const directStream = pickPlayableStreamUrl(videoCandidates);
+        if (directStream) {
+          patch.streamUrl = directStream;
+          patch.highlightsUrl = directStream;
+          patch.hasDirectApiStream = true;
+          patch.streamProvider = directStream.includes(".m3u8") ? "HLS" : "MP4";
+        } else {
+          const webVid = summary.videos[0]?.links?.web?.href;
+          if (webVid && String(webVid).startsWith("https://")) {
+            patch.highlightsUrl = webVid;
+          }
+        }
+      }
+
+      espnSummaryCache.set(espnEventId, { patch, fetchedAt: Date.now() });
+      return { ...match, ...patch };
+    } catch {
+      // try next path
     }
   }
-  return [];
+  return match;
 }
 
-async function getEspnFirstMatches(force = false) {
-  // 1. Always try ESPN first
-  const espnResult = await fetchEspnScoreboardMatches(force);
-  if (espnResult.matches.length > 0) {
-    return { matches: espnResult.matches, source: "ESPN" };
+async function fetchSportMonksMatches(force = false) {
+  const now = Date.now();
+  if (!force && sportMonksCache.fetchedAt > 0 && now - sportMonksCache.fetchedAt < EXTRA_PROVIDERS_TTL_MS) {
+    return sportMonksCache.data;
+  }
+  if (sportMonksCache.inFlight) return sportMonksCache.inFlight;
+  const token = extractSportMonksToken();
+  if (!token) return [];
+
+  const today = new Date().toISOString().split("T")[0];
+  const urls = [
+    `https://api.sportmonks.com/v3/football/livescores/inplay?api_token=${encodeURIComponent(token)}&include=participants;league;scores;state;venue;events.type`,
+    `https://api.sportmonks.com/v3/football/fixtures/date/${today}?api_token=${encodeURIComponent(token)}&include=participants;league;scores;state;venue`,
+  ];
+
+  const mapped = [];
+  const seen = new Set();
+
+  sportMonksCache.inFlight = (async () => {
+    try {
+      const responses = await Promise.allSettled(
+        urls.map((u) => fetch(u, { signal: AbortSignal.timeout(6500) }).then((r) => (r.ok ? r.json() : null)))
+      );
+
+  responses.forEach((res, resIdx) => {
+    if (res.status !== "fulfilled" || !Array.isArray(res.value?.data)) return;
+    res.value.data.forEach((item, idx) => {
+      if (!item?.id || seen.has(item.id)) return;
+      seen.add(item.id);
+      const participants = Array.isArray(item.participants) ? item.participants : [];
+      const homePart = participants.find((p) => p.meta?.location === "home") || participants[0] || {};
+      const awayPart = participants.find((p) => p.meta?.location === "away") || participants[1] || {};
+      const scores = Array.isArray(item.scores) ? item.scores : [];
+      const currentScores = scores.filter((s) => s.description === "CURRENT" || s.type_id === 1525);
+      const homeScoreObj = currentScores.find((s) => s.score?.participant === "home") || scores.find((s) => s.score?.participant === "home");
+      const awayScoreObj = currentScores.find((s) => s.score?.participant === "away") || scores.find((s) => s.score?.participant === "away");
+      const stateName = String(item.state?.developer_name || item.state?.short_name || "").toUpperCase();
+      let statusStr = MatchStatus.UPCOMING;
+      if (resIdx === 0 || ["INPLAY_1ST_HALF", "INPLAY_2ND_HALF", "HT", "LIVE", "INPLAY_ET"].includes(stateName)) {
+        statusStr = MatchStatus.LIVE;
+      } else if (["FT", "AET", "FT_PEN", "FINISHED"].includes(stateName)) {
+        statusStr = MatchStatus.FINISHED;
+      }
+
+      const rawEvents = Array.isArray(item.events) ? item.events : [];
+      const events = rawEvents.slice(0, 15).map((ev, eIdx) => {
+        const typeText = String(ev.type?.developer_name || ev.type?.name || "").toUpperCase();
+        const evType = typeText.includes("GOAL")
+          ? "GOAL"
+          : typeText.includes("RED")
+            ? "RED_CARD"
+            : typeText.includes("YELLOW")
+              ? "YELLOW_CARD"
+              : "SUBSTITUTION";
+        return {
+          id: `sm-ev-${item.id}-${eIdx}`,
+          minute: Number(ev.minute || 45),
+          type: evType,
+          player: ev.player_name || "Player",
+          detail: ev.addition || ev.type?.name || "Match event",
+          team: Number(ev.participant_id) === Number(awayPart.id) ? "away" : "home",
+        };
+      });
+
+      const transponder = streamTransponders[(mapped.length + idx) % streamTransponders.length];
+      const startParts = String(item.starting_at || "").split(" ");
+      const directSmStream = pickPlayableStreamUrl([item.stream_url, item.video_url, item.highlights_url]);
+      mapped.push({
+        id: `sm-${item.id}`,
+        league: item.league?.name || "SportMonks v3 Live Football",
+        homeTeam: homePart.name || item.name?.split(" vs ")[0] || "Home Club",
+        homeLogo: homePart.image_path || "",
+        awayTeam: awayPart.name || item.name?.split(" vs ")[1] || "Away Club",
+        awayLogo: awayPart.image_path || "",
+        homeScore: Number(homeScoreObj?.score?.goals ?? 0),
+        awayScore: Number(awayScoreObj?.score?.goals ?? 0),
+        status: statusStr,
+        minute: statusStr === MatchStatus.LIVE ? Number(item.periods?.[0]?.minutes || 45) : undefined,
+        date: startParts[0] || today,
+        time: startParts[1]?.substring(0, 5) || "18:00",
+        venue: item.venue?.name || "SportMonks v3 Arena",
+        streamProvider: directSmStream ? (directSmStream.includes(".m3u8") ? "HLS" : "MP4") : transponder?.protocol || "HLS",
+        streamUrl: directSmStream || transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+        hasDirectApiStream: Boolean(directSmStream),
+        highlightsUrl: directSmStream || "",
+        events,
+        stats: {
+          possession: { home: 50, away: 50 },
+          shots: { home: 8, away: 7 },
+          shotsOnTarget: { home: 3, away: 3 },
+          xG: { home: 1.05, away: 0.92 },
+          corners: { home: 4, away: 3 },
+          fouls: { home: 9, away: 10 },
+          saves: { home: 2, away: 2 },
+          yellowCards: { home: events.filter((e) => e.team === "home" && e.type === "YELLOW_CARD").length, away: events.filter((e) => e.team === "away" && e.type === "YELLOW_CARD").length },
+          redCards: { home: events.filter((e) => e.team === "home" && e.type === "RED_CARD").length, away: events.filter((e) => e.team === "away" && e.type === "RED_CARD").length },
+        },
+        commentary:
+          events.length > 0
+            ? events.map((e) => ({ minute: e.minute, text: `${e.type}: ${e.player} (${e.detail})`, type: e.type === "GOAL" ? "GOAL" : "INFO" }))
+            : [{ minute: 0, text: `SportMonks v3 telemetry active (${item.league?.name || "Football"}).`, type: "INFO" }],
+        lineups: {
+          home: { formation: "4-3-3", startingXI: [], substitutes: [] },
+          away: { formation: "4-2-3-1", startingXI: [], substitutes: [] },
+        },
+        dataSource: "SportMonks v3",
+      });
+    });
+  });
+
+      if (mapped.length > 0) {
+        sportMonksCache.data = sortMatchesLiveFirst(mapped);
+      }
+      sportMonksCache.fetchedAt = Date.now();
+    } catch {
+      sportMonksCache.fetchedAt = Date.now();
+    } finally {
+      sportMonksCache.inFlight = null;
+    }
+    return sportMonksCache.data;
+  })();
+
+  return sportMonksCache.inFlight;
+}
+
+async function fetchRapidApiMatches(force = false) {
+  const now = Date.now();
+  if (!force && rapidApiCache.fetchedAt > 0 && now - rapidApiCache.fetchedAt < EXTRA_PROVIDERS_TTL_MS) {
+    return rapidApiCache.data;
+  }
+  if (!force && rapidApiCache.cooldownUntil > now) {
+    return rapidApiCache.data;
+  }
+  if (rapidApiCache.inFlight) return rapidApiCache.inFlight;
+
+  const { keys, host } = getRapidApiCredentials();
+  if (keys.length === 0) return [];
+
+  const todayYmd = new Date().toISOString().split("T")[0];
+  const todayCompact = todayYmd.replace(/-/g, "");
+  const isFreeLiveHost = host.includes("free-api-live-football-data");
+
+  rapidApiCache.inFlight = (async () => {
+    try {
+      let hadTimeoutOrNetworkFailure = false;
+
+      for (const apiKey of keys) {
+        const endpoints = isFreeLiveHost
+          ? [
+              `https://${host}/football-current-live`,
+              `https://${host}/football-get-all-matches-by-date?date=${todayCompact}`,
+            ]
+          : [
+              `https://${host}/v3/fixtures?live=all`,
+              `https://${host}/v3/fixtures?date=${todayYmd}`,
+            ];
+
+        const results = await Promise.allSettled(
+          endpoints.map((epUrl) =>
+            fetch(epUrl, {
+              signal: AbortSignal.timeout(8000),
+              headers: {
+                "x-rapidapi-key": apiKey,
+                "x-rapidapi-host": host,
+              },
+            }).then(async (r) => (r.ok ? r.json() : null))
+          )
+        );
+
+        const mapped = [];
+        const seenIds = new Set();
+
+        for (const res of results) {
+          if (res.status !== "fulfilled") {
+            hadTimeoutOrNetworkFailure = true;
+            continue;
+          }
+          const data = res.value;
+          if (!data) continue;
+
+          // Schema A: free-api-live-football-data.p.rapidapi.com
+          const freeList = data?.response?.live || data?.response?.matches || data?.matches;
+          if (Array.isArray(freeList) && freeList.length > 0 && (freeList[0]?.home || freeList[0]?.homeName)) {
+            freeList.slice(0, 40).forEach((item, idx) => {
+              const id = `rapid-${item.id || idx}`;
+              if (seenIds.has(id)) return;
+              seenIds.add(id);
+              const transponder = streamTransponders[idx % streamTransponders.length];
+              const isFinished = Boolean(item.status?.finished);
+              const isStarted = Boolean(item.status?.started);
+              const statusStr = isFinished ? MatchStatus.FINISHED : isStarted ? MatchStatus.LIVE : MatchStatus.UPCOMING;
+              const directUrl = pickPlayableStreamUrl([item.streamUrl, item.videoUrl, item.liveStreamUrl]);
+              mapped.push({
+                id,
+                league: item.leagueName || `League ${item.leagueId || "Global"}`,
+                homeTeam: item.home?.name || item.homeName || "Home",
+                homeLogo: item.home?.logo || "",
+                awayTeam: item.away?.name || item.awayName || "Away",
+                awayLogo: item.away?.logo || "",
+                homeScore: Number(item.home?.score ?? item.homeScore ?? 0),
+                awayScore: Number(item.away?.score ?? item.awayScore ?? 0),
+                status: statusStr,
+                minute: statusStr === MatchStatus.LIVE ? parseInt(String(item.status?.liveTime?.short || "45"), 10) || 45 : undefined,
+                date: todayYmd,
+                time: String(item.time || "").slice(11, 16) || "19:00",
+                venue: "RapidAPI Live Stadium",
+                streamProvider: directUrl ? (directUrl.includes(".m3u8") ? "HLS" : "MP4") : transponder?.protocol || "HLS",
+                streamUrl: directUrl || transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                hasDirectApiStream: Boolean(directUrl),
+                highlightsUrl: directUrl || "",
+                events: [],
+                stats: {
+                  possession: { home: 50, away: 50 },
+                  shots: { home: 9, away: 8 },
+                  shotsOnTarget: { home: 4, away: 3 },
+                  xG: { home: 1.1, away: 1.0 },
+                  corners: { home: 4, away: 4 },
+                  fouls: { home: 10, away: 10 },
+                  saves: { home: 2, away: 3 },
+                  yellowCards: { home: 1, away: 1 },
+                  redCards: { home: 0, away: 0 },
+                },
+                commentary: [{ minute: 45, text: `Live feed from ${host} (${item.status?.reason?.short || statusStr}).`, type: "INFO" }],
+                lineups: { home: { formation: "4-3-3", startingXI: [], substitutes: [] }, away: { formation: "4-3-3", startingXI: [], substitutes: [] } },
+                dataSource: "RapidAPI",
+              });
+            });
+          }
+
+          // Schema B: api-football-v1.p.rapidapi.com v3
+          if (Array.isArray(data.response) && data.response.length > 0 && data.response[0]?.fixture) {
+            data.response.slice(0, 40).forEach((item, idx) => {
+              const id = "apiftb-" + item.fixture.id;
+              if (seenIds.has(id)) return;
+              seenIds.add(id);
+              const short = String(item.fixture?.status?.short || "NS").toUpperCase();
+              const statusStr = ["FT", "AET", "PEN"].includes(short)
+                ? MatchStatus.FINISHED
+                : ["1H", "2H", "HT", "ET", "P", "LIVE"].includes(short)
+                  ? MatchStatus.LIVE
+                  : MatchStatus.UPCOMING;
+              const transponder = streamTransponders[idx % streamTransponders.length];
+              const directUrl = pickPlayableStreamUrl([item.fixture?.streamUrl, item.streamUrl]);
+              mapped.push({
+                id,
+                league: item.league?.name || "API-Football",
+                homeTeam: item.teams?.home?.name || "Home",
+                homeLogo: item.teams?.home?.logo || "",
+                awayTeam: item.teams?.away?.name || "Away",
+                awayLogo: item.teams?.away?.logo || "",
+                homeScore: item.goals?.home ?? 0,
+                awayScore: item.goals?.away ?? 0,
+                status: statusStr,
+                minute: statusStr === MatchStatus.LIVE ? (item.fixture.status.elapsed ?? 45) : undefined,
+                date: item.fixture.date?.split("T")[0] || todayYmd,
+                time: item.fixture.date?.split("T")[1]?.substring(0, 5) || "20:00",
+                venue: item.fixture.venue?.name || "RapidAPI Arena",
+                streamProvider: directUrl ? (directUrl.includes(".m3u8") ? "HLS" : "MP4") : transponder?.protocol || "HLS",
+                streamUrl: directUrl || transponder?.streamUrl || "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                hasDirectApiStream: Boolean(directUrl),
+                highlightsUrl: directUrl || "",
+                events: [],
+                stats: {
+                  possession: { home: 50, away: 50 },
+                  shots: { home: 10, away: 10 },
+                  shotsOnTarget: { home: 4, away: 4 },
+                  xG: { home: 1.1, away: 1.1 },
+                  corners: { home: 5, away: 5 },
+                  fouls: { home: 10, away: 10 },
+                  saves: { home: 3, away: 3 },
+                  yellowCards: { home: 1, away: 1 },
+                  redCards: { home: 0, away: 0 },
+                },
+                commentary: [{ minute: item.fixture.status.elapsed || 45, text: `Live feed from RapidAPI (${item.league?.name || "League"}).`, type: "INFO" }],
+                lineups: { home: { formation: "4-3-3", startingXI: [], substitutes: [] }, away: { formation: "4-3-3", startingXI: [], substitutes: [] } },
+                dataSource: "RapidAPI",
+              });
+            });
+          }
+        }
+
+        if (mapped.length > 0) {
+          rapidApiCache.data = sortMatchesLiveFirst(mapped);
+          rapidApiCache.fetchedAt = Date.now();
+          rapidApiCache.cooldownUntil = 0;
+          return rapidApiCache.data;
+        }
+      }
+
+      rapidApiCache.fetchedAt = Date.now();
+      if (hadTimeoutOrNetworkFailure) {
+        rapidApiCache.cooldownUntil = Date.now() + PROVIDER_RETRY_COOLDOWN_MS;
+      }
+      return rapidApiCache.data;
+    } catch {
+      rapidApiCache.fetchedAt = Date.now();
+      rapidApiCache.cooldownUntil = Date.now() + PROVIDER_RETRY_COOLDOWN_MS;
+      return rapidApiCache.data;
+    } finally {
+      rapidApiCache.inFlight = null;
+    }
+  })();
+
+  return rapidApiCache.inFlight;
+}
+
+function normalizeMatchTeamKey(home, away) {
+  const clean = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return `${clean(home)}__${clean(away)}`;
+}
+
+function dedupeApiMatches(apiMatches = [], apiLabel = "ESPN", { liveOnly = false } = {}) {
+  const seenIds = new Set();
+  const seenPairs = new Set();
+
+  const sortedInput = sortMatchesLiveFirst(Array.isArray(apiMatches) ? apiMatches : []);
+  const cleanList = [];
+
+  for (const m of sortedInput) {
+    if (!m || !m.homeTeam || !m.awayTeam) continue;
+    const pairKey = normalizeMatchTeamKey(m.homeTeam, m.awayTeam);
+    if (seenIds.has(m.id) || seenPairs.has(pairKey)) continue;
+    seenIds.add(m.id);
+    seenPairs.add(pairKey);
+    cleanList.push({
+      ...m,
+      dataSource: m.dataSource || apiLabel,
+    });
   }
 
-  // 2. Fall back to previously cached ESPN matches if fresh fetch failed transiently
-  if (espnMatchesCache.data.length > 0) {
-    return {
-      matches: espnMatchesCache.data.map((m) => ({ ...m, dataSource: "ESPN (Cached)" })),
-      source: "ESPN (Cached)",
-    };
+  const ordered = sortMatchesLiveFirst(cleanList);
+  if (liveOnly) {
+    return ordered.filter((m) => m.status === MatchStatus.LIVE);
   }
 
-  // 3. Secondary provider fallback: RapidAPI
-  const rapidMatches = await fetchRapidApiMatches();
-  if (rapidMatches.length > 0) {
-    return { matches: rapidMatches, source: "RapidAPI (Fallback)" };
-  }
+  // Keep all LIVE + UPCOMING (up to 40) + up to 12 FINISHED with video highlights/recent finals so live games stay prominent
+  const live = ordered.filter((m) => m.status === MatchStatus.LIVE);
+  const upcoming = ordered.filter((m) => m.status === MatchStatus.UPCOMING).slice(0, 40);
+  const finished = ordered
+    .filter((m) => m.status === MatchStatus.FINISHED)
+    .sort((a, b) => (b.hasDirectApiStream ? 1 : 0) - (a.hasDirectApiStream ? 1 : 0))
+    .slice(0, 12);
 
-  // 4. Tertiary fallback: SportMonks / Local curated matches
+  return [...live, ...upcoming, ...finished];
+}
+
+async function getAllIntegratedMatches(force = false, liveOnly = false) {
+  const [espnRes, smRes, rapidRes] = await Promise.allSettled([
+    fetchEspnScoreboardMatches(force),
+    fetchSportMonksMatches(force),
+    fetchRapidApiMatches(force),
+  ]);
+
+  const espnList = espnRes.status === "fulfilled" ? espnRes.value.matches : [];
+  const smList = smRes.status === "fulfilled" ? smRes.value : [];
+  const rapidList = rapidRes.status === "fulfilled" ? rapidRes.value : [];
+
+  const combinedApi = [...espnList, ...smList, ...rapidList];
+  const activeProviders = [];
+  if (espnList.length > 0) activeProviders.push("ESPN");
+  if (smList.length > 0) activeProviders.push("SportMonks v3");
+  if (rapidList.length > 0) activeProviders.push("RapidAPI");
+
+  const merged = dedupeApiMatches(combinedApi, activeProviders.join(" + ") || "ESPN + SportMonks v3 + RapidAPI", { liveOnly });
+  if (merged.length > 0) {
+    syncAdSLiveTvMatchesIntoSportsbook(merged);
+  }
   return {
-    matches: serverMatches.map((m) => ({ ...m, dataSource: "SportMonks (Fallback)" })),
-    source: "SportMonks (Fallback)",
+    matches: merged,
+    source: activeProviders.length > 0 ? activeProviders.join(" + ") : "ESPN + SportMonks v3 + RapidAPI (0 events)",
+  };
+}
+
+async function getEspnFirstMatches(force = false, liveOnly = false) {
+  const espnResult = await fetchEspnScoreboardMatches(force);
+  const baseList = espnResult.matches.length > 0 ? espnResult.matches : espnMatchesCache.data;
+  const deduped = dedupeApiMatches(baseList, "ESPN", { liveOnly });
+  if (deduped.length > 0) {
+    syncAdSLiveTvMatchesIntoSportsbook(deduped);
+  }
+  return {
+    matches: deduped,
+    source: espnResult.matches.length > 0 ? "ESPN Live" : espnMatchesCache.data.length > 0 ? "ESPN (Cached)" : "ESPN (0 events)",
   };
 }
 
 function findMatchById(matchId) {
   return (
     espnMatchesCache.data.find((m) => m.id === matchId) ||
-    serverMatches.find((m) => m.id === matchId) ||
+    sportMonksCache.data.find((m) => m.id === matchId) ||
+    rapidApiCache.data.find((m) => m.id === matchId) ||
     null
   );
 }
 
-// --- MATCHES & LIVE CENTER ROUTES (ESPN-FIRST BY DEFAULT) ---
+// --- MATCHES & LIVE CENTER ROUTES (ESPN + SPORTMONKS v3 + RAPIDAPI ONLY) ---
 app.get("/api/matches", async (req, res) => {
   const force = req.query.force === "true";
-  const provider = String(req.query.provider || "espn").toLowerCase();
-  if (provider === "local") {
-    res.setHeader("X-Data-Source", "SportMonks");
-    return res.json(serverMatches.map((m) => ({ ...m, dataSource: "SportMonks" })));
+  const liveOnly = req.query.liveOnly === "true";
+  const provider = String(req.query.provider || "all").toLowerCase();
+
+  if (provider === "local" || provider === "sportmonks") {
+    const smMatches = await fetchSportMonksMatches(force);
+    const cleaned = dedupeApiMatches(smMatches, "SportMonks v3", { liveOnly });
+    res.setHeader("X-Data-Source", smMatches.length > 0 ? "SportMonks v3" : "SportMonks v3 (0 matches)");
+    return res.json(cleaned);
   }
-  const { matches, source } = await getEspnFirstMatches(force);
+  if (provider === "api-football" || provider === "rapidapi") {
+    const rapidMatches = await fetchRapidApiMatches(force);
+    const cleaned = dedupeApiMatches(rapidMatches, "RapidAPI", { liveOnly });
+    res.setHeader("X-Data-Source", rapidMatches.length > 0 ? "RapidAPI Live" : "RapidAPI (0 matches)");
+    return res.json(cleaned);
+  }
+  if (provider === "espn") {
+    const { matches, source } = await getEspnFirstMatches(force, liveOnly);
+    res.setHeader("X-Data-Source", source);
+    return res.json(matches);
+  }
+
+  const { matches, source } = await getAllIntegratedMatches(force, liveOnly);
   res.setHeader("X-Data-Source", source);
   res.json(matches);
 });
 
-app.get("/api/matches/:id", (req, res) => {
-  const match = findMatchById(req.params.id);
+app.get("/api/matches/:id", async (req, res) => {
+  let match = findMatchById(req.params.id);
   if (!match) return res.status(404).json({ error: "Match not found" });
+  if (String(match.id).startsWith("espn-")) {
+    match = await enrichMatchFromEspnSummary(match);
+  }
   res.json(match);
 });
 
@@ -1456,146 +1995,6 @@ app.post("/api/matches/:id/goal", (req, res) => {
   res.json({ success: true, match });
 });
 
-// --- AI TRAILER ROUTES ---
-app.post("/api/matches/:id/trailer", async (req, res) => {
-  const match = findMatchById(req.params.id);
-  if (!match) return res.status(404).json({ error: "Match not found" });
-  if (match.trailer) return res.json({ success: true, trailer: match.trailer });
-
-  let trailer = null;
-  if (ai) {
-    try {
-      const prompt = `Create a 4-scene theatrical match preview trailer for ${match.homeTeam} vs ${match.awayTeam} in ${match.league}. Return ONLY raw JSON with fields: title, narrative, music, scenes (4 items with title, description, imageKeyword).`;
-      const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
-      const cleaned = (response.text || "").replace(/```json/gi, "").replace(/```/g, "").trim();
-      const parsed = JSON.parse(cleaned);
-      if (parsed.title && Array.isArray(parsed.scenes) && parsed.scenes.length >= 4) {
-        const imgs = [
-          "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop",
-          "https://images.unsplash.com/photo-1540747737956-378724044432?w=800&fit=crop",
-          "https://images.unsplash.com/photo-1518063319789-7217e6706b04?w=800&fit=crop",
-          "https://images.unsplash.com/photo-1431324155629-1a6edd1d141d?w=800&fit=crop",
-        ];
-        trailer = {
-          id: "t-" + match.id,
-          title: parsed.title,
-          narrative: parsed.narrative || "The buildup is intense as fixtures approach.",
-          music: parsed.music || "Synthesised Arena Beats",
-          scenes: parsed.scenes.slice(0, 4).map((sc, idx) => ({
-            time: idx * 5,
-            title: sc.title,
-            description: sc.description,
-            image: imgs[idx % imgs.length],
-          })),
-        };
-      }
-    } catch (err) {
-      console.warn("Trailer AI fallback:", err?.message || err);
-    }
-  }
-
-  if (!trailer) {
-    trailer = {
-      id: "t-" + match.id,
-      title: `${match.homeTeam} vs ${match.awayTeam} - Tactical Trailer`,
-      narrative: `High-stakes clash in ${match.league} at ${match.venue}.`,
-      music: "Cosmic Orchestral Overdrive",
-      scenes: [
-        { time: 0, title: "The Colossus Arena", description: `Fans gather at ${match.venue} for ${match.league} glory.`, image: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop" },
-        { time: 5, title: "Style Clash", description: `${match.homeTeam} vs ${match.awayTeam} tactical battle.`, image: "https://images.unsplash.com/photo-1540747737956-378724044432?w=800&fit=crop" },
-        { time: 10, title: "Key Pitch Battles", description: "Star forwards face elite defensive lines.", image: "https://images.unsplash.com/photo-1518063319789-7217e6706b04?w=800&fit=crop" },
-        { time: 15, title: "Final Verdict", description: "Watch live in Ultra HD on AdSLiveTv.", image: "https://images.unsplash.com/photo-1431324155629-1a6edd1d141d?w=800&fit=crop" },
-      ],
-    };
-  }
-
-  match.trailer = trailer;
-  res.json({ success: true, trailer });
-});
-
-app.post("/api/ai/generate-trailer", async (req, res) => {
-  const { matchId } = req.body || {};
-  const match = findMatchById(matchId) || espnMatchesCache.data[0] || serverMatches[0];
-  if (!match) return res.status(404).json({ error: "Match not found" });
-
-  let trailer = null;
-  if (ai) {
-    try {
-      const prompt = `Create a 3-scene cinematic match preview trailer (Intro, Tension Build, Climax) for ${match.homeTeam} vs ${match.awayTeam} in ${match.league} at ${match.venue}. Return ONLY valid JSON with title, narrative, music, scenes (3 objects with stage, title, description, audioCue, cameraMove, voiceoverScript).`;
-      const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
-      const cleaned = (response.text || "").replace(/```json/gi, "").replace(/```/g, "").trim();
-      const parsed = JSON.parse(cleaned);
-      if (parsed.title && Array.isArray(parsed.scenes) && parsed.scenes.length >= 3) {
-        const imgs = [
-          "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop",
-          "https://images.unsplash.com/photo-1540747737956-378724044432?w=800&fit=crop",
-          "https://images.unsplash.com/photo-1431324155629-1a6edd1d141d?w=800&fit=crop",
-        ];
-        trailer = {
-          id: "ai-tr-" + match.id,
-          title: parsed.title,
-          narrative: parsed.narrative || `Matchday spotlight on ${match.homeTeam} vs ${match.awayTeam}.`,
-          music: parsed.music || "Stadium Horizon Synth",
-          scenes: parsed.scenes.slice(0, 3).map((sc, idx) => ({
-            time: idx * 6,
-            stage: sc.stage || (idx === 0 ? "Intro" : idx === 1 ? "Tension Build" : "Climax"),
-            title: sc.title,
-            description: sc.description,
-            audioCue: sc.audioCue || "Deep sub-bass pulse + crowd roar swell",
-            cameraMove: sc.cameraMove || "Slow aerial drone sweep",
-            voiceoverScript: sc.voiceoverScript || sc.description,
-            image: imgs[idx % imgs.length],
-          })),
-        };
-      }
-    } catch (err) {
-      console.warn("AI 3-scene trailer fallback active:", err?.message || err);
-    }
-  }
-
-  if (!trailer) {
-    trailer = {
-      id: "ai-tr-" + match.id,
-      title: `${match.homeTeam} vs ${match.awayTeam}: Champions Broadcast Preview`,
-      narrative: `Ninety minutes of elite tactical warfare awaits under the floodlights of ${match.venue}.`,
-      music: "Apex Arena Orchestral Synth",
-      scenes: [
-        {
-          time: 0,
-          stage: "Intro",
-          title: `Floodlights Over ${match.venue}`,
-          description: `Supporters fill every tier as ${match.homeTeam} and ${match.awayTeam} prepare for kickoff in ${match.league}.`,
-          audioCue: "Low orchestral cello drone with distant stadium chant",
-          cameraMove: "Sweeping crane descent over pitch center circle",
-          voiceoverScript: `Tonight at ${match.venue}, reputations are forged under the lights.`,
-          image: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop",
-        },
-        {
-          time: 6,
-          stage: "Tension Build",
-          title: "Tactical Chessboard & High-Press Duel",
-          description: "Midfield generals lock down half-spaces while wingers sprint behind high defensive lines.",
-          audioCue: "Rising percussive heartbeat snare & synth arpeggio",
-          cameraMove: "Rapid dolly zoom onto player tunnel & tactical board",
-          voiceoverScript: "Every duel in transition could tilt the balance between glory and heartbreak.",
-          image: "https://images.unsplash.com/photo-1540747737956-378724044432?w=800&fit=crop",
-        },
-        {
-          time: 12,
-          stage: "Climax",
-          title: "Moment of Glory",
-          description: `Stoppage time tension—one decisive strike decides the fate of ${match.league}.`,
-          audioCue: "Full brass crescendo + thunderous crowd eruption",
-          cameraMove: "Slow-motion 120fps tracking shot behind the goal net",
-          voiceoverScript: `${match.homeTeam} versus ${match.awayTeam}. Watch every second live on AdSLiveTv.`,
-          image: "https://images.unsplash.com/photo-1431324155629-1a6edd1d141d?w=800&fit=crop",
-        },
-      ],
-    };
-  }
-
-  res.json({ success: true, trailer });
-});
 
 // --- STREAM TRANSPONDERS & SSRF-SAFE VALIDATOR ---
 app.get("/api/streams/transponders", (_req, res) => {
@@ -1894,10 +2293,48 @@ app.post("/api/payments/create-checkout", (req, res) => {
   });
 });
 
+async function fetchEspnLiveNews() {
+  const now = Date.now();
+  if (espnNewsCache.data.length > 0 && now - espnNewsCache.fetchedAt < 300000) {
+    return espnNewsCache.data;
+  }
+  try {
+    const r = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/all/news", {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) return [];
+    const json = await r.json();
+    const articles = (json.articles || []).slice(0, 12).map((a, idx) => ({
+      id: `espn-news-${a.id || idx}`,
+      title: a.headline || "Global Football Headline",
+      description: a.description || "Breaking live coverage from ESPN FC.",
+      content: `${a.description || ""}\n\nPublished by ESPN FC (${a.links?.web?.href || "espn.com/soccer"}).`.trim(),
+      image: a.images?.[0]?.url || "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop",
+      source: "ESPN FC Live",
+      date: (a.published || "").split("T")[0] || new Date().toISOString().split("T")[0],
+      category: a.categories?.[0]?.description || "Breaking",
+      url: a.links?.web?.href || "https://www.espn.com/soccer",
+    }));
+    if (articles.length > 0) {
+      espnNewsCache.data = articles;
+      espnNewsCache.fetchedAt = Date.now();
+    }
+    return articles;
+  } catch {
+    return [];
+  }
+}
+
 // --- WORLD CUP, NEWS, POLLS, AFFILIATES ---
 app.get("/api/worldcup/groups", (_req, res) => res.json(mockWorldCupGroups));
 app.get("/api/worldcup/bracket", (_req, res) => res.json(mockBracket));
-app.get("/api/news", (_req, res) => res.json(serverNews));
+app.get("/api/news", async (_req, res) => {
+  const liveNews = await fetchEspnLiveNews();
+  if (liveNews.length > 0) {
+    return res.json([...liveNews, ...serverNews]);
+  }
+  res.json(serverNews);
+});
 app.get("/api/affiliates", (_req, res) => res.json(mockAffiliates));
 
 app.post("/api/affiliates/:id/click", (req, res) => {
@@ -2203,92 +2640,76 @@ async function handleGroundedSchedules(req, res) {
 app.post("/api/gemini/soccer-schedules", handleGroundedSchedules);
 app.post("/api/ai/schedules-grounded", handleGroundedSchedules);
 
-// --- EXTERNAL SPORTS FEEDS (ESPN-FIRST + RAPIDAPI + SPORTMONKS FALLBACK) ---
-app.get("/api/external/matches", async (req, res) => {
-  const provider = String(req.query.provider || "espn").toLowerCase();
-  const force = req.query.force === "true";
+// --- EXTERNAL SPORTS FEEDS (STRICTLY ESPN + SPORTMONKS v3 + RAPIDAPI) ---
+app.get("/api/external/providers-status", (_req, res) => {
+  const smToken = extractSportMonksToken();
+  const { keys: rapidKeys, host: rapidHost } = getRapidApiCredentials();
+  res.json({
+    espn: { active: true, mode: "ESPN Live Scoreboard + Streams + Summary + Standings" },
+    sportmonks: { active: Boolean(smToken), mode: smToken ? "SportMonks v3 In-Play + Fixtures" : "Not configured (add SPORTMONKS_TOKEN)" },
+    rapidapi: { active: rapidKeys.length > 0, mode: rapidKeys.length > 0 ? `RapidAPI (${rapidHost})` : "Not configured (add RAPIDAPI_KEY)" },
+  });
+});
 
-  if (provider === "espn") {
-    const { matches, source } = await getEspnFirstMatches(force);
+app.get("/api/external/matches", async (req, res) => {
+  const provider = String(req.query.provider || "all").toLowerCase();
+  const force = req.query.force === "true";
+  const liveOnly = req.query.liveOnly === "true";
+
+  if (provider === "all") {
+    const { matches, source } = await getAllIntegratedMatches(force, liveOnly);
     res.setHeader("X-Data-Source", source);
     return res.json(matches);
   }
 
-  if (provider === "api-football") {
-    const rapidMatches = await fetchRapidApiMatches();
-    if (rapidMatches.length > 0) {
-      res.setHeader("X-Data-Source", "RapidAPI");
-      return res.json(rapidMatches);
-    }
-
-    res.setHeader("X-Data-Source", "RapidAPI (Demo Fallback)");
-    return res.json([
-      {
-        id: "ftb-1",
-        league: "Serie A - Italy (API-Football Live)",
-        homeTeam: "Juventus",
-        homeLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
-        awayTeam: "Roma",
-        awayLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
-        homeScore: 1,
-        awayScore: 0,
-        status: MatchStatus.LIVE,
-        minute: 61,
-        date: new Date().toISOString().split("T")[0],
-        time: "19:45",
-        venue: "Allianz Stadium, Torino",
-        streamProvider: "HLS",
-        streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-        events: [{ id: "fe1", minute: 34, type: "GOAL", player: "Dušan Vlahović", detail: "Left-foot volley", team: "home" }],
-        stats: {
-          possession: { home: 48, away: 52 },
-          shots: { home: 11, away: 9 },
-          shotsOnTarget: { home: 5, away: 2 },
-          xG: { home: 1.25, away: 0.85 },
-          corners: { home: 6, away: 4 },
-          fouls: { home: 14, away: 12 },
-          saves: { home: 2, away: 4 },
-          yellowCards: { home: 1, away: 2 },
-          redCards: { home: 0, away: 0 },
-        },
-        commentary: [{ minute: 61, text: "Juventus defending their lead with an aggressive block.", type: "INFO" }],
-        lineups: {
-          home: { formation: "3-5-2", startingXI: [], substitutes: [] },
-          away: { formation: "4-3-3", startingXI: [], substitutes: [] },
-        },
-        dataSource: "RapidAPI (Fallback)",
-      },
-    ]);
+  if (provider === "espn") {
+    const { matches, source } = await getEspnFirstMatches(force, liveOnly);
+    res.setHeader("X-Data-Source", source);
+    return res.json(matches);
   }
 
-  res.setHeader("X-Data-Source", "SportMonks");
-  return res.json(serverMatches.map((m) => ({ ...m, dataSource: "SportMonks" })));
+  if (provider === "api-football" || provider === "rapidapi") {
+    const rapidMatches = await fetchRapidApiMatches(force);
+    const cleaned = dedupeApiMatches(rapidMatches, "RapidAPI", { liveOnly });
+    if (cleaned.length > 0) {
+      syncAdSLiveTvMatchesIntoSportsbook(cleaned);
+    }
+    res.setHeader("X-Data-Source", cleaned.length > 0 ? "RapidAPI Live" : "RapidAPI (0 live matches)");
+    return res.json(cleaned);
+  }
+
+  const smMatches = await fetchSportMonksMatches(force);
+  const cleaned = dedupeApiMatches(smMatches, "SportMonks v3", { liveOnly });
+  if (cleaned.length > 0) {
+    syncAdSLiveTvMatchesIntoSportsbook(cleaned);
+  }
+  res.setHeader("X-Data-Source", cleaned.length > 0 ? "SportMonks v3" : "SportMonks v3 (0 live matches)");
+  return res.json(cleaned);
 });
 
-app.get("/api/external/features", (req, res) => {
+app.get("/api/external/features", async (req, res) => {
   const provider = String(req.query.provider || "espn").toLowerCase();
+  const liveNews = await fetchEspnLiveNews();
+  if (liveNews.length > 0) {
+    return res.json(
+      liveNews.slice(0, 4).map((a) => ({
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        thumbnail: a.image,
+        url: a.url,
+        category: provider === "api-football" ? "RapidAPI + ESPN Feed" : provider === "local" ? "SportMonks + ESPN Feed" : "ESPN Live Editorial",
+      }))
+    );
+  }
   res.json([
     {
       id: "feat-1",
       title: provider === "espn" ? "ESPN Champions League Analytics Board" : "RapidAPI Champions League Analytics Board",
-      description:
-        provider === "espn"
-          ? "Go behind-the-scenes with ESPN experts breaking down Europe's top counter-attacking tactical setups."
-          : "RapidAPI integration parses live odds and predicted rosters across European leagues.",
+      description: "Live tactical setups, expected goals telemetry, and matchday updates.",
       thumbnail: "https://images.unsplash.com/photo-1540747737956-378724044432?w=600&h=400&fit=crop&q=80",
-      url: provider === "espn" ? "https://www.espn.com/soccer" : "https://api-football.com",
-      category: provider === "espn" ? "ESPN Exclusive" : "RapidAPI Stats Hub",
-    },
-    {
-      id: "feat-2",
-      title: provider === "espn" ? "ESPN FC Highlights: La Liga & EPL Deciders" : "API-Football Highlights: Serie A Goal Rush",
-      description:
-        provider === "espn"
-          ? "Catch clinical finishing clips and live telemetry analyzed on ESPN FC."
-          : "Automated highlights retrieval for top Italian Calcio fixtures.",
-      thumbnail: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&h=400&fit=crop&q=80",
-      url: provider === "espn" ? "https://www.espn.com/soccer" : "https://api-football.com",
-      category: provider === "espn" ? "ESPN Highlights" : "Live Video Bulletins",
+      url: "https://www.espn.com/soccer",
+      category: "Live Telemetry",
     },
   ]);
 });
@@ -2300,8 +2721,12 @@ async function fetchEspnLiveStandings() {
   }
 
   const targetLeagues = [
-    { slug: "eng.1", title: "ESPN FC Premier League Table" },
-    { slug: "esp.1", title: "ESPN FC Spanish La Liga Standings" },
+    { slug: "eng.1", title: "English Premier League Table" },
+    { slug: "esp.1", title: "Spanish La Liga Standings" },
+    { slug: "ita.1", title: "Italian Serie A Standings" },
+    { slug: "ger.1", title: "German Bundesliga Standings" },
+    { slug: "fra.1", title: "French Ligue 1 Standings" },
+    { slug: "uefa.champions", title: "UEFA Champions League Table" },
   ];
 
   const results = await Promise.allSettled(
@@ -2344,34 +2769,20 @@ async function fetchEspnLiveStandings() {
 }
 
 app.get("/api/external/leagues", async (req, res) => {
-  const provider = String(req.query.provider || "espn").toLowerCase();
-
-  if (provider === "espn") {
-    try {
-      const liveTables = await fetchEspnLiveStandings();
-      if (liveTables.length > 0) return res.json(liveTables);
-    } catch (err) {
-      console.warn("ESPN live standings fallback:", err?.message || err);
-    }
+  try {
+    const liveTables = await fetchEspnLiveStandings();
+    if (liveTables.length > 0) return res.json(liveTables);
+  } catch (err) {
+    console.warn("ESPN live standings fallback:", err?.message || err);
   }
 
+  const provider = String(req.query.provider || "espn").toLowerCase();
   res.json([
     {
-      leagueName: provider === "espn" ? "ESPN FC Premier League Table" : "RapidAPI European Premier League Table",
+      leagueName: provider === "espn" ? "ESPN FC Premier League Table" : "European Premier League Table",
       teams: [
-        { position: 1, teamName: "Manchester City", played: 38, won: 28, drawn: 7, lost: 3, points: 91, goalsFor: 96, goalsAgainst: 34, goalDifference: 62 },
-        { position: 2, teamName: "Arsenal", played: 38, won: 28, drawn: 5, lost: 5, points: 89, goalsFor: 91, goalsAgainst: 29, goalDifference: 62 },
-        { position: 3, teamName: "Liverpool", played: 38, won: 24, drawn: 10, lost: 4, points: 82, goalsFor: 86, goalsAgainst: 41, goalDifference: 45 },
-        { position: 4, teamName: "Aston Villa", played: 38, won: 20, drawn: 8, lost: 10, points: 68, goalsFor: 76, goalsAgainst: 61, goalDifference: 15 },
-      ],
-    },
-    {
-      leagueName: provider === "espn" ? "ESPN FC Spanish La Liga Standings" : "RapidAPI Spanish La Liga Standings",
-      teams: [
-        { position: 1, teamName: "Real Madrid", played: 38, won: 29, drawn: 8, lost: 1, points: 95, goalsFor: 87, goalsAgainst: 26, goalDifference: 61 },
-        { position: 2, teamName: "Barcelona", played: 38, won: 26, drawn: 7, lost: 5, points: 85, goalsFor: 79, goalsAgainst: 44, goalDifference: 35 },
-        { position: 3, teamName: "Girona", played: 38, won: 25, drawn: 6, lost: 7, points: 81, goalsFor: 85, goalsAgainst: 46, goalDifference: 39 },
-        { position: 4, teamName: "Atletico Madrid", played: 38, won: 24, drawn: 4, lost: 10, points: 76, goalsFor: 70, goalsAgainst: 43, goalDifference: 27 },
+        { position: 1, teamName: "Arsenal", played: 30, won: 21, drawn: 6, lost: 3, points: 69, goalsFor: 68, goalsAgainst: 24, goalDifference: 44 },
+        { position: 2, teamName: "Liverpool", played: 30, won: 20, drawn: 7, lost: 3, points: 67, goalsFor: 66, goalsAgainst: 27, goalDifference: 39 },
       ],
     },
   ]);

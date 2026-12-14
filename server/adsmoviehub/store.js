@@ -60,14 +60,14 @@ const initialCatalog = [
     viewsCount: 148920,
     likesCount: 19420,
     dislikesCount: 214,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "4K UHD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
       "1080p HD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "720p": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+      "720p": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] Quantum array telemetry online.", "[00:14] Commander, incoming burst on encrypted band 9.", "[00:32] Initiate orbital burn before debris sweep."] },
@@ -126,14 +126,14 @@ const initialCatalog = [
     viewsCount: 215400,
     likesCount: 28110,
     dislikesCount: 190,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "4K UHD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "1080p HD": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "720p": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
+      "1080p HD": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "720p": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] Third Mainland Bridge traffic clears at 01:00.", "[00:18] Stay below the radar and watch the toll gate."] },
@@ -189,14 +189,14 @@ const initialCatalog = [
     viewsCount: 184320,
     likesCount: 22950,
     dislikesCount: 145,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "4K UHD": "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
       "1080p HD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "720p": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+      "720p": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] Fog rolls across Pier 14.", "[00:22] Manifest container 408 doesn't exist on customs logs."] },
@@ -221,7 +221,7 @@ const initialCatalog = [
         synopsis: "An unmanned freighter drifts into harbor carrying only encrypted drives and an empty bridge.",
         runtimeMinutes: 52,
         streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
-        fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+        fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         fileSizeMb: 680,
       },
       {
@@ -232,7 +232,7 @@ const initialCatalog = [
         synopsis: "Zainab traces a satellite relay to an offshore platform masquerading as weather research.",
         runtimeMinutes: 54,
         streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-        fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+        fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         fileSizeMb: 710,
       },
       {
@@ -242,8 +242,8 @@ const initialCatalog = [
         title: "Zero Tide",
         synopsis: "A double agent surfaces inside maritime intelligence during a midnight storm.",
         runtimeMinutes: 58,
-        streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-        fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+        streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+        fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         fileSizeMb: 745,
       },
     ],
@@ -285,13 +285,13 @@ const initialCatalog = [
     viewsCount: 312800,
     likesCount: 31400,
     dislikesCount: 312,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "1080p HD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "720p": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+      "720p": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] Trumpet fanfare echoes across the marble court.", "[00:19] The council awaits the royal decree."] },
@@ -345,13 +345,13 @@ const initialCatalog = [
     viewsCount: 98400,
     likesCount: 11200,
     dislikesCount: 95,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "4K UHD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "1080p HD": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
+      "1080p HD": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] Thermal sensors sweeping Sector 4.", "[00:25] Override key accepted. 58 seconds remaining."] },
@@ -404,13 +404,13 @@ const initialCatalog = [
     viewsCount: 402100,
     likesCount: 45800,
     dislikesCount: 112,
-    trailerUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+    trailerUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+    fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     qualityStreams: {
       "4K UHD": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-      "1080p HD": "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-      "480p Saver": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+      "1080p HD": "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+      "480p Saver": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     },
     subtitles: [
       { lang: "EN", label: "English (CC)", cues: ["[00:00] 80,000 fans roaring beneath the floodlights.", "[00:20] Every pass at 110 BPM decides history."] },
@@ -433,7 +433,7 @@ const initialCatalog = [
         synopsis: "How high-press triggers dismantle possession giants.",
         runtimeMinutes: 58,
         streamUrl: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-        fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+        fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         fileSizeMb: 620,
       },
       {
@@ -443,8 +443,8 @@ const initialCatalog = [
         title: "Part II: Penalty Shootout Psychology",
         synopsis: "Goalkeepers and strikers break down the ultimate nerve test.",
         runtimeMinutes: 64,
-        streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
-        fallbackMp4: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+        streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
+        fallbackMp4: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
         fileSizeMb: 690,
       },
     ],
@@ -569,7 +569,69 @@ export const movieHubStore = {
     importedCount: 0,
     history: [],
   },
+  liveEvents: [],
 };
+
+const VERIFIED_HLS_BACKUP = "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8";
+const VERIFIED_MP4_BACKUP = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
+
+function healCatalogItemStreams(item) {
+  if (!item || typeof item !== "object") return item;
+  const fixUrl = (u) => {
+    if (typeof u !== "string") return u;
+    if (u.includes("pts_700k/playlist.m3u8")) return VERIFIED_HLS_BACKUP;
+    if (u.includes("commondatastorage.googleapis.com")) return VERIFIED_MP4_BACKUP;
+    return u;
+  };
+
+  item.streamUrl = fixUrl(item.streamUrl);
+  item.trailerUrl = fixUrl(item.trailerUrl);
+  item.fallbackMp4 = fixUrl(item.fallbackMp4);
+  if (item.qualityStreams && typeof item.qualityStreams === "object") {
+    for (const qk of Object.keys(item.qualityStreams)) {
+      item.qualityStreams[qk] = fixUrl(item.qualityStreams[qk]);
+    }
+  }
+  if (Array.isArray(item.episodes)) {
+    item.episodes = item.episodes.map((ep) => ({
+      ...ep,
+      streamUrl: fixUrl(ep.streamUrl),
+      fallbackMp4: fixUrl(ep.fallbackMp4),
+    }));
+  }
+  if (Array.isArray(item.subtitles)) {
+    item.subtitles = item.subtitles
+      .map((track) => ({
+        ...track,
+        cues: (track.cues || []).filter(
+          (c) => !String(c).includes("AdSMovieHub Cloud") && !String(c).includes("Synced live via AdSMovieHub")
+        ),
+      }))
+      .filter((track) => track.cues.length > 0);
+  }
+  return item;
+}
+
+export function sortCatalogOriginalsFirst(list) {
+  const sourceList = Array.isArray(list) ? list : [];
+  const byId = new Map();
+  for (const item of sourceList) {
+    if (item && item.id) byId.set(item.id, healCatalogItemStreams(item));
+  }
+  for (const orig of initialCatalog) {
+    if (!byId.has(orig.id)) {
+      byId.set(orig.id, healCatalogItemStreams(JSON.parse(JSON.stringify(orig))));
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const aIsApi = a.sourceProvider && a.sourceProvider !== "STUDIO_ORIGINAL" ? 0 : 1;
+    const bIsApi = b.sourceProvider && b.sourceProvider !== "STUDIO_ORIGINAL" ? 0 : 1;
+    if (aIsApi !== bIsApi) return aIsApi - bIsApi;
+    const rankDiff = Number(a.trendingRank ?? 999) - Number(b.trendingRank ?? 999);
+    if (rankDiff !== 0) return rankDiff;
+    return Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0);
+  });
+}
 
 function loadMovieHubFromDisk() {
   try {
@@ -577,7 +639,9 @@ function loadMovieHubFromDisk() {
     const raw = fs.readFileSync(STORE_FILE, "utf8");
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.catalog) && parsed.catalog.length > 0) movieHubStore.catalog = parsed.catalog;
+    if (Array.isArray(parsed.catalog) && parsed.catalog.length > 0) {
+      movieHubStore.catalog = sortCatalogOriginalsFirst(parsed.catalog);
+    }
     if (Array.isArray(parsed.purchases)) movieHubStore.purchases = parsed.purchases;
     if (Array.isArray(parsed.downloads)) movieHubStore.downloads = parsed.downloads;
     if (parsed.watchProgress && typeof parsed.watchProgress === "object") movieHubStore.watchProgress = parsed.watchProgress;
@@ -596,12 +660,16 @@ function loadMovieHubFromDisk() {
     if (parsed.syncStatus && typeof parsed.syncStatus === "object") {
       movieHubStore.syncStatus = { ...movieHubStore.syncStatus, ...parsed.syncStatus };
     }
+    if (Array.isArray(parsed.liveEvents)) {
+      movieHubStore.liveEvents = parsed.liveEvents;
+    }
   } catch (err) {
     console.warn("AdSMovieHub load warning:", err?.message || err);
   }
 }
 
 loadMovieHubFromDisk();
+writeMovieHubDisk();
 
 export function writeMovieHubDisk() {
   try {

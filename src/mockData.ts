@@ -108,7 +108,7 @@ export const initialMatches: Match[] = [
     time: "17:30",
     venue: "Emirates Stadium, London",
     streamProvider: "HLS",
-    streamUrl: "https://test-streams.mux.dev/pts_700k/playlist.m3u8",
+    streamUrl: "https://stream.mux.com/VZtzUzGRv02OhRnZCxcNg49OilvolTqdnFLEqBsTwaxU.m3u8",
     highlightsUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
     events: [
       { id: "e10", minute: 23, type: "GOAL", player: "Bukayo Saka", detail: "Penalty scored after Marc Cucurella handball", team: "home" }

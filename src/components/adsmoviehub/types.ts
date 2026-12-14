@@ -63,6 +63,8 @@ export interface MovieTitle {
   dislikesCount: number;
   myReaction?: "LIKE" | "DISLIKE" | null;
   trailerUrl: string;
+  youtubeTrailerUrl?: string;
+  isFullMovie?: boolean;
   streamUrl: string;
   fallbackMp4: string;
   qualityStreams: Record<string, string>;
@@ -73,6 +75,10 @@ export interface MovieTitle {
   xrayCast: MovieXRayCastItem[];
   episodes: MovieEpisode[];
   sourceProvider: string;
+  eventCategory?: string;
+  eventDate?: string;
+  eventTime?: string;
+  eventVenueOrNetwork?: string;
   status: "PUBLISHED" | "SUSPENDED" | "DMCA_TAKEDOWN";
   downloadable: boolean;
   fileSizeMb: number;
@@ -82,6 +88,21 @@ export interface MovieTitle {
   purchaseExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface MovieLiveApiEvent {
+  id: string;
+  titleId: string;
+  title: string;
+  eventType: string;
+  eventLabel: string;
+  eventDate: string;
+  eventTime: string;
+  venueOrNetwork: string;
+  sourceProvider: string;
+  posterUrl: string;
+  imdbScore: number;
+  hasTrailer: boolean;
 }
 
 export interface MoviePurchase {
@@ -186,6 +207,7 @@ export interface MovieHubBootstrap {
     adscoinPoints: number;
   };
   catalog: MovieTitle[];
+  liveEvents?: MovieLiveApiEvent[];
   purchases: MoviePurchase[];
   downloads: MovieDownload[];
   watchlist: string[];

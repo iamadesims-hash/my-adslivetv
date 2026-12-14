@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
   Wallet,
@@ -11,11 +11,17 @@ import {
   Ticket,
   ShieldCheck,
   RefreshCw,
+  ExternalLink,
+  Building2,
+  CreditCard,
 } from "lucide-react";
 import {
   AdSGamOnCoupon,
   AdSGamOnTransaction,
   AdSGamOnWallet,
+  PaystackBank,
+  PaystackCheckoutSession,
+  PaystackTransactionDetail,
   formatNaira,
 } from "./types";
 
@@ -27,8 +33,19 @@ interface WalletBonusModalProps {
   coupons: AdSGamOnCoupon[];
   referralCode: string;
   checkInStreak: number;
+  userEmail?: string;
   onDeposit: (amount: number, gateway: string, couponCode?: string) => Promise<void>;
-  onVerifyPayment?: (gateway: string, reference: string, amount: number, couponCode?: string) => Promise<void>;
+  onInitializePaystack?: (
+    amount: number,
+    email: string,
+    couponCode?: string
+  ) => Promise<PaystackCheckoutSession | null>;
+  onVerifyPayment?: (
+    gateway: string,
+    reference: string,
+    amount: number,
+    couponCode?: string
+  ) => Promise<{ ok: boolean; paystackDetails?: PaystackTransactionDetail | null; message?: string } | void>;
   onWithdraw: (amount: number, gateway: string, destination: string) => Promise<void>;
   onActivateBonus: (trigger: "COUPON" | "REFERRAL", code: string) => Promise<void>;
   onDailyCheckIn: () => Promise<{ label: string; bucket: string; amount: number } | null>;
@@ -52,7 +69,9 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   coupons,
   referralCode,
   checkInStreak,
+  userEmail = "player@adsgamon.ng",
   onDeposit,
+  onInitializePaystack,
   onVerifyPayment,
   onWithdraw,
   onActivateBonus,
@@ -65,7 +84,18 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   const [amountInput, setAmountInput] = useState("5000");
   const [gateway, setGateway] = useState("PAYSTACK");
   const [depositCoupon, setDepositCoupon] = useState("");
+  const [paystackEmail, setPaystackEmail] = useState(userEmail || "player@adsgamon.ng");
+  const [paystackSession, setPaystackSession] = useState<PaystackCheckoutSession | null>(null);
+  const [initializingPaystack, setInitializingPaystack] = useState(false);
+  const [verifiedPaystackDetail, setVerifiedPaystackDetail] = useState<PaystackTransactionDetail | null>(null);
   const [paymentRefInput, setPaymentRefInput] = useState("");
+  const [paystackBanks, setPaystackBanks] = useState<PaystackBank[]>([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [selectedBankCode, setSelectedBankCode] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [resolvedAccountName, setResolvedAccountName] = useState<string | null>(null);
+  const [resolvingAccount, setResolvingAccount] = useState(false);
+  const [accountResolveError, setAccountResolveError] = useState<string | null>(null);
   const [withdrawDest, setWithdrawDest] = useState("0123456789 · GTBank / FirstBank");
   const [promoCodeInput, setPromoCodeInput] = useState("ADSGAMON100");
   const [referralInput, setReferralInput] = useState("ADG-FRIEND");
@@ -74,6 +104,34 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   const [wheelSpinning, setWheelSpinning] = useState(false);
   const [wheelPrize, setWheelPrize] = useState<{ label: string; bucket: string; amount: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (userEmail && !paystackEmail) {
+      setPaystackEmail(userEmail);
+    }
+  }, [userEmail, paystackEmail]);
+
+  useEffect(() => {
+    if (!open || tab !== "WITHDRAW" || paystackBanks.length > 0 || banksLoading) return;
+    let active = true;
+    setBanksLoading(true);
+    fetch("/api/adsgamon/payments/paystack/banks")
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active) return;
+        if (Array.isArray(json.banks) && json.banks.length > 0) {
+          setPaystackBanks(json.banks);
+          setSelectedBankCode((prev) => prev || json.banks[0].code);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setBanksLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, tab, paystackBanks.length, banksLoading]);
 
   if (!open) return null;
 
@@ -298,10 +356,81 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 {submitting ? "Processing Payment Rail..." : `Fund Main Wallet (${formatNaira(Number(amountInput || 0))})`}
               </button>
 
+              {gateway === "PAYSTACK" && onInitializePaystack && (
+                <div className="bg-[#0F172A] border border-emerald-500/30 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5" /> Live Paystack Hosted Checkout (Card, Transfer &amp; Bank)
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Real-Time API Initialize &amp; Verify
+                    </span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="email"
+                      value={paystackEmail}
+                      onChange={(e) => setPaystackEmail(e.target.value)}
+                      placeholder="Receipt Email (e.g. player@adsgamon.ng)"
+                      className="flex-1 bg-[#0A1128] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-emerald-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={initializingPaystack || Number(amountInput) < 100}
+                      onClick={async () => {
+                        setInitializingPaystack(true);
+                        try {
+                          const sess = await onInitializePaystack(
+                            Number(amountInput || 0),
+                            paystackEmail.trim() || "player@adsgamon.ng",
+                            depositCoupon.trim()
+                          );
+                          if (sess) {
+                            setPaystackSession(sess);
+                            setPaymentRefInput(sess.reference);
+                          }
+                        } finally {
+                          setInitializingPaystack(false);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] font-black text-xs whitespace-nowrap shrink-0 disabled:opacity-50"
+                    >
+                      {initializingPaystack ? "Connecting Paystack..." : "Initialize Paystack Checkout"}
+                    </button>
+                  </div>
+
+                  {paystackSession && (
+                    <div className="bg-[#0A1128] border border-emerald-400/35 rounded-lg p-3 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-emerald-300">
+                          Ref: {paystackSession.reference}
+                        </span>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                          {paystackSession.mode} · Access: {paystackSession.accessCode}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-300">
+                          Checkout ready for <b>{formatNaira(paystackSession.amount)}</b> ({paystackSession.email})
+                        </span>
+                        <a
+                          href={paystackSession.authorizationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px]"
+                        >
+                          Open Paystack Checkout Page <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {onVerifyPayment && (gateway === "PAYSTACK" || gateway === "FLUTTERWAVE") && (
-                <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2">
+                <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2.5">
                   <label className="text-[11px] font-bold text-blue-300 block">
-                    Verify Live {gateway === "PAYSTACK" ? "Paystack" : "Flutterwave"} Checkout Reference
+                    Verify &amp; Fetch Live {gateway === "PAYSTACK" ? "Paystack" : "Flutterwave"} Transaction Details
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
@@ -318,17 +447,54 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                         const num = Number(amountInput || 0);
                         setSubmitting(true);
                         try {
-                          await onVerifyPayment(gateway, paymentRefInput.trim(), num, depositCoupon.trim());
-                          setPaymentRefInput("");
+                          const result = await onVerifyPayment(
+                            gateway,
+                            paymentRefInput.trim(),
+                            num,
+                            depositCoupon.trim()
+                          );
+                          if (result && result.paystackDetails) {
+                            setVerifiedPaystackDetail(result.paystackDetails);
+                          }
+                          if (result && result.ok) {
+                            setPaymentRefInput("");
+                          }
                         } finally {
                           setSubmitting(false);
                         }
                       }}
                       className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
-                      Verify Gateway Ref
+                      Verify &amp; Fetch Details
                     </button>
                   </div>
+
+                  {verifiedPaystackDetail && (
+                    <div className="bg-[#0A1128] border border-blue-400/30 rounded-lg p-3 text-[11px] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-white">
+                          Paystack Ref: {verifiedPaystackDetail.reference}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded font-mono font-bold ${
+                            verifiedPaystackDetail.status === "success"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-yellow-400/20 text-yellow-300"
+                          }`}
+                        >
+                          {verifiedPaystackDetail.status.toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-slate-300 font-mono tabular-nums">
+                        <div>Amount: <b className="text-white">{formatNaira(verifiedPaystackDetail.amountNgn)}</b></div>
+                        <div>Channel: <b className="text-blue-300">{verifiedPaystackDetail.channel || "—"}</b></div>
+                        <div>Fees: <b className="text-slate-200">{formatNaira(verifiedPaystackDetail.feesNgn)}</b></div>
+                        <div>Bank/Card: <b className="text-white">{verifiedPaystackDetail.bank || verifiedPaystackDetail.brand || "—"} {verifiedPaystackDetail.last4 ? `••••${verifiedPaystackDetail.last4}` : ""}</b></div>
+                        <div className="truncate">Customer: <b className="text-slate-200">{verifiedPaystackDetail.customerEmail || "—"}</b></div>
+                        <div>Response: <b className="text-emerald-300">{verifiedPaystackDetail.gatewayResponse || "—"}</b></div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </form>
@@ -343,6 +509,96 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 </span>{" "}
                 · Instant bank payouts &amp; USDT settlements go to Risk Approval queue for high amounts.
               </div>
+
+              <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-blue-300 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5" /> Paystack Live Nigerian Bank Directory &amp; Account Lookup
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {banksLoading ? "Loading banks..." : `${paystackBanks.length} Nigerian banks loaded`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <select
+                    value={selectedBankCode}
+                    onChange={(e) => {
+                      setSelectedBankCode(e.target.value);
+                      setResolvedAccountName(null);
+                      setAccountResolveError(null);
+                    }}
+                    className="sm:col-span-5 bg-[#0A1128] border border-white/15 rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-yellow-400"
+                  >
+                    {paystackBanks.length === 0 ? (
+                      <option value="">Select Nigerian Bank...</option>
+                    ) : (
+                      paystackBanks.map((b) => (
+                        <option key={`${b.code}-${b.name}`} value={b.code}>
+                          {b.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    value={bankAccountNumber}
+                    onChange={(e) => {
+                      setBankAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10));
+                      setResolvedAccountName(null);
+                      setAccountResolveError(null);
+                    }}
+                    placeholder="10-Digit NUBAN Account"
+                    className="sm:col-span-4 bg-[#0A1128] border border-white/15 rounded-lg px-2.5 py-2 text-xs font-mono text-white outline-none focus:border-yellow-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={resolvingAccount || bankAccountNumber.length !== 10 || !selectedBankCode}
+                    onClick={async () => {
+                      setResolvingAccount(true);
+                      setAccountResolveError(null);
+                      try {
+                        const res = await fetch("/api/adsgamon/payments/paystack/resolve-account", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            accountNumber: bankAccountNumber,
+                            bankCode: selectedBankCode,
+                          }),
+                        });
+                        const json = await res.json();
+                        if (!res.ok) {
+                          setAccountResolveError(json.error || "Could not verify account");
+                          setResolvedAccountName(null);
+                        } else {
+                          const bankObj = paystackBanks.find((b) => b.code === selectedBankCode);
+                          const accName = json.accountName || "Verified Account";
+                          setResolvedAccountName(accName);
+                          setWithdrawDest(
+                            `${json.accountNumber} · ${accName}${bankObj ? ` (${bankObj.name})` : ""}`
+                          );
+                        }
+                      } catch {
+                        setAccountResolveError("Network error resolving Paystack bank account.");
+                      } finally {
+                        setResolvingAccount(false);
+                      }
+                    }}
+                    className="sm:col-span-3 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs disabled:opacity-50"
+                  >
+                    {resolvingAccount ? "Verifying..." : "Verify Account"}
+                  </button>
+                </div>
+                {resolvedAccountName && (
+                  <p className="text-[11px] font-bold text-emerald-400">
+                    Verified Account Name: {resolvedAccountName}
+                  </p>
+                )}
+                {accountResolveError && (
+                  <p className="text-[11px] font-bold text-red-400">{accountResolveError}</p>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-bold text-slate-300 block mb-1">

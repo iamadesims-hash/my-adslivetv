@@ -5,8 +5,9 @@ import {
   movieHubStore,
   persistMovieHubNow,
   sanitizeSafeUrl,
+  sortCatalogOriginalsFirst,
 } from "./store.js";
-import { syncRealtimeMoviesAndSeries } from "./realtimeSync.js";
+import { searchExternalMoviesAndSeries, syncRealtimeMoviesAndSeries } from "./realtimeSync.js";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
@@ -125,7 +126,17 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
       dislikesCount: title.dislikesCount,
       myReaction,
       trailerUrl: title.trailerUrl,
+      youtubeTrailerUrl: title.youtubeTrailerUrl || "",
+      isFullMovie: Boolean(
+        title.isFullMovie ||
+          title.sourceProvider === "ARCHIVE_ORG" ||
+          title.sourceProvider === "YOUTUBE_FULL"
+      ),
       sourceProvider: title.sourceProvider,
+      eventCategory: title.eventCategory || "",
+      eventDate: title.eventDate || "",
+      eventTime: title.eventTime || "",
+      eventVenueOrNetwork: title.eventVenueOrNetwork || "",
       status: title.status,
       downloadable: title.downloadable,
       fileSizeMb: title.fileSizeMb,
@@ -144,7 +155,12 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
       streamUrl: access.unlocked ? title.streamUrl : title.trailerUrl,
       fallbackMp4: access.unlocked ? title.fallbackMp4 : title.trailerUrl,
       qualityStreams: access.unlocked ? title.qualityStreams : { Preview: title.trailerUrl },
-      subtitles: title.subtitles || [],
+      subtitles: (title.subtitles || [])
+        .map((track) => ({
+          ...track,
+          cues: (track.cues || []).filter((c) => !String(c).includes("AdSMovieHub Cloud")),
+        }))
+        .filter((track) => track.cues.length > 0),
       introStartSec: title.introStartSec || 0,
       introEndSec: title.introEndSec || 0,
       chapters: title.chapters || [],
@@ -191,9 +207,24 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 1. BOOTSTRAP
   router.get("/bootstrap", async (req, res) => {
+    const apiTitleCount = movieHubStore.catalog.filter(
+      (t) => t.status === "PUBLISHED" && t.sourceProvider !== "STUDIO_ORIGINAL"
+    ).length;
+    const hasLiveEvents = Array.isArray(movieHubStore.liveEvents) && movieHubStore.liveEvents.length > 0;
+    if (apiTitleCount < 6 || !hasLiveEvents) {
+      await Promise.race([
+        syncRealtimeMoviesAndSeries({ force: true }).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
+    } else {
+      syncRealtimeMoviesAndSeries({ force: false }).catch(() => {});
+    }
+
     const user = resolveUser(req);
     const wallet = getWallet(user.id);
-    const published = movieHubStore.catalog.filter((t) => t.status === "PUBLISHED");
+    const published = sortCatalogOriginalsFirst(
+      movieHubStore.catalog.filter((t) => t.status === "PUBLISHED")
+    );
 
     const serialized = published.map((t) => serializeTitleForUser(t, user, true));
     const userPurchases = movieHubStore.purchases.filter((p) => p.userId === user.id);
@@ -215,6 +246,7 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
       },
       wallet,
       catalog: serialized,
+      liveEvents: movieHubStore.liveEvents || [],
       purchases: userPurchases,
       downloads: userDownloads,
       watchlist: userWatchlist,
@@ -235,6 +267,28 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   router.post("/sync", async (_req, res) => {
     const result = await syncRealtimeMoviesAndSeries({ force: true });
     res.json({ success: true, ...result });
+  });
+
+  // 2B. LIVE GLOBAL MULTI-API MOVIE & SERIES SEARCH (TMDB + OMDb + iTunes + TVMaze + YouTube)
+  router.get("/search-external", async (req, res) => {
+    const q = String(req.query.q || "").trim();
+    if (q.length < 2) {
+      return res.json({ success: true, query: q, providersUsed: [], results: [] });
+    }
+    const user = resolveUser(req);
+    const { providersUsed } = await searchExternalMoviesAndSeries(q);
+    const qLower = q.toLowerCase();
+    const matching = sortCatalogOriginalsFirst(movieHubStore.catalog).filter((t) => {
+      if (t.status !== "PUBLISHED") return false;
+      const hay = `${t.title} ${t.tagline} ${t.genre.join(" ")} ${t.creatorName}`.toLowerCase();
+      return hay.includes(qLower);
+    });
+    res.json({
+      success: true,
+      query: q,
+      providersUsed,
+      results: matching.map((t) => serializeTitleForUser(t, user, true)),
+    });
   });
 
   // 3. TITLE DETAIL
@@ -739,7 +793,7 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
     const id = `${type === "SERIES" ? "ser" : "mov"}_${crypto.randomBytes(4).toString("hex")}`;
     const trailerUrl = sanitizeSafeUrl(
       b.trailerUrl,
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
     );
 
     const genres = Array.isArray(b.genre)

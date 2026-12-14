@@ -24,9 +24,17 @@ export function resolvePosterSrc(posterUrl?: string, posterAsset?: string): stri
   return lagosAction;
 }
 
-export function resolveBackdropSrc(backdropUrl?: string, backdropAsset?: string, posterAsset?: string): string {
+export function resolveBackdropSrc(
+  backdropUrl?: string,
+  backdropAsset?: string,
+  posterAsset?: string,
+  posterUrl?: string
+): string {
   if (backdropUrl && /^https?:\/\//i.test(backdropUrl.trim())) {
     return backdropUrl.trim();
+  }
+  if (posterUrl && /^https?:\/\//i.test(posterUrl.trim())) {
+    return posterUrl.trim();
   }
   if (backdropAsset && CINEMA_POSTER_ASSETS[backdropAsset]) {
     return CINEMA_POSTER_ASSETS[backdropAsset];

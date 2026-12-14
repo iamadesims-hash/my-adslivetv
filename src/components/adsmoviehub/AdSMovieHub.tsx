@@ -32,6 +32,16 @@ interface AdSMovieHubProps {
 }
 
 type HubSection = "DISCOVER" | "DOWNLOADS" | "LIBRARY" | "CREATORS";
+type SourceFilter =
+  | "ALL"
+  | "FULL_MOVIES"
+  | "ARCHIVE_ORG"
+  | "YOUTUBE_FULL"
+  | "TMDB"
+  | "ITUNES"
+  | "TVMAZE"
+  | "OMDB"
+  | "STUDIO_ORIGINAL";
 
 export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   authToken,
@@ -43,15 +53,19 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [section, setSection] = useState<HubSection>("DISCOVER");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("ALL");
+  const [eventFilter, setEventFilter] = useState<string>("ALL");
   const [typeFilter, setTypeFilter] = useState<"ALL" | MovieTitleType>("ALL");
   const [genreFilter, setGenreFilter] = useState<string>("ALL");
   const [priceFilter, setPriceFilter] = useState<"ALL" | "FREE" | "PREMIUM">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchingExternal, setSearchingExternal] = useState<boolean>(false);
   const [heroIndex, setHeroIndex] = useState<number>(0);
   const [activePlayerTitle, setActivePlayerTitle] = useState<MovieTitle | null>(null);
   const [playerInitPos, setPlayerInitPos] = useState<number>(0);
   const [playerInitEpId, setPlayerInitEpId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+  const autoSyncedOnceRef = React.useRef<boolean>(false);
 
   const notify = useCallback((type: "ok" | "err", msg: string) => {
     setToast({ type, msg });
@@ -80,6 +94,26 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
       setActivePlayerTitle((prev) =>
         prev ? json.catalog.find((t) => t.id === prev.id) || prev : null
       );
+
+      const apiCount = json.catalog.filter((t) => t.sourceProvider !== "STUDIO_ORIGINAL").length;
+      const hasFullMovies = json.catalog.some(
+        (t) => t.isFullMovie || t.sourceProvider === "ARCHIVE_ORG" || t.sourceProvider === "YOUTUBE_FULL"
+      );
+      const hasEvents = Array.isArray(json.liveEvents) && json.liveEvents.length > 0;
+      if ((apiCount < 4 || !hasFullMovies || !hasEvents) && !autoSyncedOnceRef.current) {
+        autoSyncedOnceRef.current = true;
+        fetch("/api/moviehub/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: true }),
+        })
+          .then((r) => (r.ok ? fetch(`/api/moviehub/bootstrap${qs}`) : null))
+          .then((r) => (r && r.ok ? r.json() : null))
+          .then((fresh: MovieHubBootstrap | null) => {
+            if (fresh) setData(fresh);
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Failed to load AdSMovieHub");
     } finally {
@@ -93,8 +127,23 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
 
   const featuredList = useMemo(() => {
     if (!data) return [];
-    const heroes = data.catalog.filter((t) => t.isFeaturedHero);
-    return heroes.length > 0 ? heroes : data.catalog.slice(0, 3);
+    const fullMovieHeroes = data.catalog.filter(
+      (t) =>
+        (t.isFullMovie || t.sourceProvider === "ARCHIVE_ORG" || t.sourceProvider === "YOUTUBE_FULL") &&
+        Boolean(t.backdropUrl || t.posterUrl)
+    );
+    const apiHeroes = data.catalog.filter(
+      (t) =>
+        t.sourceProvider !== "STUDIO_ORIGINAL" &&
+        !t.isFullMovie &&
+        (t.isFeaturedHero || Boolean(t.backdropUrl || t.posterUrl))
+    );
+    const originalHeroes = data.catalog.filter(
+      (t) => t.isFeaturedHero && t.sourceProvider === "STUDIO_ORIGINAL"
+    );
+    const combined = [...fullMovieHeroes.slice(0, 3), ...apiHeroes.slice(0, 3), ...originalHeroes.slice(0, 2)];
+    if (combined.length > 0) return combined;
+    return data.catalog.slice(0, 5);
   }, [data]);
 
   useEffect(() => {
@@ -114,21 +163,98 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
     return Array.from(set).sort();
   }, [data]);
 
+  const providerCounts = useMemo(() => {
+    if (!data) {
+      return {
+        ALL: 0,
+        FULL_MOVIES: 0,
+        ARCHIVE_ORG: 0,
+        YOUTUBE_FULL: 0,
+        TMDB: 0,
+        ITUNES: 0,
+        TVMAZE: 0,
+        OMDB: 0,
+        STUDIO_ORIGINAL: 0,
+      };
+    }
+    const counts = {
+      ALL: data.catalog.length,
+      FULL_MOVIES: 0,
+      ARCHIVE_ORG: 0,
+      YOUTUBE_FULL: 0,
+      TMDB: 0,
+      ITUNES: 0,
+      TVMAZE: 0,
+      OMDB: 0,
+      STUDIO_ORIGINAL: 0,
+    };
+    for (const item of data.catalog) {
+      const p = String(item.sourceProvider || "").toUpperCase();
+      if (item.isFullMovie || p === "ARCHIVE_ORG" || p === "YOUTUBE_FULL") counts.FULL_MOVIES += 1;
+      if (p === "STUDIO_ORIGINAL") counts.STUDIO_ORIGINAL += 1;
+      if (p.includes("ARCHIVE_ORG")) counts.ARCHIVE_ORG += 1;
+      if (p.includes("YOUTUBE_FULL")) counts.YOUTUBE_FULL += 1;
+      if (p.includes("TMDB")) counts.TMDB += 1;
+      if (p.includes("ITUNES")) counts.ITUNES += 1;
+      if (p.includes("TVMAZE")) counts.TVMAZE += 1;
+      if (p.includes("OMDB")) counts.OMDB += 1;
+    }
+    return counts;
+  }, [data]);
+
+  const apiFullMovies = useMemo(() => {
+    if (!data) return [];
+    return data.catalog
+      .filter((t) => t.isFullMovie || t.sourceProvider === "ARCHIVE_ORG" || t.sourceProvider === "YOUTUBE_FULL")
+      .slice(0, 14);
+  }, [data]);
+
+  const apiNowPlayingMovies = useMemo(() => {
+    if (!data) return [];
+    return data.catalog
+      .filter(
+        (t) =>
+          t.sourceProvider !== "STUDIO_ORIGINAL" &&
+          t.type === "MOVIE" &&
+          !t.isFullMovie &&
+          t.sourceProvider !== "ARCHIVE_ORG" &&
+          t.sourceProvider !== "YOUTUBE_FULL"
+      )
+      .slice(0, 10);
+  }, [data]);
+
+  const apiTrendingSeries = useMemo(() => {
+    if (!data) return [];
+    return data.catalog
+      .filter((t) => t.sourceProvider !== "STUDIO_ORIGINAL" && t.type === "SERIES")
+      .slice(0, 10);
+  }, [data]);
+
   const filteredCatalog = useMemo(() => {
     if (!data) return [];
     return data.catalog.filter((t) => {
+      if (sourceFilter !== "ALL") {
+        const prov = String(t.sourceProvider || "").toUpperCase();
+        if (sourceFilter === "FULL_MOVIES") {
+          if (!t.isFullMovie && prov !== "ARCHIVE_ORG" && prov !== "YOUTUBE_FULL") return false;
+        } else if (sourceFilter === "STUDIO_ORIGINAL") {
+          if (prov !== "STUDIO_ORIGINAL") return false;
+        } else if (!prov.includes(sourceFilter)) {
+          return false;
+        }
+      }
       if (typeFilter !== "ALL" && t.type !== typeFilter) return false;
       if (genreFilter !== "ALL" && !t.genre.includes(genreFilter)) return false;
       if (priceFilter === "FREE" && t.priceTier !== "FREE" && t.priceTier !== "AVOD") return false;
       if (priceFilter === "PREMIUM" && (t.priceTier === "FREE" || t.priceTier === "AVOD")) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const hay = `${t.title} ${t.tagline} ${t.genre.join(" ")} ${t.creatorName}`.toLowerCase();
+        const hay = `${t.title} ${t.tagline} ${t.genre.join(" ")} ${t.creatorName} ${t.sourceProvider}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data, typeFilter, genreFilter, priceFilter, searchQuery]);
+  }, [data, sourceFilter, typeFilter, genreFilter, priceFilter, searchQuery]);
 
   const continueWatchingItems = useMemo(() => {
     if (!data) return [];
@@ -145,24 +271,57 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
     return data.downloads.reduce((acc, d) => acc + Number(d.fileSizeMb || 0), 0);
   }, [data]);
 
+  const filteredLiveEvents = useMemo(() => {
+    const evts = data?.liveEvents || [];
+    if (eventFilter === "ALL") return evts;
+    return evts.filter((e) => e.eventType === eventFilter || (eventFilter === "TV_AIRING_TODAY" && e.eventType === "TV_ON_AIR"));
+  }, [data?.liveEvents, eventFilter]);
+
   const handleSyncRealtime = async () => {
     setSyncing(true);
     try {
       const res = await fetch("/api/moviehub/sync", {
         method: "POST",
         headers: apiHeaders(),
+        body: JSON.stringify({ force: true }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Sync failed");
       notify(
         "ok",
-        `Live Feed Synced (${json.provider}): ${json.importedCount} new title(s) imported. Catalog: ${json.totalCatalog}`
+        `Live API Synced (${json.provider}): ${json.liveEventsCount ?? 0} live events · ${json.totalCatalog} titles active.`
       );
       await fetchBootstrap();
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Sync failed");
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleExternalSearch = async () => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      notify("err", "Type at least 2 characters to search global movie & series APIs.");
+      return;
+    }
+    setSearchingExternal(true);
+    try {
+      const qs = new URLSearchParams({ q, ...(userId ? { userId } : {}) });
+      const res = await fetch(`/api/moviehub/search-external?${qs.toString()}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Global search failed");
+      const providers = Array.isArray(json.providersUsed) && json.providersUsed.length > 0
+        ? json.providersUsed.join(" + ")
+        : "Global APIs";
+      notify("ok", `Found ${json.results?.length || 0} matching title(s) via ${providers}.`);
+      await fetchBootstrap();
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Global API search failed");
+    } finally {
+      setSearchingExternal(false);
     }
   };
 
@@ -435,7 +594,12 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
           {activeHero && (
             <div className="relative rounded-2xl overflow-hidden border border-yellow-400/30 bg-[#0F172A] min-h-[340px] sm:min-h-[410px] flex items-end">
               <img
-                src={resolveBackdropSrc(activeHero.backdropUrl, activeHero.backdropAsset, activeHero.posterAsset)}
+                src={resolveBackdropSrc(
+                  activeHero.backdropUrl,
+                  activeHero.backdropAsset,
+                  activeHero.posterAsset,
+                  activeHero.posterUrl
+                )}
                 alt={activeHero.title}
                 referrerPolicy="no-referrer"
                 onError={(e) => {
@@ -449,7 +613,9 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
               <div className="relative z-10 p-5 sm:p-8 max-w-2xl space-y-3">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                   <span className="text-yellow-400 uppercase tracking-wider font-black">
-                    Featured Premiere
+                    {activeHero.sourceProvider === "STUDIO_ORIGINAL"
+                      ? "Featured Premiere"
+                      : `${activeHero.sourceProvider} Live Premiere`}
                   </span>
                   <span className="text-slate-500">·</span>
                   <span className="text-slate-200 tabular-nums">
@@ -471,11 +637,13 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                     className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg whitespace-nowrap"
                   >
                     <Play className="w-4 h-4 fill-current" />
-                    {activeHero.unlocked
-                      ? "Stream Now"
-                      : activeHero.priceTier === "VIP_ONLY"
-                        ? `Watch Preview · VIP or Rent ₦${activeHero.effectiveRentNgn.toLocaleString()}`
-                        : `Trailer & Unlock · ₦${activeHero.effectiveRentNgn.toLocaleString()}`}
+                    {activeHero.isFullMovie
+                      ? `Watch Full Movie (${activeHero.runtimeMinutes}m)`
+                      : activeHero.unlocked
+                        ? "Stream Now"
+                        : activeHero.priceTier === "VIP_ONLY"
+                          ? `Watch Preview · VIP or Rent ₦${activeHero.effectiveRentNgn.toLocaleString()}`
+                          : `Trailer & Unlock · ₦${activeHero.effectiveRentNgn.toLocaleString()}`}
                   </button>
 
                   <button
@@ -559,16 +727,33 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
 
           {/* SEARCH & CATALOG FILTERS */}
           <div className="bg-[#0F172A] border border-white/10 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search movies, series, genres, studios..."
-                className="w-full bg-[#0A1128] border border-white/15 rounded-xl pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-yellow-400"
-              />
-            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleExternalSearch();
+              }}
+              className="flex items-center gap-2 flex-1 min-w-[240px]"
+            >
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search movies, series, genres, or global APIs..."
+                  className="w-full bg-[#0A1128] border border-white/15 rounded-xl pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-yellow-400"
+                />
+              </div>
+              {searchQuery.trim().length >= 2 && (
+                <button
+                  type="submit"
+                  disabled={searchingExternal}
+                  className="px-3 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs whitespace-nowrap shrink-0"
+                >
+                  {searchingExternal ? "Searching..." : "Search APIs"}
+                </button>
+              )}
+            </form>
 
             <div className="flex items-center gap-1.5 overflow-x-auto">
               {(["ALL", "MOVIE", "SERIES", "DOCUMENTARY"] as const).map((t) => (
@@ -614,8 +799,309 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
             </div>
           </div>
 
+          {/* API PROVIDER FILTER BAR */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0F172A]/80 border border-white/10 rounded-2xl px-3.5 py-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {(
+                [
+                  { id: "ALL", label: `All Feeds (${providerCounts.ALL})` },
+                  { id: "FULL_MOVIES", label: `Full Movies (${providerCounts.FULL_MOVIES})` },
+                  { id: "ARCHIVE_ORG", label: `Archive Cinema (${providerCounts.ARCHIVE_ORG})` },
+                  { id: "YOUTUBE_FULL", label: `Full HD Streams (${providerCounts.YOUTUBE_FULL})` },
+                  { id: "TMDB", label: `TMDB (${providerCounts.TMDB})` },
+                  { id: "ITUNES", label: `iTunes (${providerCounts.ITUNES})` },
+                  { id: "TVMAZE", label: `TVMaze (${providerCounts.TVMAZE})` },
+                  { id: "OMDB", label: `OMDb (${providerCounts.OMDB})` },
+                  { id: "STUDIO_ORIGINAL", label: `Originals (${providerCounts.STUDIO_ORIGINAL})` },
+                ] as const
+              ).map((src) => (
+                <button
+                  key={src.id}
+                  type="button"
+                  onClick={() => setSourceFilter(src.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                    sourceFilter === src.id
+                      ? "bg-yellow-400 text-[#0A1128] font-black shadow"
+                      : "bg-[#0A1128] text-slate-300 border border-white/10 hover:text-white"
+                  }`}
+                >
+                  {src.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-mono text-emerald-300">
+              Synced live via APIs · {data.syncStatus.lastProvider}
+            </span>
+          </div>
+
+          {/* LIVE REAL-TIME API EVENTS & PREMIERES SCHEDULE */}
+          {(data.liveEvents?.length || 0) > 0 && (
+            <div className="bg-[#0F172A] border border-yellow-400/25 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Real-Time Cinema Releases &amp; TV Airing Events ({filteredLiveEvents.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Synced live via APIs · {data.syncStatus.lastProvider}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto">
+                  {[
+                    { id: "ALL", label: "All Events" },
+                    { id: "FULL_MOVIE_FREE", label: "Full Movies" },
+                    { id: "NOW_PLAYING", label: "In Theaters" },
+                    { id: "TV_AIRING_TODAY", label: "TV Airing Today" },
+                    { id: "UPCOMING_PREMIERE", label: "Upcoming" },
+                    { id: "ITUNES_CHART", label: "iTunes Charts" },
+                  ].map((evTab) => (
+                    <button
+                      key={evTab.id}
+                      type="button"
+                      onClick={() => setEventFilter(evTab.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-all ${
+                        eventFilter === evTab.id
+                          ? "bg-yellow-400 text-[#0A1128] font-black"
+                          : "bg-[#0A1128] text-slate-300 border border-white/10 hover:text-white"
+                      }`}
+                    >
+                      {evTab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-3 overflow-x-auto pb-1">
+                {filteredLiveEvents.slice(0, 14).map((evt) => {
+                  const matched = data.catalog.find((t) => t.id === evt.titleId);
+                  return (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => matched && handleOpenPlayer(matched)}
+                      disabled={!matched}
+                      className="w-64 shrink-0 bg-[#0A1128] hover:bg-[#1E3A8A]/40 border border-white/10 hover:border-yellow-400/60 rounded-xl p-2.5 flex items-center gap-3 text-left transition-all"
+                    >
+                      <img
+                        src={resolvePosterSrc(evt.posterUrl, matched?.posterAsset)}
+                        alt={evt.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = CINEMA_POSTER_ASSETS.lagos;
+                        }}
+                        className="w-12 h-16 object-cover rounded-lg shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-black">
+                          <span className="text-yellow-400 truncate">{evt.sourceProvider}</span>
+                          <span className="text-emerald-300 tabular-nums shrink-0">{evt.eventTime}</span>
+                        </div>
+                        <div className="text-xs font-black text-white truncate">{evt.title}</div>
+                        <div className="text-[10px] text-slate-300 truncate">{evt.eventLabel}</div>
+                        <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                          <span className="truncate">{evt.venueOrNetwork}</span>
+                          {evt.hasTrailer && <span className="text-sky-300 font-bold shrink-0">Trailer</span>}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* FEATURED LIVE API SHELVES (When browsing All Discover without active filters) */}
+          {sourceFilter === "ALL" &&
+            typeFilter === "ALL" &&
+            genreFilter === "ALL" &&
+            priceFilter === "ALL" &&
+            !searchQuery.trim() && (
+              <div className="space-y-6">
+                {apiFullMovies.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <Film className="w-4 h-4 text-emerald-400" />
+                        Watch Complete Full-Length Movies (Free · Direct Streams)
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setSourceFilter("FULL_MOVIES")}
+                        className="text-xs font-bold text-emerald-400 hover:underline"
+                      >
+                        View All Full Movies ({providerCounts.FULL_MOVIES})
+                      </button>
+                    </div>
+                    <div className="flex gap-3.5 overflow-x-auto pb-2">
+                      {apiFullMovies.map((item) => {
+                        const fallbackPoster = CINEMA_POSTER_ASSETS[item.posterAsset] || CINEMA_POSTER_ASSETS.vault;
+                        return (
+                          <button
+                            key={`shelf-full-${item.id}`}
+                            type="button"
+                            onClick={() => handleOpenPlayer(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-emerald-400/25 hover:border-emerald-400 rounded-xl overflow-hidden text-left transition-all group"
+                          >
+                            <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
+                              <img
+                                src={resolvePosterSrc(item.posterUrl, item.posterAsset)}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = fallbackPoster;
+                                }}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128] via-transparent to-black/35" />
+                              <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[10px] font-black">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-600/90 text-white">
+                                  FULL FILM
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-white tabular-nums">
+                                  {item.runtimeMinutes}m
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-2.5 space-y-1">
+                              <div className="text-xs font-black text-white line-clamp-1">{item.title}</div>
+                              <div className="text-[10px] text-emerald-300 line-clamp-1">
+                                {item.releaseYear} · Free Full Stream
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {apiNowPlayingMovies.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <Film className="w-4 h-4 text-yellow-400" />
+                        Now Playing & Trending Movies (TMDB · iTunes · OMDb)
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setSourceFilter("TMDB")}
+                        className="text-xs font-bold text-yellow-400 hover:underline"
+                      >
+                        Filter TMDB Movies
+                      </button>
+                    </div>
+                    <div className="flex gap-3.5 overflow-x-auto pb-2">
+                      {apiNowPlayingMovies.map((item) => {
+                        const fallbackPoster = CINEMA_POSTER_ASSETS[item.posterAsset] || CINEMA_POSTER_ASSETS.lagos;
+                        return (
+                          <button
+                            key={`shelf-m-${item.id}`}
+                            type="button"
+                            onClick={() => handleOpenPlayer(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-yellow-400/60 rounded-xl overflow-hidden text-left transition-all group"
+                          >
+                            <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
+                              <img
+                                src={resolvePosterSrc(item.posterUrl, item.posterAsset)}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = fallbackPoster;
+                                }}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128] via-transparent to-black/35" />
+                              <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[10px] font-black">
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-yellow-400">
+                                  {item.sourceProvider}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-white tabular-nums">
+                                  ★ {item.imdbScore.toFixed(1)}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-2.5 space-y-1">
+                              <div className="text-xs font-black text-white line-clamp-1">{item.title}</div>
+                              <div className="text-[10px] text-slate-400 line-clamp-1">
+                                {item.releaseYear} · {item.genre[0] || "Cinema"}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {apiTrendingSeries.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <Tv className="w-4 h-4 text-sky-400" />
+                        Live TV & Streaming Series (TVMaze · TMDB)
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setSourceFilter("TVMAZE")}
+                        className="text-xs font-bold text-sky-300 hover:underline"
+                      >
+                        Filter TVMaze Series
+                      </button>
+                    </div>
+                    <div className="flex gap-3.5 overflow-x-auto pb-2">
+                      {apiTrendingSeries.map((item) => {
+                        const fallbackPoster = CINEMA_POSTER_ASSETS[item.posterAsset] || CINEMA_POSTER_ASSETS.meridian;
+                        return (
+                          <button
+                            key={`shelf-s-${item.id}`}
+                            type="button"
+                            onClick={() => handleOpenPlayer(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-sky-400/60 rounded-xl overflow-hidden text-left transition-all group"
+                          >
+                            <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
+                              <img
+                                src={resolvePosterSrc(item.posterUrl, item.posterAsset)}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src = fallbackPoster;
+                                }}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128] via-transparent to-black/35" />
+                              <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[10px] font-black">
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-sky-300">
+                                  {item.sourceProvider}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-white tabular-nums">
+                                  ★ {item.imdbScore.toFixed(1)}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-2.5 space-y-1">
+                              <div className="text-xs font-black text-white line-clamp-1">{item.title}</div>
+                              <div className="text-[10px] text-slate-400 line-clamp-1">
+                                {item.episodeCount || 1} Ep · {item.genre[0] || "Drama"}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
           {/* CATALOG GRID (Strict zero-pill metadata discipline) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-white uppercase tracking-wider">
+                Full Cinema & Series Catalog ({filteredCatalog.length})
+              </h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {filteredCatalog.map((item) => {
               const fallbackPoster = CINEMA_POSTER_ASSETS[item.posterAsset] || CINEMA_POSTER_ASSETS.lagos;
               const isSaved = data.watchlist.includes(item.id);
@@ -673,6 +1159,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
                         {item.genre.slice(0, 2).join(" · ")} · {item.sourceProvider === "STUDIO_ORIGINAL" ? "Original" : item.sourceProvider}
+                        {item.eventDate ? ` · ${item.eventDate}` : ""}
                       </p>
                     </div>
 
@@ -683,9 +1170,11 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                         }`}
                       >
                         {item.unlocked
-                          ? item.priceTier === "FREE" || item.priceTier === "AVOD"
-                            ? "Free Stream"
-                            : "Unlocked"
+                          ? item.isFullMovie
+                            ? `Full Movie (${item.runtimeMinutes}m)`
+                            : item.priceTier === "FREE" || item.priceTier === "AVOD"
+                              ? "Free Stream"
+                              : "Unlocked"
                           : `Rent ₦${item.effectiveRentNgn.toLocaleString()}`}
                       </span>
 
@@ -707,7 +1196,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                           onClick={() => handleOpenPlayer(item)}
                           className="px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] whitespace-nowrap"
                         >
-                          {item.unlocked ? "Watch" : "Unlock"}
+                          {item.isFullMovie ? "Watch Full" : item.unlocked ? "Watch" : "Unlock"}
                         </button>
                       </div>
                     </div>
@@ -723,6 +1212,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
               <p className="text-xs text-slate-400">Try clearing filters or click Sync New Releases above.</p>
             </div>
           )}
+          </div>
         </div>
       )}
 

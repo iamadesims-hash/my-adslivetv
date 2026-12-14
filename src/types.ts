@@ -68,7 +68,8 @@ export interface Match {
   venue: string;
   streamUrl?: string;
   playbackId?: string; // Mux style
-  streamProvider: "MUX" | "CLOUDFLARE" | "HLS" | "YOUTUBE";
+  streamProvider: "MUX" | "CLOUDFLARE" | "HLS" | "MP4" | "YOUTUBE";
+  hasDirectApiStream?: boolean;
   highlightsUrl?: string;
   events: MatchEvent[];
   stats: MatchStats;
@@ -79,6 +80,9 @@ export interface Match {
   commentary: CommentaryItem[];
   prediction?: string; // AI Prediction summary
   dataSource?: string;
+  broadcastChannels?: string[];
+  espnEventId?: string;
+  espnSportPath?: string;
 }
 
 export interface GroupStandingTeam {

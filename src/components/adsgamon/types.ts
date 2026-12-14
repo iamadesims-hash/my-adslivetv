@@ -18,18 +18,77 @@ export interface AdSGamOnMarket {
   selections: AdSGamOnSelection[];
 }
 
+export interface AdSGamOnStatRow {
+  label: string;
+  home: string | number;
+  away: string | number;
+}
+
+export interface AdSGamOnLineupPlayer {
+  name: string;
+  number: string | number;
+  position: string;
+}
+
+export interface AdSGamOnTeamLineup {
+  formation?: string;
+  starters: AdSGamOnLineupPlayer[];
+  subs: AdSGamOnLineupPlayer[];
+}
+
+export interface AdSGamOnBookmakerPrice {
+  bookmaker: string;
+  homeOdds: number;
+  drawOdds?: number;
+  awayOdds: number;
+}
+
+export interface SportsbookProviderEntry {
+  active: boolean;
+  label: string;
+  count: number;
+  note: string;
+}
+
+export interface SportsbookProvidersStatus {
+  espn: SportsbookProviderEntry;
+  sportmonks: SportsbookProviderEntry;
+  rapidapi: SportsbookProviderEntry;
+  oddsApi: SportsbookProviderEntry;
+  openligadb: SportsbookProviderEntry;
+  lastSyncAt: number;
+}
+
 export interface AdSGamOnMatch {
   id: string;
+  espnEventId?: string;
+  espnSportPath?: string;
   sport: string;
   league: string;
   country: string;
   homeTeam: string;
   awayTeam: string;
+  homeLogo?: string;
+  awayLogo?: string;
   homeScore: number;
   awayScore: number;
   status: "LIVE" | "UPCOMING" | "FINISHED";
+  statusDetail?: string;
   minute: number;
   kickoffAt: string;
+  venue?: string;
+  attendance?: number;
+  referee?: string;
+  broadcastChannels?: string[];
+  highlightsUrl?: string;
+  winProbability?: { home: number; draw: number; away: number };
+  bookmakerOdds?: AdSGamOnBookmakerPrice[];
+  stats?: AdSGamOnStatRow[];
+  lineups?: {
+    home: AdSGamOnTeamLineup;
+    away: AdSGamOnTeamLineup;
+  };
+  commentary?: { minute: number; type: string; text: string }[];
   isSuspended: boolean;
   isBoosted: boolean;
   provider: string;
@@ -405,6 +464,69 @@ export interface GatewayMaskedStatus {
   INSTAGRAM_WEBHOOK_URL?: { configured: boolean; masked: string };
 }
 
+export interface PaystackBank {
+  name: string;
+  code: string;
+  slug: string;
+  type: string;
+}
+
+export interface PaystackTransactionDetail {
+  id: number | null;
+  reference: string;
+  status: string;
+  amountNgn: number;
+  feesNgn: number;
+  currency: string;
+  channel: string;
+  gatewayResponse: string;
+  paidAt: string | null;
+  createdAt: string | null;
+  customerEmail: string;
+  customerCode: string;
+  bank: string;
+  cardType: string;
+  last4: string;
+  brand: string;
+  domain: string;
+}
+
+export interface PaystackCheckoutSession {
+  reference: string;
+  accessCode: string;
+  authorizationUrl: string;
+  publicKey: string;
+  amount: number;
+  currency: string;
+  mode: string;
+  email: string;
+}
+
+export interface PaystackAdminInfo {
+  configured: boolean;
+  mode: string;
+  publicKey: string;
+  maskedSecret: string;
+  balances: { currency: string; balanceNgn: number }[];
+  totals: {
+    totalTransactions: number;
+    totalVolumeNgn: number;
+    pendingTransfersNgn: number;
+  } | null;
+  transactions: PaystackTransactionDetail[];
+  settlements: {
+    id: number | null;
+    status: string;
+    currency: string;
+    totalAmountNgn: number;
+    settledBy: string;
+    settlementDate: string | null;
+  }[];
+  banksCount: number;
+  fetchedAt: string;
+  error: string | null;
+}
+
 export interface AdSGamOnUserProfile {
   id: string;
   email: string;
@@ -528,6 +650,7 @@ export interface AdSGamOnBootstrapPayload {
   sealedDeals?: SealedDeal[];
   creatorLeaderboard?: LeaderboardEntry[];
   forumPosts?: ForumPost[];
+  providersStatus?: SportsbookProvidersStatus;
 }
 
 export function formatNaira(amount: number): string {
