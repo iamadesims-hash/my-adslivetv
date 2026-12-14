@@ -1,19 +1,24 @@
 import React, { useState } from "react";
 import {
   CheckCircle2,
+  Clock,
   Dices,
   FastForward,
   Lock,
   PauseCircle,
   PlayCircle,
   Power,
+  ShieldCheck,
   Sliders,
   Undo2,
   Users,
 } from "lucide-react";
 import {
   LudoBoardState,
+  MpRoomClockState,
+  MpTableDecisionModel,
   MultiplayerConfigItem,
+  MultiplayerGameType,
   MultiplayerTable,
 } from "../../components/adsgamon-multiplayer/types";
 import { formatNaira } from "../../components/adsgamon/types";
@@ -21,22 +26,33 @@ import { formatNaira } from "../../components/adsgamon/types";
 interface MultiplayerEngineControlsProps {
   adminToken: string;
   configs: MultiplayerConfigItem[];
+  roomClocks?: Record<MultiplayerGameType, MpRoomClockState>;
   activeTables: MultiplayerTable[];
   onRefresh: () => Promise<void>;
   onNotify: (type: "ok" | "err", msg: string) => void;
 }
 
+function formatClock(sec?: number): string {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps> = ({
   adminToken,
   configs,
+  roomClocks,
   activeTables,
   onRefresh,
   onNotify,
 }) => {
   const [drafts, setDrafts] = useState<Record<string, MultiplayerConfigItem>>({});
+  const [decisionDrafts, setDecisionDrafts] = useState<Record<string, MpTableDecisionModel>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [selectedWinnerSeat, setSelectedWinnerSeat] = useState<Record<string, number>>({});
   const [diceOverrides, setDiceOverrides] = useState<Record<string, { d1: number; d2: number }>>({});
+  const [whotCardOverrides, setWhotCardOverrides] = useState<
+    Record<string, { shape: string; number: number }>
+  >({});
 
   const authHeaders = {
     "Content-Type": "application/json",
@@ -45,10 +61,34 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
 
   const getDraft = (cfg: MultiplayerConfigItem) => drafts[cfg.key] || cfg;
 
-  const patchDraft = (key: string, patch: Partial<MultiplayerConfigItem>, base: MultiplayerConfigItem) => {
+  const patchDraft = (
+    key: string,
+    patch: Partial<MultiplayerConfigItem>,
+    base: MultiplayerConfigItem
+  ) => {
     setDrafts((prev) => ({
       ...prev,
       [key]: { ...(prev[key] || base), ...patch },
+    }));
+  };
+
+  const getTableDecisionDraft = (tbl: MultiplayerTable): MpTableDecisionModel =>
+    decisionDrafts[tbl.id] ||
+    tbl.decisionModel || {
+      mode: "FAIR_PLAY",
+      favoredSeatIdx: null,
+      spectatorOddsOverrides: {},
+      nextForcedDice: null,
+      nextWhotCard: null,
+    };
+
+  const patchTableDecisionDraft = (
+    tbl: MultiplayerTable,
+    patch: Partial<MpTableDecisionModel>
+  ) => {
+    setDecisionDrafts((prev) => ({
+      ...prev,
+      [tbl.id]: { ...getTableDecisionDraft(tbl), ...patch },
     }));
   };
 
@@ -65,13 +105,64 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
       if (!res.ok) throw new Error(json.error || "Failed to update config");
       onNotify(
         "ok",
-        `Saved ${draft.name} (Rake ${draft.houseRakePct}%, Timer ${draft.turnTimerSec}s${
-          cfg.key === "LUDO" ? `, ${draft.diceCount ?? 2} Dice` : ""
-        })`
+        `Saved ${draft.name} (Play ${draft.playDurationSec ?? 240}s · Wait ${draft.waitDurationSec ?? 300}s · Rake ${draft.houseRakePct}%)`
       );
       await onRefresh();
     } catch (err) {
       onNotify("err", err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleRoomPhaseControl = async (gameKey: MultiplayerGameType, action: string) => {
+    setBusyKey(`CLOCK_${gameKey}`);
+    try {
+      const res = await fetch(`/api/adsgamon-multiplayer/admin/room-control/${gameKey}`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Room control failed");
+      onNotify("ok", `${gameKey} room clock -> ${action}`);
+      await onRefresh();
+    } catch (err) {
+      onNotify("err", err instanceof Error ? err.message : "Room control failed");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleApplyTableDecision = async (tbl: MultiplayerTable, instantSettle = false) => {
+    const dm = getTableDecisionDraft(tbl);
+    setBusyKey(`DEC_${tbl.id}`);
+    try {
+      const bodyPayload: Record<string, unknown> = {
+        mode: dm.mode,
+        favoredSeatIdx: dm.favoredSeatIdx,
+        spectatorOddsOverrides: dm.spectatorOddsOverrides,
+        instantSettle,
+      };
+      if (tbl.gameType === "NINJA_WHOT" && whotCardOverrides[tbl.id]?.shape) {
+        bodyPayload.nextWhotCard = whotCardOverrides[tbl.id];
+      }
+      const res = await fetch(`/api/adsgamon-multiplayer/admin/tables/${tbl.id}/decision`, {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify(bodyPayload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Decision update failed");
+      onNotify(
+        "ok",
+        instantSettle
+          ? `Settled "${tbl.title}" cleanly via Admin Decision Room`
+          : `Saved Decision Model & Spectator Odds for "${tbl.title}"`
+      );
+      await onRefresh();
+    } catch (err) {
+      onNotify("err", err instanceof Error ? err.message : "Decision save failed");
     } finally {
       setBusyKey(null);
     }
@@ -176,20 +267,20 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
 
   return (
     <div className="space-y-6">
-      {/* 1. LUDO & NINJA WHOT MONETIZATION + TWO-DICE ENGINE PARAMETERS */}
       <section className="bg-[#0F172A] border border-blue-900/60 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="border-b border-blue-900/50 pb-3">
           <h2 className="text-base font-black text-[#FACC15] flex items-center gap-2">
-            <Sliders className="w-4 h-4" /> Ludo Royal &amp; Ninja Whot! Monetization &amp; Rules Controls
+            <Sliders className="w-4 h-4" /> Ludo Royal &amp; Ninja Whot! Room Clocks (3–5m / 4–6m) &amp; Rules
           </h2>
           <p className="text-xs text-slate-400">
-            Configure two-dice vs single-die mode, house rake %, min/max buy-ins, turn timers, spectator margins, and AI seat fill.
+            Configure play windows (180–300s), wait windows (240–360s), room mode, house rake %, turn timers, and spectator margins.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {configs.map((cfg) => {
             const draft = getDraft(cfg);
+            const clock = roomClocks?.[cfg.key];
             return (
               <div key={cfg.key} className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -197,7 +288,12 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                     <div className="text-sm font-black text-white flex items-center gap-1.5">
                       <Dices className="w-4 h-4 text-[#FACC15]" /> {cfg.name}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400">KEY: {cfg.key} · {cfg.badge}</div>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      {cfg.key} · {cfg.badge} · Clock:{" "}
+                      <span className={clock?.phase === "WAITING" ? "text-amber-300" : clock?.phase === "PAUSED" ? "text-red-400" : "text-emerald-400"}>
+                        {clock ? `${clock.phase} (${formatClock(clock.remainingSec)})` : "PLAYING"}
+                      </span>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -212,7 +308,80 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                   </button>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#070C1D] border border-blue-900/50 rounded-lg p-2 text-[11px]">
+                  <div className="flex items-center gap-1 text-slate-300 font-bold tabular-nums">
+                    <Clock className="w-3.5 h-3.5 text-yellow-400" />
+                    Play {draft.playDurationSec ?? 240}s / Wait {draft.waitDurationSec ?? 300}s
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchDraft(
+                          cfg.key,
+                          { playDurationSec: 240, waitDurationSec: 300, roomMode: "TIMED_3_5M" },
+                          cfg
+                        )
+                      }
+                      className="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-yellow-300 font-bold cursor-pointer"
+                    >
+                      4m / 5m Preset
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === `CLOCK_${cfg.key}`}
+                      onClick={() => handleRoomPhaseControl(cfg.key, "START_PLAY_NOW")}
+                      className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                    >
+                      Open Play
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyKey === `CLOCK_${cfg.key}`}
+                      onClick={() => handleRoomPhaseControl(cfg.key, "ENTER_WAIT_NOW")}
+                      className="px-2 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer"
+                    >
+                      Enter Wait
+                    </button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-slate-400 block">Play Time (180–300s)</span>
+                    <input
+                      type="number"
+                      min={180}
+                      max={300}
+                      value={draft.playDurationSec ?? 240}
+                      onChange={(e) => patchDraft(cfg.key, { playDurationSec: Number(e.target.value) }, cfg)}
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white tabular-nums"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-slate-400 block">Wait Time (240–360s)</span>
+                    <input
+                      type="number"
+                      min={240}
+                      max={360}
+                      value={draft.waitDurationSec ?? 300}
+                      onChange={(e) => patchDraft(cfg.key, { waitDurationSec: Number(e.target.value) }, cfg)}
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white tabular-nums"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-slate-400 block">Room Mode</span>
+                    <select
+                      value={draft.roomMode || "TIMED_3_5M"}
+                      onChange={(e) => patchDraft(cfg.key, { roomMode: e.target.value }, cfg)}
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2 py-1.5 text-white"
+                    >
+                      <option value="TIMED_3_5M">Timed 3–5m / 4–6m</option>
+                      <option value="OPEN_FREE_PLAY">Open Free Play</option>
+                      <option value="ADMIN_DECISION_ROOM">Decision Room</option>
+                      <option value="PAUSED_MAINTENANCE">Paused</option>
+                    </select>
+                  </label>
                   <label className="space-y-1">
                     <span className="text-[11px] text-slate-400 block">House Rake %</span>
                     <input
@@ -222,7 +391,7 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                       max={25}
                       value={draft.houseRakePct}
                       onChange={(e) => patchDraft(cfg.key, { houseRakePct: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white tabular-nums"
                     />
                   </label>
                   <label className="space-y-1">
@@ -234,7 +403,7 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                       max={20}
                       value={draft.spectatorMarginPct}
                       onChange={(e) => patchDraft(cfg.key, { spectatorMarginPct: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white tabular-nums"
                     />
                   </label>
                   <label className="space-y-1">
@@ -245,37 +414,7 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                       max={90}
                       value={draft.turnTimerSec}
                       onChange={(e) => patchDraft(cfg.key, { turnTimerSec: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-slate-400 block">Min Buy-In (₦)</span>
-                    <input
-                      type="number"
-                      min={50}
-                      value={draft.minBuyIn}
-                      onChange={(e) => patchDraft(cfg.key, { minBuyIn: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-slate-400 block">Max Buy-In (₦)</span>
-                    <input
-                      type="number"
-                      min={500}
-                      value={draft.maxBuyIn}
-                      onChange={(e) => patchDraft(cfg.key, { maxBuyIn: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-slate-400 block">AdSCoins / ₦1k</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={draft.adscoinPer1000}
-                      onChange={(e) => patchDraft(cfg.key, { adscoinPer1000: Number(e.target.value) }, cfg)}
-                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
+                      className="w-full bg-[#070C1D] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white tabular-nums"
                     />
                   </label>
                 </div>
@@ -319,7 +458,7 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                   className="w-full py-2 rounded-lg bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {busyKey === cfg.key ? "Saving..." : `Save ${cfg.key} Config`}
+                  {busyKey === cfg.key ? "Saving..." : `Save ${cfg.key} Config & Timers`}
                 </button>
               </div>
             );
@@ -327,14 +466,13 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
         </div>
       </section>
 
-      {/* 2. LIVE MULTIPLAYER TABLES REFEREE & GAME PLAY CONSOLE */}
       <section className="bg-[#0F172A] border border-blue-900/60 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="border-b border-blue-900/50 pb-3">
           <h2 className="text-base font-black text-[#FACC15] flex items-center gap-2">
-            <Users className="w-4 h-4" /> Live Multiplayer Tables Play Console ({activeTables.length})
+            <Users className="w-4 h-4" /> Live Multiplayer Tables — Free Decision Model &amp; Odds Console ({activeTables.length})
           </h2>
           <p className="text-xs text-slate-400">
-            Pause/resume matches, step turns manually, inject next two-dice roll [d1, d2], force winner settlement, or void &amp; refund bets.
+            Set Decision Model (Fair Play, Favor Winning Seat, Instant Result), customize spectator odds for any seat, inject Ludo dice or Ninja Whot cards, pause, settle, or void.
           </p>
         </div>
 
@@ -343,6 +481,8 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
             const isOpen = tbl.status === "WAITING" || tbl.status === "IN_PROGRESS";
             const ludoState = tbl.gameType === "LUDO" ? (tbl.state as LudoBoardState | null) : null;
             const overridePair = diceOverrides[tbl.id] || { d1: 6, d2: 6 };
+            const dm = getTableDecisionDraft(tbl);
+            const whotCard = whotCardOverrides[tbl.id] || { shape: "CIRCLE", number: 14 };
 
             return (
               <div key={tbl.id} className="bg-[#0A1128] border border-blue-900/60 rounded-xl p-3.5 space-y-3 text-xs">
@@ -357,7 +497,8 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                       )}
                     </div>
                     <div className="text-[10px] font-mono text-slate-400">
-                      {tbl.gameType} · Pot {formatNaira(tbl.potTotal)} · {tbl.seats.length}/{tbl.maxPlayers} Seats
+                      {tbl.gameType} · Pot {formatNaira(tbl.potTotal)} · {tbl.seats.length}/{tbl.maxPlayers} Seats · Decision:{" "}
+                      <span className="text-yellow-300">{dm.mode}</span>
                     </div>
                   </div>
                   <span
@@ -380,6 +521,133 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                   ))}
                 </div>
 
+                {isOpen && (
+                  <div className="bg-[#070C1D] border border-yellow-400/30 rounded-lg p-2.5 space-y-2">
+                    <div className="font-black text-yellow-400 text-[11px] flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Table Decision Model &amp; Spectator Odds Overrides
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-slate-400 block">Decision Mode</span>
+                        <select
+                          value={dm.mode}
+                          onChange={(e) =>
+                            patchTableDecisionDraft(tbl, {
+                              mode: e.target.value as MpTableDecisionModel["mode"],
+                            })
+                          }
+                          className="w-full bg-[#0A1128] border border-blue-900/60 rounded px-2 py-1 text-white"
+                        >
+                          <option value="FAIR_PLAY">FAIR_PLAY (Standard RNG)</option>
+                          <option value="ADMIN_BIAS_SEAT">ADMIN_BIAS_SEAT (Favor Seat)</option>
+                          <option value="ADMIN_INSTANT_RESULT">ADMIN_INSTANT_RESULT (Instant Win)</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-slate-400 block">Favored Seat</span>
+                        <select
+                          value={dm.favoredSeatIdx ?? ""}
+                          onChange={(e) =>
+                            patchTableDecisionDraft(tbl, {
+                              favoredSeatIdx: e.target.value === "" ? null : Number(e.target.value),
+                            })
+                          }
+                          className="w-full bg-[#0A1128] border border-blue-900/60 rounded px-2 py-1 text-white"
+                        >
+                          <option value="">None</option>
+                          {tbl.seats.map((s) => (
+                            <option key={s.seatIdx} value={s.seatIdx}>
+                              Seat {s.seatIdx + 1}: {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {tbl.seats.map((s) => {
+                        const market = tbl.spectatorMarkets?.find((m) => m.seatIdx === s.seatIdx);
+                        const ov = dm.spectatorOddsOverrides?.[s.seatIdx];
+                        return (
+                          <div key={s.seatIdx} className="bg-[#0A1128] border border-white/10 rounded p-1.5 space-y-0.5">
+                            <div className="text-[10px] text-slate-300 truncate">S{s.seatIdx + 1} Odds</div>
+                            <input
+                              type="number"
+                              step={0.05}
+                              min={1.05}
+                              max={50}
+                              placeholder={market ? `${market.odds}x` : "Auto"}
+                              value={ov ?? ""}
+                              onChange={(e) => {
+                                const nextMap = { ...(dm.spectatorOddsOverrides || {}) };
+                                if (e.target.value === "") delete nextMap[s.seatIdx];
+                                else nextMap[s.seatIdx] = Number(e.target.value);
+                                patchTableDecisionDraft(tbl, { spectatorOddsOverrides: nextMap });
+                              }}
+                              className="w-full bg-[#070C1D] border border-yellow-400/30 rounded px-1.5 py-0.5 font-mono text-yellow-300 tabular-nums"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {tbl.gameType === "NINJA_WHOT" && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-blue-900/40">
+                        <span className="text-[10px] text-slate-400 font-bold">Next Market Draw Card:</span>
+                        <select
+                          value={whotCard.shape}
+                          onChange={(e) =>
+                            setWhotCardOverrides((p) => ({
+                              ...p,
+                              [tbl.id]: { ...whotCard, shape: e.target.value },
+                            }))
+                          }
+                          className="bg-[#0A1128] border border-blue-900/60 rounded px-2 py-1 text-[11px] text-white"
+                        >
+                          {["CIRCLE", "TRIANGLE", "CROSS", "SQUARE", "STAR", "WHOT"].map((sh) => (
+                            <option key={sh} value={sh}>
+                              {sh}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={whotCard.number}
+                          onChange={(e) =>
+                            setWhotCardOverrides((p) => ({
+                              ...p,
+                              [tbl.id]: { ...whotCard, number: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-14 bg-[#0A1128] border border-blue-900/60 rounded px-1.5 py-1 text-center font-mono text-white"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyKey === `DEC_${tbl.id}`}
+                        onClick={() => handleApplyTableDecision(tbl, false)}
+                        className="px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] font-black text-[11px] cursor-pointer"
+                      >
+                        Apply Decision &amp; Odds
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyKey === `DEC_${tbl.id}`}
+                        onClick={() => handleApplyTableDecision(tbl, true)}
+                        className="px-3 py-1 rounded bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] cursor-pointer"
+                      >
+                        Instant Result (Favored)
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {ludoState && tbl.status === "IN_PROGRESS" && (
                   <div className="bg-[#070C1D] border border-blue-900/50 rounded-lg p-2.5 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-mono">
@@ -391,7 +659,6 @@ export const MultiplayerEngineControls: React.FC<MultiplayerEngineControlsProps>
                       </span>
                     </div>
 
-                    {/* ADMIN NEXT DICE OVERRIDE CONSOLE */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-blue-900/40">
                       <span className="text-[10px] text-slate-400 font-bold">Admin Next Roll [d1, d2]:</span>
                       <div className="flex items-center gap-1.5">

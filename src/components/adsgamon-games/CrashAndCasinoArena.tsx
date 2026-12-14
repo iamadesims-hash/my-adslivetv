@@ -20,6 +20,7 @@ import {
   Play,
   Hand,
   Crown,
+  Clock,
 } from "lucide-react";
 import { formatNaira } from "../adsgamon/types";
 import { MultiplayerArenaHub } from "../adsgamon-multiplayer/MultiplayerArenaHub";
@@ -30,13 +31,19 @@ import {
   DiamondMinesStage,
   GoldWheelStage,
   HiLoCardStage,
-  PenaltyShootoutStage,
   PlinkoPhysicsStage,
   PrecisionDiceStage,
 } from "./ArcadeVisualStages";
 import {
+  PenaltyKickTelemetry,
+  PenaltyPlayMode,
+  PenaltyShotType,
+  RealLifePenaltyStage,
+} from "./RealLifePenaltyStage";
+import {
   ActiveHiloSession,
   ActiveMinesSession,
+  ActivePenaltySession,
   GameConfigItem,
   GameRoundRecord,
   GamesBootstrapPayload,
@@ -130,13 +137,25 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
   const [wheelSpinSeq, setWheelSpinSeq] = useState(0);
   const [wheelLast, setWheelLast] = useState<{ slot: number; landed: string; round: GameRoundRecord } | null>(null);
 
-  // Penalty state
+  // Penalty Pro real-life state
+  const [penaltyPlayMode, setPenaltyPlayMode] = useState<PenaltyPlayMode>("SINGLE");
+  const [penaltyShotType, setPenaltyShotType] = useState<PenaltyShotType>("CURLED");
+  const [penaltyPower, setPenaltyPower] = useState<number>(78);
+  const [penaltySeries, setPenaltySeries] = useState<ActivePenaltySession | null>(null);
   const [penaltyKickSeq, setPenaltyKickSeq] = useState(0);
   const [penaltyZone, setPenaltyZone] = useState<string | null>(null);
-  const [penaltyLast, setPenaltyLast] = useState<{ keeperDive: string; round: GameRoundRecord } | null>(null);
+  const [penaltyLast, setPenaltyLast] = useState<PenaltyKickTelemetry | null>(null);
 
   // Audio feedback toggle
   const [muted, setMuted] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const authHeaders = useCallback(
     () => ({
@@ -156,6 +175,8 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
       setPayload(json);
       if (json.activeMines) setMinesSession(json.activeMines);
       if (json.activeHilo) setHiloSession(json.activeHilo);
+      setPenaltySeries(json.activePenalty || null);
+      if (json.activePenalty) setPenaltyPlayMode("SERIES_5");
     } catch (err) {
       onNotify("err", err instanceof Error ? err.message : "Failed to load games hub");
     } finally {
@@ -491,28 +512,135 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
     }
   };
 
+  const handleStartPenaltySeries = async () => {
+    setBusy(true);
+    playGameSfx("whistle", muted);
+    try {
+      const res = await fetch("/api/adsgamon-games/games/penalty/series/start", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ stake }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        onNotify("err", json.error || "Could not start 5-Kick Shootout");
+        return;
+      }
+      setPenaltySeries(json.session);
+      setPenaltyLast(null);
+      setPenaltyZone(null);
+      onNotify("ok", "5-Kick Shootout started! Step up to the spot and pick any goal corner.");
+      await loadBootstrap();
+      await onWalletUpdated();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCashoutPenaltySeries = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/adsgamon-games/games/penalty/series/cashout", {
+        method: "POST",
+        headers: authHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        onNotify("err", json.error || "Shootout cashout failed");
+        return;
+      }
+      playGameSfx("win", muted);
+      setPenaltySeries(null);
+      onNotify("ok", `Shootout Cashed Out! Won ${formatNaira(json.round.payout)}`);
+      await loadBootstrap();
+      await onWalletUpdated();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePlayPenalty = async (zone: string) => {
     setBusy(true);
     setPenaltyZone(zone);
     playGameSfx("kick", muted);
     try {
+      if (penaltyPlayMode === "SERIES_5" && penaltySeries) {
+        const res = await fetch("/api/adsgamon-games/games/penalty/series/shoot", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({ zone, shotType: penaltyShotType, powerPct: penaltyPower }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          onNotify("err", json.error || "Shootout kick failed");
+          return;
+        }
+        const k = json.kick;
+        setPenaltyLast({
+          zone: k.zone,
+          shotType: k.shotType,
+          powerPct: k.powerPct,
+          keeperDive: k.keeperDive,
+          resultKind: k.resultKind,
+          ballSpeedKmh: k.ballSpeedKmh,
+          round: json.round || null,
+          payout: json.round ? Number(json.round.payout || 0) : undefined,
+          commentary: json.round?.aiCommentary || (k.resultKind === "GOAL" ? `Scored Kick ${k.kickNumber}/5 at ${k.ballSpeedKmh} km/h!` : undefined),
+        });
+        setPenaltyKickSeq((n) => n + 1);
+        if (json.ended) {
+          setPenaltySeries(null);
+          const won = Boolean(json.trophyWin);
+          onNotify(
+            won ? "ok" : "err",
+            won
+              ? `5/5 SHOOTOUT CHAMPION! Won ${formatNaira(json.round.payout)}`
+              : `${k.resultKind === "MISSED" ? "Over the crossbar" : `Saved at ${k.keeperDive}`} on Kick ${k.kickNumber}/5`
+          );
+        } else {
+          setPenaltySeries(json.session);
+          onNotify("ok", `GOAL ${json.session.goalsScored}/5! Next kick ${json.session.nextMultiplier}x`);
+        }
+        await loadBootstrap();
+        await onWalletUpdated();
+        return;
+      }
+
       const res = await fetch("/api/adsgamon-games/games/penalty/play", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ stake, zone }),
+        body: JSON.stringify({
+          stake,
+          zone,
+          shotType: penaltyShotType,
+          powerPct: penaltyPower,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
         onNotify("err", json.error || "Penalty kick failed");
         return;
       }
-      setPenaltyLast({ keeperDive: json.keeperDive, round: json.round });
+      setPenaltyLast({
+        zone,
+        shotType: json.shotType || penaltyShotType,
+        powerPct: json.powerPct || penaltyPower,
+        keeperDive: json.keeperDive,
+        resultKind: json.resultKind || (Number(json.round.payout) > 0 ? "GOAL" : "SAVED"),
+        ballSpeedKmh: json.ballSpeedKmh || 104,
+        round: json.round,
+        payout: Number(json.round.payout || 0),
+        commentary: json.round.aiCommentary,
+      });
       setPenaltyKickSeq((n) => n + 1);
       const won = Number(json.round.payout) > 0;
-      playGameSfx(won ? "win" : "crash", muted);
       onNotify(
         won ? "ok" : "err",
-        won ? `GOAL! Beat keeper (${json.keeperDive}) · Won ${formatNaira(json.round.payout)}` : `Saved at ${json.keeperDive}`
+        won
+          ? `GOAL (${json.ballSpeedKmh || 104} km/h)! Won ${formatNaira(json.round.payout)}`
+          : json.resultKind === "MISSED"
+          ? "Shot flew over the crossbar!"
+          : `Saved at ${json.keeperDive}`
       );
       await loadBootstrap();
       await onWalletUpdated();
@@ -533,6 +661,27 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
   const diceThreshold = diceDir === "OVER" ? 100 - diceChance : diceChance;
   const diceCfgEdge = payload.gameConfigs.DICE?.houseEdgePct ?? 3;
   const diceEstMult = Number((((100 - diceCfgEdge) / diceChance)).toFixed(2));
+  const activeDecision = payload.gameDecisions?.[activeGame];
+  const wheelColorMult = Number(payload.gameDecisions?.WHEEL?.wheelColorMult ?? 1.92);
+  const wheelGoldMult = Number(payload.gameDecisions?.WHEEL?.wheelGoldMult ?? 8.0);
+  const penaltyDec = payload.gameDecisions?.PENALTY;
+  const penaltyGoalMult = Number(penaltyDec?.penaltyGoalMult ?? 1.24);
+  const penaltyTopCornerMult = Number(penaltyDec?.penaltyTopCornerMult ?? 1.45);
+  const penaltyPanenkaMult = Number(penaltyDec?.penaltyPanenkaMult ?? 1.65);
+  const penaltyKeeperSkillPct = Number(penaltyDec?.penaltyKeeperSkillPct ?? 22);
+  const penaltySeriesLadder = penaltyDec?.penaltySeriesLadder || [1.24, 1.58, 2.08, 2.85, 4.1];
+  const penaltyStrikerName = penaltyDec?.strikerName || "K. Mbappé #9";
+  const penaltyStrikerClub = penaltyDec?.strikerClub || "AdS Royal FC";
+  const penaltyKeeperName = penaltyDec?.keeperName || "E. Martínez #1";
+  const penaltyKeeperClub = penaltyDec?.keeperClub || "Iron Wall XI";
+  const roomClock = payload.instantRoomStates?.[activeGame];
+  const clockRemSec = roomClock
+    ? roomClock.phase === "PAUSED"
+      ? Math.max(0, Math.round(roomClock.remainingSec || 0))
+      : Math.max(0, Math.ceil((roomClock.phaseEndsAt - nowMs) / 1000))
+    : 0;
+  const isRoomBlocked = Boolean(roomClock && (roomClock.phase === "WAITING" || roomClock.phase === "PAUSED"));
+  const fmtClock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
   return (
     <div className="space-y-4">
@@ -642,6 +791,45 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
       ) : (
         <>
 
+      {roomClock && (
+        <div
+          className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${
+            roomClock.phase === "PAUSED"
+              ? "bg-red-950/60 border-red-400/50 text-red-100"
+              : roomClock.phase === "WAITING"
+              ? "bg-amber-950/60 border-amber-400/50 text-amber-100"
+              : "bg-[#0A1128] border-emerald-400/40 text-emerald-100"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 text-xs">
+            <Clock className="w-4 h-4 text-[#FACC15] shrink-0" />
+            <span className="font-black uppercase tracking-wide">
+              {roomClock.phase === "PAUSED"
+                ? `${currentCfg?.name || activeGame} Paused by Admin`
+                : roomClock.phase === "WAITING"
+                ? `Next ${currentCfg?.name || activeGame} Round Opens In`
+                : `${currentCfg?.name || activeGame} Play Window Open`}
+            </span>
+            <span className="font-mono font-black text-sm text-[#FACC15] tabular-nums bg-[#070C1D] border border-blue-900/60 px-2.5 py-0.5 rounded-md">
+              {fmtClock(clockRemSec)}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-300 tabular-nums">
+            <span>
+              Play: <b className="text-white">{fmtClock(roomClock.playDurationSec || 240)}</b>
+            </span>
+            <span>
+              Wait: <b className="text-white">{fmtClock(roomClock.waitDurationSec || 300)}</b>
+            </span>
+            {activeDecision && (
+              <span>
+                Decision: <b className="text-[#FACC15]">{activeDecision.mode}</b>
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 4-STEP REAL-TIME PRE-GAME LAUNCH BAR (PICK COLOR -> SET BET -> PLACE BET -> START GAME) */}
       <div className="bg-[#0A1128] border border-yellow-400/35 rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-900/50 pb-2">
@@ -649,7 +837,7 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
             1. Pick Color &rarr; 2. Set Bet Amount &rarr; 3. Place Bet &rarr; 4. Start Game
           </div>
           {currentCfg && (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-400">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-400 tabular-nums">
               <span>Min: <b className="text-white">{formatNaira(currentCfg.minStake)}</b></span>
               <span>Max: <b className="text-white">{formatNaira(payload.user.customMaxStake ? Math.min(currentCfg.maxStake, payload.user.customMaxStake) : currentCfg.maxStake)}</b></span>
               <span>Max Win: <b className="text-emerald-400">{formatNaira(currentCfg.maxPayout)}</b></span>
@@ -731,11 +919,14 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
             {!betTicketLocked ? (
               <button
                 type="button"
-                disabled={!currentCfg?.enabled || payload.user.isBannedFromGames}
+                disabled={!currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                 onClick={handlePlaceBetTicket}
-                className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Hand className="w-4 h-4" /> 3. Place Bet ({formatNaira(stake)})
+                <Hand className="w-4 h-4" />{" "}
+                {isRoomBlocked
+                  ? `Wait (${fmtClock(clockRemSec)})`
+                  : `3. Place Bet (${formatNaira(stake)})`}
               </button>
             ) : (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-xs font-bold text-emerald-300">
@@ -818,12 +1009,14 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
 
                 <button
                   type="button"
-                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                   onClick={handlePlayCrash}
                   className="py-3 px-4 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Play className="w-4 h-4" />
-                  {betTicketLocked
+                  {isRoomBlocked
+                    ? `Next Round In ${fmtClock(clockRemSec)}`
+                    : betTicketLocked
                     ? `4. Start Flight (${formatNaira(stake)} → ${crashTarget.toFixed(2)}x)`
                     : "3. Place Bet Above to Start"}
                 </button>
@@ -874,12 +1067,16 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
                   {!minesSession ? (
                     <button
                       type="button"
-                      disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                      disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                       onClick={handleStartMines}
                       className="w-full py-3 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
-                      {betTicketLocked ? `4. Start Vault Game (${formatNaira(stake)})` : "3. Place Bet Above to Start"}
+                      {isRoomBlocked
+                        ? `Next Round In ${fmtClock(clockRemSec)}`
+                        : betTicketLocked
+                        ? `4. Start Vault Game (${formatNaira(stake)})`
+                        : "3. Place Bet Above to Start"}
                     </button>
                   ) : (
                     <div className="space-y-2">
@@ -963,12 +1160,14 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
 
               <button
                 type="button"
-                disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                 onClick={handleDropPlinko}
                 className="w-full py-3 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Play className="w-4 h-4" />
-                {betTicketLocked
+                {isRoomBlocked
+                  ? `Next Round In ${fmtClock(clockRemSec)}`
+                  : betTicketLocked
                   ? `4. Start Plinko Drop (${formatNaira(stake)} · ${plinkoRisk})`
                   : "3. Place Bet Above to Start"}
               </button>
@@ -989,12 +1188,16 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
                 {!hiloSession ? (
                   <button
                     type="button"
-                    disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                    disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                     onClick={handleStartHilo}
                     className="w-full py-3.5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4" />
-                    {betTicketLocked ? `4. Start & Deal Card (${formatNaira(stake)})` : "3. Place Bet Above to Start"}
+                    {isRoomBlocked
+                      ? `Next Round In ${fmtClock(clockRemSec)}`
+                      : betTicketLocked
+                      ? `4. Start & Deal Card (${formatNaira(stake)})`
+                      : "3. Place Bet Above to Start"}
                   </button>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1042,7 +1245,7 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
                 rolling={diceRolling}
                 lastRoll={diceLast}
                 onTapToRoll={handleRollDice}
-                canRoll={!busy && betTicketLocked && Boolean(currentCfg?.enabled) && !payload.user.isBannedFromGames}
+                canRoll={!busy && betTicketLocked && Boolean(currentCfg?.enabled) && !payload.user.isBannedFromGames && !isRoomBlocked}
               />
 
               <div className="bg-[#070C1D] border border-blue-900/60 rounded-2xl p-4 space-y-4">
@@ -1078,12 +1281,14 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
 
                 <button
                   type="button"
-                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                   onClick={handleRollDice}
                   className="w-full py-3 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Hand className="w-4 h-4" />
-                  {betTicketLocked
+                  {isRoomBlocked
+                    ? `Next Round In ${fmtClock(clockRemSec)}`
+                    : betTicketLocked
                     ? `4. Tap & Roll Two Dice (${formatNaira(stake)} → ${formatNaira(stake * diceEstMult)})`
                     : "3. Place Bet Above to Roll Dice"}
                 </button>
@@ -1096,7 +1301,9 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
             <div className="space-y-4">
               <div>
                 <h4 className="text-base font-black text-[#FACC15]">AdS Gold #0 Luxury Wheel</h4>
-                <p className="text-xs text-slate-400">High-inertia 10-pocket roulette wheel — aim for Yellow (1.92x), Blue (1.92x), or Gold #0 (8.0x).</p>
+                <p className="text-xs text-slate-400">
+                  High-inertia 10-pocket roulette wheel — Yellow ({wheelColorMult}x), Blue ({wheelColorMult}x), or Gold #0 ({wheelGoldMult}x).
+                </p>
               </div>
 
               <GoldWheelStage spinSeq={wheelSpinSeq} lastSpin={wheelLast} muted={muted} />
@@ -1104,51 +1311,80 @@ export const CrashAndCasinoArena: React.FC<CrashAndCasinoArenaProps> = ({
               <div className="grid grid-cols-3 gap-3">
                 <button
                   type="button"
-                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                   onClick={() => handlePlayWheel("YELLOW")}
-                  className="py-3.5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs cursor-pointer"
+                  className="py-3.5 rounded-xl bg-[#FACC15] hover:bg-yellow-300 disabled:opacity-50 text-[#0A1128] font-black text-xs cursor-pointer tabular-nums"
                 >
-                  4. Spin Yellow (1.92x)
+                  4. Spin Yellow ({wheelColorMult}x)
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                   onClick={() => handlePlayWheel("BLUE")}
-                  className="py-3.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer"
+                  className="py-3.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 disabled:opacity-50 text-white font-black text-xs cursor-pointer tabular-nums"
                 >
-                  4. Spin Blue (1.92x)
+                  4. Spin Blue ({wheelColorMult}x)
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                  disabled={busy || !betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames || isRoomBlocked}
                   onClick={() => handlePlayWheel("GOLD")}
-                  className="py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0A1128] font-black text-xs cursor-pointer"
+                  className="py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0A1128] font-black text-xs cursor-pointer tabular-nums"
                 >
-                  4. Spin Gold #0 (8.0x)
+                  4. Spin Gold #0 ({wheelGoldMult}x)
                 </button>
               </div>
             </div>
           )}
 
-          {/* 7. PENALTY SHOOTOUT PRO */}
+          {/* 7. PENALTY SHOOTOUT PRO — REAL-LIFE HD STADIUM DUEL */}
           {activeGame === "PENALTY" && (
             <div className="space-y-4">
               <div>
-                <h4 className="text-base font-black text-[#FACC15]">Penalty Shootout Pro (1.24x · 80% Win Zone)</h4>
+                <h4 className="text-base font-black text-[#FACC15]">
+                  Penalty Shootout Pro — Real-Life Stadium Duel
+                </h4>
                 <p className="text-xs text-slate-400">
-                  {betTicketLocked
-                    ? "Step 4: Tap any glowing target zone inside the floodlit goal to shoot!"
-                    : "Complete Steps 1–3 (Place Bet) above, then tap any goal target zone to strike."}
+                  {isRoomBlocked
+                    ? `Next round opens in ${fmtClock(clockRemSec)} — wait for the timer or ask Admin to start.`
+                    : penaltyPlayMode === "SERIES_5"
+                    ? penaltySeries
+                      ? `Kick ${penaltySeries.currentKick}/5: pick your target corner, technique & power, or Cash Out.`
+                      : "Place Bet above, then click Start 5-Kick Series to climb the 5-goal multiplier ladder."
+                    : betTicketLocked
+                    ? "Step 4: Select shot style & power, then tap any goal target corner to strike!"
+                    : "Complete Steps 1–3 (Place Bet) above, then choose Shot Style and aim at any goal corner."}
                 </p>
               </div>
 
-              <PenaltyShootoutStage
+              <RealLifePenaltyStage
+                playMode={penaltyPlayMode}
+                onChangePlayMode={setPenaltyPlayMode}
+                shotType={penaltyShotType}
+                onChangeShotType={setPenaltyShotType}
+                powerPct={penaltyPower}
+                onChangePowerPct={setPenaltyPower}
+                stake={stake}
+                betTicketLocked={betTicketLocked && Boolean(currentCfg?.enabled) && !payload.user.isBannedFromGames}
+                roomBlocked={isRoomBlocked}
                 busy={busy}
+                muted={muted}
                 kickSeq={penaltyKickSeq}
                 chosenZone={penaltyZone}
                 lastKick={penaltyLast}
+                activeSeries={penaltySeries}
+                strikerName={penaltyStrikerName}
+                strikerClub={penaltyStrikerClub}
+                keeperName={penaltyKeeperName}
+                keeperClub={penaltyKeeperClub}
+                keeperSkillPct={penaltyKeeperSkillPct}
+                baseMult={penaltyGoalMult}
+                topCornerMult={penaltyTopCornerMult}
+                panenkaMult={penaltyPanenkaMult}
+                seriesLadder={penaltySeriesLadder}
                 onKickZone={handlePlayPenalty}
-                disabled={!betTicketLocked || !currentCfg?.enabled || payload.user.isBannedFromGames}
+                onStartSeries={handleStartPenaltySeries}
+                onCashoutSeries={handleCashoutPenaltySeries}
               />
             </div>
           )}

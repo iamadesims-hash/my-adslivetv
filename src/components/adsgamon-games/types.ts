@@ -12,11 +12,19 @@ export interface GameConfigItem {
   maxPayout: number;
   maxMultiplier: number;
   adscoinPer1000: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  roomMode?: string;
+  timingSchemaV2?: boolean;
   badge: string;
 }
 
 export interface VirtualConfigState {
   roundDurationSec: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  decisionMode?: string;
+  roomMode?: string;
   marginPct: number;
   minStake: number;
   maxStake: number;
@@ -48,6 +56,17 @@ export interface VirtualTeamRating {
   form: number;
 }
 
+export interface Top10LeagueTeam {
+  id: string;
+  name: string;
+  short: string;
+  kit?: { primary: string; secondary: string; accent: string };
+  rating?: VirtualTeamRating;
+  stars?: string[];
+  coach?: string;
+  formation?: string;
+}
+
 export interface Top10LeagueMeta {
   code: string;
   name: string;
@@ -55,6 +74,19 @@ export interface Top10LeagueMeta {
   country: string;
   sport: VirtualSportType;
   teamsCount: number;
+  teams?: Top10LeagueTeam[];
+}
+
+export interface VirtualFixtureForcedOutcome {
+  homeScore?: number | null;
+  awayScore?: number | null;
+  winnerSide?: "HOME" | "AWAY" | "DRAW" | null;
+  gg?: boolean | null;
+  ov25?: boolean | null;
+  tiebreakPlayed?: boolean | null;
+  highSecondHalf?: boolean | null;
+  safetyCar?: boolean | null;
+  gapSec?: number | null;
 }
 
 export interface VirtualFixture {
@@ -86,8 +118,9 @@ export interface VirtualFixture {
   totalLine?: number | null;
   spreadLabel?: string | null;
   aiScoutNote: string;
+  decisionMode?: string;
   markets: VirtualFixtureMarket[];
-  forcedOutcome?: { homeScore: number; awayScore: number } | null;
+  forcedOutcome?: VirtualFixtureForcedOutcome | null;
 }
 
 export interface VirtualLastResult {
@@ -253,6 +286,12 @@ export interface VirtualLiveArenaSnapshot {
   roundNumber: number;
   phase: "PREMATCH" | "LIVE_EVENT" | "FULL_TIME";
   secondsRemaining: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  decisionMode?: string;
+  roomMode?: string;
+  paused?: boolean;
+  serverNow?: number;
   progressPct: number;
   liveScores: Record<string, VirtualLiveScore>;
   liveStatsByFixture?: Record<string, VirtualLiveMatchStats>;
@@ -266,6 +305,46 @@ export interface VirtualLiveArenaSnapshot {
   spectatorBets: VirtualSpectatorBet[];
   arenaChat: VirtualArenaChatMsg[];
   multiplayerLeaderboard: VirtualLiveLeaderboardRow[];
+}
+
+export type GameDecisionMode = "FAIR_RNG" | "ADMIN_EXACT" | "FAVOR_PLAYER" | "FAVOR_HOUSE";
+
+export interface GameDecisionControl {
+  mode: GameDecisionMode;
+  oneShotOnly: boolean;
+  crashPoint?: number | null;
+  minesForceTrap?: boolean;
+  minesSafeClicks?: number;
+  plinkoSlot?: number | null;
+  plinkoBuckets?: Record<"LOW" | "MEDIUM" | "HIGH", number[]>;
+  hiloNextCard?: number | null;
+  diceRoll?: number | null;
+  wheelLanded?: "YELLOW" | "BLUE" | "GOLD" | null;
+  wheelGoldMult?: number;
+  wheelColorMult?: number;
+  penaltyKeeperDive?: string | null;
+  penaltyGoalMult?: number;
+  penaltyForcedResult?: "AUTO" | "FORCE_GOAL" | "FORCE_SAVE" | "FORCE_MISS";
+  penaltyTopCornerMult?: number;
+  penaltyPanenkaMult?: number;
+  penaltyKeeperSkillPct?: number;
+  penaltySeriesLadder?: number[];
+  strikerName?: string;
+  strikerClub?: string;
+  keeperName?: string;
+  keeperClub?: string;
+  updatedAt?: string;
+}
+
+export interface InstantRoomClockState {
+  gameKey: string;
+  phase: "PLAYING" | "WAITING" | "PAUSED";
+  roomMode: string;
+  playDurationSec: number;
+  waitDurationSec: number;
+  remainingSec: number;
+  phaseStartedAt: number;
+  phaseEndsAt: number;
 }
 
 export interface ActiveMinesSession {
@@ -286,6 +365,34 @@ export interface ActiveHiloSession {
   streak: number;
   currentMultiplier: number;
   potentialPayout: number;
+}
+
+export interface PenaltySeriesKickRecord {
+  kickNumber: number;
+  zone: string;
+  shotType: string;
+  powerPct: number;
+  keeperDive: string;
+  resultKind: "GOAL" | "SAVED" | "MISSED";
+  ballSpeedKmh: number;
+  multiplier: number;
+}
+
+export interface ActivePenaltySession {
+  sessionId: string;
+  stake: number;
+  strikerName: string;
+  strikerClub: string;
+  keeperName: string;
+  keeperClub: string;
+  kicks: PenaltySeriesKickRecord[];
+  goalsScored: number;
+  currentKick: number;
+  currentMultiplier: number;
+  nextMultiplier: number;
+  potentialPayout: number;
+  ladder: number[];
+  provableHash: string;
 }
 
 export interface GameRoundRecord {
@@ -319,12 +426,15 @@ export interface GamesBootstrapPayload {
   wallet: AdSGamOnWallet;
   aiGeminiLive: boolean;
   gameConfigs: Record<string, GameConfigItem>;
+  gameDecisions?: Record<string, GameDecisionControl>;
+  instantRoomStates?: Record<string, InstantRoomClockState>;
   virtualConfig: VirtualConfigState;
   virtualRound: VirtualRoundPayload;
   virtualLiveArena?: VirtualLiveArenaSnapshot;
   top10Leagues?: Top10LeagueMeta[];
   activeMines: ActiveMinesSession | null;
   activeHilo: ActiveHiloSession | null;
+  activePenalty?: ActivePenaltySession | null;
   myRecentRounds: GameRoundRecord[];
   topWinners: {
     id: string;
@@ -368,8 +478,12 @@ export interface GamesAdminOverviewPayload {
     activeSessionsCount: number;
   };
   gameConfigs: GameConfigItem[];
+  gameDecisions?: Record<string, GameDecisionControl>;
+  instantRoomStates?: Record<string, InstantRoomClockState>;
+  top10Leagues?: Top10LeagueMeta[];
   virtualConfig: VirtualConfigState;
   virtualRound: VirtualRoundPayload;
+  virtualLiveArena?: VirtualLiveArenaSnapshot;
   activeSessions: {
     sessionId: string;
     userId: string;

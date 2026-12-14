@@ -10,9 +10,11 @@ import {
 } from "../adsgamon/store.js";
 import {
   appendMpAdminLog,
+  createDefaultDecisionModel,
   multiplayerStore,
   persistMultiplayerNow,
   schedulePersistMultiplayer,
+  syncMpRoomClock,
 } from "./store.js";
 import {
   LUDO_COLORS,
@@ -58,6 +60,7 @@ export function computeSpectatorOddsForTable(table) {
   const cfg = multiplayerStore.configs[table.gameType];
   const marginPct = Number(cfg?.spectatorMarginPct || 7.0);
   const edge = 1 - Math.min(0.18, Math.max(0.02, marginPct / 100));
+  const decisionModel = table.decisionModel || createDefaultDecisionModel();
 
   let probs = [];
   if (table.status === "IN_PROGRESS" && table.state) {
@@ -71,8 +74,16 @@ export function computeSpectatorOddsForTable(table) {
   }
 
   return table.seats.map((seat, idx) => {
-    const p = Math.max(0.08, Math.min(0.92, probs[idx] || 1 / Math.max(2, table.seats.length)));
-    const odds = Number(Math.max(1.12, Math.min(12.0, edge / p)).toFixed(2));
+    let p = Math.max(0.08, Math.min(0.92, probs[idx] || 1 / Math.max(2, table.seats.length)));
+    if (decisionModel.mode === "ADMIN_BIAS_SEAT" && decisionModel.favoredSeatIdx === idx) {
+      p = Math.min(0.92, p + 0.14);
+    }
+    const rawOverride = decisionModel.spectatorOddsOverrides?.[idx];
+    const overrideNum = Number(rawOverride);
+    const hasOverride = Number.isFinite(overrideNum) && overrideNum >= 1.05 && overrideNum <= 50;
+    const odds = hasOverride
+      ? Number(overrideNum.toFixed(2))
+      : Number(Math.max(1.12, Math.min(12.0, edge / p)).toFixed(2));
     const colorIndex =
       typeof seat.colorIndex === "number" ? seat.colorIndex : resolveColorIndex(seat.color, idx);
     return {
@@ -84,6 +95,7 @@ export function computeSpectatorOddsForTable(table) {
       colorIndex,
       winProbPct: Number((p * 100).toFixed(1)),
       odds,
+      adminOverride: hasOverride,
     };
   });
 }
@@ -132,6 +144,9 @@ export function sanitizeTableForViewer(table, viewerUserId = DEFAULT_USER_ID) {
     }
   }
 
+  const roomClock = syncMpRoomClock(table.gameType);
+  const dm = table.decisionModel || createDefaultDecisionModel();
+
   return {
     id: table.id,
     title: table.title,
@@ -159,6 +174,14 @@ export function sanitizeTableForViewer(table, viewerUserId = DEFAULT_USER_ID) {
       };
     }),
     spectatorMarkets,
+    decisionModel: {
+      mode: dm.mode || "FAIR_PLAY",
+      favoredSeatIdx: dm.favoredSeatIdx ?? null,
+      spectatorOddsOverrides: dm.spectatorOddsOverrides || {},
+      nextForcedDice: table.state?.nextForcedDice || dm.nextForcedDice || null,
+      nextWhotCard: dm.nextWhotCard || null,
+    },
+    roomClock,
     state: publicState,
     chat: (table.chat || []).slice(-25),
     winnerInfo: table.winnerInfo || null,
@@ -173,6 +196,10 @@ export function broadcastLobbyAndRoom(table) {
   const payloadSummary = multiplayerStore.tables
     .slice(0, 24)
     .map((t) => sanitizeTableForViewer(t, null));
+  const roomClocks = {
+    LUDO: syncMpRoomClock("LUDO"),
+    NINJA_WHOT: syncMpRoomClock("NINJA_WHOT"),
+  };
 
   for (const client of wssInstance.clients) {
     if (client.readyState !== 1) continue;
@@ -181,6 +208,7 @@ export function broadcastLobbyAndRoom(table) {
         JSON.stringify({
           type: "LOBBY_UPDATE",
           tables: payloadSummary,
+          roomClocks,
           spectatorBetsCount: multiplayerStore.spectatorBets.length,
         })
       );
@@ -423,6 +451,7 @@ export function seedInitialMultiplayerTables() {
     houseRakePct: multiplayerStore.configs.LUDO.houseRakePct,
     maxPlayers: 4,
     status: "IN_PROGRESS",
+    decisionModel: createDefaultDecisionModel(),
     hostUserId: hostUser.id,
     hostName: hostUser.fullName,
     seats: [
@@ -468,6 +497,7 @@ export function seedInitialMultiplayerTables() {
     houseRakePct: multiplayerStore.configs.NINJA_WHOT.houseRakePct,
     maxPlayers: 2,
     status: "IN_PROGRESS",
+    decisionModel: createDefaultDecisionModel(),
     hostUserId: hostUser.id,
     hostName: hostUser.fullName,
     seats: [
@@ -527,15 +557,19 @@ export function stepAiOrTimeoutTable(table, forceStep = false) {
   if (!forceStep && !shouldAiAct && !isTimeout) return false;
   aiLastStepAt.set(table.id, now);
 
+  if (!table.decisionModel) table.decisionModel = createDefaultDecisionModel();
+  const favoredIdx =
+    table.decisionModel.mode === "ADMIN_BIAS_SEAT" ? table.decisionModel.favoredSeatIdx : null;
+
   if (table.gameType === "LUDO") {
     if (st.phase === "ROLL") {
-      rollLudoDiceServer(st, turnIdx, timerSec);
+      rollLudoDiceServer(st, turnIdx, timerSec, { decisionModel: table.decisionModel });
       broadcastLobbyAndRoom(table);
       schedulePersistMultiplayer();
       return true;
     }
     if (st.phase === "MOVE") {
-      const move = chooseBestAiLudoMove(st, turnIdx);
+      const move = chooseBestAiLudoMove(st, turnIdx, favoredIdx);
       if (!move) {
         st.remainingDice = [];
         st.validTokenIndices = [];
@@ -558,7 +592,7 @@ export function stepAiOrTimeoutTable(table, forceStep = false) {
   }
 
   // NINJA_WHOT
-  const decision = chooseBestAiWhotAction(st, turnIdx);
+  const decision = chooseBestAiWhotAction(st, turnIdx, favoredIdx);
   if (decision.action === "PLAY") {
     const res = playWhotCardServer(st, turnIdx, decision.cardId, decision.demandedShape, timerSec);
     if (res.won) {
@@ -566,7 +600,7 @@ export function stepAiOrTimeoutTable(table, forceStep = false) {
       return true;
     }
   } else {
-    drawWhotMarketServer(st, turnIdx, timerSec);
+    drawWhotMarketServer(st, turnIdx, timerSec, { decisionModel: table.decisionModel });
   }
   broadcastLobbyAndRoom(table);
   schedulePersistMultiplayer();
@@ -596,6 +630,10 @@ export function attachMultiplayerWebSocket(httpServer) {
       JSON.stringify({
         type: "CONNECTED",
         userId: ws.userId,
+        roomClocks: {
+          LUDO: syncMpRoomClock("LUDO"),
+          NINJA_WHOT: syncMpRoomClock("NINJA_WHOT"),
+        },
         tables: multiplayerStore.tables.slice(0, 24).map((t) => sanitizeTableForViewer(t, ws.userId)),
       })
     );

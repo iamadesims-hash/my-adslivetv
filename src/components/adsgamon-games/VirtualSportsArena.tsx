@@ -441,27 +441,32 @@ export const VirtualSportsArena: React.FC<VirtualSportsArenaProps> = ({
     );
   }
 
-  const phaseText =
-    liveArena?.phase === "LIVE_EVENT"
-      ? `LIVE ACTION (${Math.round(liveArena.progressPct)}%)`
+  const fmtClock = (sec?: number) => {
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+
+  const phaseText = liveArena?.paused
+    ? `ROOM PAUSED · ${fmtClock(liveArena.secondsRemaining)}`
+    : liveArena?.phase === "LIVE_EVENT"
+      ? `LIVE PLAY (4–5M) · ${fmtClock(liveArena.secondsRemaining)} (${Math.round(liveArena.progressPct)}%)`
       : liveArena?.phase === "FULL_TIME"
-        ? `FULL TIME · NEXT IN ${liveArena.secondsRemaining}s`
-        : `PRE-MATCH OPEN · KICKOFF ${liveArena?.secondsRemaining ?? "--"}s`;
+        ? `FULL TIME · NEXT ROUND IN ${fmtClock(liveArena.secondsRemaining)}`
+        : `WAIT FOR NEXT ROUND (5–7M) · KICKOFF ${fmtClock(liveArena?.secondsRemaining)}`;
 
   return (
     <div className="space-y-4">
-      {/* Matchday Header & Phase Bar */}
       <div className="bg-[#0B1020] border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 uppercase tracking-wider">
+            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 uppercase tracking-wider">
               AI Matchday #{payload.virtualRound.roundNumber}
             </span>
-            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 tabular-nums">
+            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 flex items-center gap-1 tabular-nums">
               <Radio className="w-3 h-3" />
               {wsConnected ? "WS Live Sync" : "Connecting..."}
             </span>
-            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30 flex items-center gap-1 tabular-nums">
+            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-amber-400/15 text-amber-300 flex items-center gap-1 tabular-nums">
               <Clock className="w-3 h-3" />
               {phaseText}
             </span>

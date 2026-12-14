@@ -10,7 +10,11 @@
       "houseEdgePct": 1.6,
       "minStake": 200,
       "maxStake": 250000,
-      "roundDurationSec": 16,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 15
@@ -25,7 +29,11 @@
       "houseEdgePct": 1.4,
       "minStake": 200,
       "maxStake": 500000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 15
@@ -40,7 +48,11 @@
       "houseEdgePct": 2.8,
       "minStake": 200,
       "maxStake": 150000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 16
@@ -55,7 +67,11 @@
       "houseEdgePct": 3.2,
       "minStake": 200,
       "maxStake": 200000,
-      "roundDurationSec": 16,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 18
@@ -70,7 +86,11 @@
       "houseEdgePct": 2.4,
       "minStake": 500,
       "maxStake": 300000,
-      "roundDurationSec": 18,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 7,
       "adscoinPer1000": 18
@@ -85,7 +105,11 @@
       "houseEdgePct": 2.1,
       "minStake": 100,
       "maxStake": 300000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 14
@@ -100,7 +124,11 @@
       "houseEdgePct": 2.9,
       "minStake": 200,
       "maxStake": 150000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 15
@@ -115,7 +143,11 @@
       "houseEdgePct": 2.5,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 15
@@ -130,7 +162,11 @@
       "houseEdgePct": 2.7,
       "minStake": 100,
       "maxStake": 350000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 16
@@ -145,7 +181,11 @@
       "houseEdgePct": 2.9,
       "minStake": 200,
       "maxStake": 250000,
-      "roundDurationSec": 16,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -160,7 +200,11 @@
       "houseEdgePct": 4.2,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 8,
       "adscoinPer1000": 15
@@ -175,7 +219,11 @@
       "houseEdgePct": 1.35,
       "minStake": 500,
       "maxStake": 500000,
-      "roundDurationSec": 16,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 14
@@ -190,7 +238,11 @@
       "houseEdgePct": 3.4,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -205,7 +257,11 @@
       "houseEdgePct": 3.6,
       "minStake": 100,
       "maxStake": 150000,
-      "roundDurationSec": 13,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 8,
       "adscoinPer1000": 17
@@ -220,7 +276,11 @@
       "houseEdgePct": 2.7,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 15
@@ -235,7 +295,11 @@
       "houseEdgePct": 1.9,
       "minStake": 200,
       "maxStake": 250000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 16
@@ -250,7 +314,11 @@
       "houseEdgePct": 2.8,
       "minStake": 100,
       "maxStake": 300000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 17
@@ -265,7 +333,11 @@
       "houseEdgePct": 3.1,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -280,7 +352,11 @@
       "houseEdgePct": 2.4,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 15
@@ -295,7 +371,11 @@
       "houseEdgePct": 2.6,
       "minStake": 100,
       "maxStake": 150000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 8,
       "adscoinPer1000": 16
@@ -310,7 +390,11 @@
       "houseEdgePct": 2,
       "minStake": 100,
       "maxStake": 400000,
-      "roundDurationSec": 11,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 14
@@ -325,7 +409,11 @@
       "houseEdgePct": 2.8,
       "minStake": 100,
       "maxStake": 300000,
-      "roundDurationSec": 10,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 5,
       "maxSeats": 10,
       "adscoinPer1000": 16
@@ -340,7 +428,11 @@
       "houseEdgePct": 3,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 10,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 5,
       "maxSeats": 10,
       "adscoinPer1000": 16
@@ -355,7 +447,11 @@
       "houseEdgePct": 2.6,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 11,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 15
@@ -370,7 +466,11 @@
       "houseEdgePct": 2.5,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 13,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 16
@@ -385,7 +485,11 @@
       "houseEdgePct": 2.7,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 16
@@ -400,7 +504,11 @@
       "houseEdgePct": 2.9,
       "minStake": 100,
       "maxStake": 150000,
-      "roundDurationSec": 13,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 3,
       "maxSeats": 6,
       "adscoinPer1000": 16
@@ -415,7 +523,11 @@
       "houseEdgePct": 3.2,
       "minStake": 100,
       "maxStake": 150000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 10,
       "adscoinPer1000": 17
@@ -430,7 +542,11 @@
       "houseEdgePct": 3.5,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -445,7 +561,11 @@
       "houseEdgePct": 3.3,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -460,7 +580,11 @@
       "houseEdgePct": 3.6,
       "minStake": 200,
       "maxStake": 300000,
-      "roundDurationSec": 13,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -475,7 +599,11 @@
       "houseEdgePct": 3.4,
       "minStake": 100,
       "maxStake": 200000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -490,7 +618,11 @@
       "houseEdgePct": 3.2,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 5,
       "maxSeats": 10,
       "adscoinPer1000": 20
@@ -505,7 +637,11 @@
       "houseEdgePct": 3.1,
       "minStake": 200,
       "maxStake": 250000,
-      "roundDurationSec": 14,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 18
@@ -520,7 +656,11 @@
       "houseEdgePct": 3.1,
       "minStake": 100,
       "maxStake": 150000,
-      "roundDurationSec": 15,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 5,
       "maxSeats": 10,
       "adscoinPer1000": 17
@@ -535,10 +675,304 @@
       "houseEdgePct": 2.2,
       "minStake": 100,
       "maxStake": 250000,
-      "roundDurationSec": 12,
+      "roundDurationSec": 240,
+      "playDurationSec": 240,
+      "waitDurationSec": 300,
+      "roomMode": "TIMED_3_5M",
+      "timingSchemaV2": true,
       "aiBotsCount": 4,
       "maxSeats": 8,
       "adscoinPer1000": 15
+    }
+  },
+  "decisions": {
+    "BLACKJACK_VIP": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "BACCARAT_SQUEEZE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "THREE_CARD_POKER": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "CARIBBEAN_STUD": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "CASINO_HOLDEM": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "DRAGON_TIGER_LIVE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "TEEN_PATTI_ROYALE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "ANDAR_BAHAR_LIVE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "EUROPEAN_ROULETTE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": false,
+      "updatedAt": "2026-12-12T15:19:01.697Z"
+    },
+    "LIGHTNING_ROULETTE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "AMERICAN_DOUBLE_ZERO": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "FRENCH_LA_PARTAGE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "MEGA_MONEY_WHEEL": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "SPIN_WIN_JACKPOT": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "ROULETTE_RAPID_VIP": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "CRAPS_LAS_VEGAS": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "SIC_BO_DELUXE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "LIGHTNING_DICE_LIVE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "HIGH_DICE_DUEL": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "FAN_TAN_ROYALE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "COIN_FLIP_ARENA": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "SKY_JET_CRASH": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "GOLD_ROCKET_X": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "SPACE_LIMBO_LIVE": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "VIP_MINES_ROYAL": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "CASCADE_PLINKO_PRO": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "TOWER_CLIMB_CASINO": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "KENO_BALL_80": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "PHARAOH_GOLD_SLOTS": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "OLYMPUS_THUNDER_SLOTS": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "DIAMOND_HEIST_SLOTS": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "SAFARI_KINGS_SLOTS": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "CRAZY_BONUS_SHOW": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "DEAL_VAULT_SHOW": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "MEGA_BINGO_75": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
+    },
+    "HI_LO_CARD_SHOW": {
+      "mode": "FAIR_RNG",
+      "forcedMarketWin": null,
+      "forcedExactValue": null,
+      "marketOddsOverrides": {},
+      "oneShotOnly": true,
+      "updatedAt": null
     }
   },
   "playerControls": {
@@ -552,6 +986,40 @@
     }
   },
   "roundLedger": [
+    {
+      "id": "cas_rnd_446f913d80",
+      "tableId": "ctbl_european_roulette_462a62",
+      "gameKey": "EUROPEAN_ROULETTE",
+      "gameName": "Monte Carlo Roulette",
+      "category": "ROULETTE_WHEELS",
+      "roundNumber": 2,
+      "betsCount": 1,
+      "humanBetsCount": 1,
+      "totalStaked": 100,
+      "totalPaid": 325,
+      "houseNet": -225,
+      "outcomeSummary": "25 RED",
+      "provableHash": "734df1244357593249b126f466ed22d9050d5dbc38b1a6917447eb5a1445960c",
+      "forcedByAdmin": true,
+      "createdAt": "2026-12-12T15:19:01.694Z"
+    },
+    {
+      "id": "cas_rnd_06d4f8814e",
+      "tableId": "ctbl_european_roulette_dfd359",
+      "gameKey": "EUROPEAN_ROULETTE",
+      "gameName": "Monte Carlo Roulette",
+      "category": "ROULETTE_WHEELS",
+      "roundNumber": 2,
+      "betsCount": 1,
+      "humanBetsCount": 1,
+      "totalStaked": 100,
+      "totalPaid": 325,
+      "houseNet": -225,
+      "outcomeSummary": "18 RED",
+      "provableHash": "58346e02396dcd2cba12dfc8251e31c15e63cc364fe824d6dc87b9c32c96cb2d",
+      "forcedByAdmin": true,
+      "createdAt": "2026-12-12T15:18:38.770Z"
+    },
     {
       "id": "cas_rnd_93cf2f3ae6",
       "tableId": "ctbl_french_la_partage_1cebf7",
@@ -6467,44 +6935,94 @@
       "provableHash": "9a85166d7a3c2a808c1a65b773a96a9c544b76cf1820ae520e5bf4b3e2c34dc0",
       "forcedByAdmin": false,
       "createdAt": "2026-12-11T12:16:48.050Z"
-    },
-    {
-      "id": "cas_rnd_df92383b7a",
-      "tableId": "ctbl_blackjack_vip_65bbdb",
-      "gameKey": "BLACKJACK_VIP",
-      "gameName": "Salon Privé Blackjack",
-      "category": "CARD_TABLES",
-      "roundNumber": 10,
-      "betsCount": 5,
-      "humanBetsCount": 0,
-      "totalStaked": 6000,
-      "totalPaid": 18304,
-      "houseNet": -12304,
-      "outcomeSummary": "Dealer BUST (25) vs Table 15",
-      "provableHash": "8676a641e5b243958692e35017716f2117827b266f435d5c0874658ab6686cf1",
-      "forcedByAdmin": false,
-      "createdAt": "2026-12-11T12:16:47.599Z"
-    },
-    {
-      "id": "cas_rnd_5dc3b3bc78",
-      "tableId": "ctbl_craps_las_vegas_980920",
-      "gameKey": "CRAPS_LAS_VEGAS",
-      "gameName": "Las Vegas Craps Table",
-      "category": "DICE_SICBO",
-      "roundNumber": 11,
-      "betsCount": 4,
-      "humanBetsCount": 0,
-      "totalStaked": 8100,
-      "totalPaid": 12220,
-      "houseNet": -4120,
-      "outcomeSummary": "Dice [3 + 2] = 5",
-      "provableHash": "d167482027b99553550110b769e74161f60612c68d34ddf116fe1464c7824611",
-      "forcedByAdmin": false,
-      "createdAt": "2026-12-11T12:16:47.149Z"
     }
   ],
   "spectatorBets": [],
   "adminLogs": [
+    {
+      "id": "cas_adm_193b7603",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=FAIR_RNG, Target=Auto, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:19:01.697Z"
+    },
+    {
+      "id": "cas_adm_3c5d589e",
+      "actor": "MASTER_ADMIN",
+      "action": "Force settled Monte Carlo Roulette • Live VIP round #2",
+      "createdAt": "2026-12-12T15:19:01.694Z"
+    },
+    {
+      "id": "cas_adm_520d716e",
+      "actor": "MASTER_ADMIN",
+      "action": "Skipped wait & opened next round on Monte Carlo Roulette • Live VIP",
+      "createdAt": "2026-12-12T15:19:01.651Z"
+    },
+    {
+      "id": "cas_adm_7f1e314f",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=ADMIN_EXACT, Target=RED, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:19:01.643Z"
+    },
+    {
+      "id": "cas_adm_2b25a78b",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=FAIR_RNG, Target=Auto, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:18:38.773Z"
+    },
+    {
+      "id": "cas_adm_4436ed71",
+      "actor": "MASTER_ADMIN",
+      "action": "Force settled Monte Carlo Roulette • Live VIP round #2",
+      "createdAt": "2026-12-12T15:18:38.770Z"
+    },
+    {
+      "id": "cas_adm_9b50618c",
+      "actor": "MASTER_ADMIN",
+      "action": "Skipped wait & opened next round on Monte Carlo Roulette • Live VIP",
+      "createdAt": "2026-12-12T15:18:38.734Z"
+    },
+    {
+      "id": "cas_adm_48605628",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=ADMIN_EXACT, Target=RED, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:18:38.726Z"
+    },
+    {
+      "id": "cas_adm_5c01f8ca",
+      "actor": "MASTER_ADMIN",
+      "action": "Skipped wait & opened next round on Monte Carlo Roulette • Live VIP",
+      "createdAt": "2026-12-12T15:18:21.649Z"
+    },
+    {
+      "id": "cas_adm_d2f9ded6",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=ADMIN_EXACT, Target=RED, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:18:21.640Z"
+    },
+    {
+      "id": "cas_adm_368d76c7",
+      "actor": "MASTER_ADMIN",
+      "action": "Skipped wait & opened next round on Monte Carlo Roulette • Live VIP",
+      "createdAt": "2026-12-12T15:18:08.295Z"
+    },
+    {
+      "id": "cas_adm_04becba6",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=ADMIN_EXACT, Target=RED, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:18:08.286Z"
+    },
+    {
+      "id": "cas_adm_d50c1539",
+      "actor": "MASTER_ADMIN",
+      "action": "Skipped wait & opened next round on Monte Carlo Roulette • Live VIP",
+      "createdAt": "2026-12-12T15:17:52.215Z"
+    },
+    {
+      "id": "cas_adm_81c48880",
+      "actor": "MASTER_ADMIN",
+      "action": "Decision Control Monte Carlo Roulette: Mode=ADMIN_EXACT, Target=RED, Play=240s, Wait=300s",
+      "createdAt": "2026-12-12T15:17:52.209Z"
+    },
     {
       "id": "cas_adm_init",
       "actor": "SYSTEM",
@@ -6512,5 +7030,5 @@
       "createdAt": "2026-12-11T11:48:04.875Z"
     }
   ],
-  "savedAt": "2026-12-11T12:20:08.105Z"
+  "savedAt": "2026-12-12T15:19:02.143Z"
 }

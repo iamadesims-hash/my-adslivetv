@@ -294,8 +294,12 @@ export const GamesAdminPortalPage: React.FC = () => {
                     adminToken={adminToken}
                     aiGeminiLive={overview.aiGeminiLive}
                     gameConfigs={overview.gameConfigs}
+                    gameDecisions={overview.gameDecisions || {}}
+                    instantRoomStates={overview.instantRoomStates || {}}
+                    top10Leagues={overview.top10Leagues || []}
                     virtualConfig={overview.virtualConfig}
                     virtualRound={overview.virtualRound}
+                    virtualLiveArena={overview.virtualLiveArena}
                     onRefresh={fetchOverview}
                     onNotify={notify}
                   />

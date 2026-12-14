@@ -198,15 +198,49 @@ export function playWhotCardServer(state, seatIdx, cardId, demandedShape = "CIRC
   return { won: false, playedCard: card };
 }
 
-export function drawWhotMarketServer(state, seatIdx, turnTimerSec = 22) {
+export function drawWhotMarketServer(state, seatIdx, turnTimerSec = 22, options = {}) {
   if (state.phase !== "PLAYING") throw new Error("Match already finished.");
   if (state.turnSeatIdx !== seatIdx) throw new Error("Not your turn.");
 
+  const decisionModel = options?.decisionModel || null;
   const count = state.pendingPickCount > 0 ? state.pendingPickCount : 1;
   const drawnCards = [];
   for (let i = 0; i < count; i++) {
     recycleDiscardIntoDeckIfNeeded(state);
-    const c = state.deck.pop();
+    let c = null;
+
+    if (i === 0 && decisionModel?.nextWhotCard?.shape && decisionModel?.nextWhotCard?.number) {
+      const reqShape = String(decisionModel.nextWhotCard.shape).toUpperCase();
+      const reqNum = Number(decisionModel.nextWhotCard.number);
+      const existingIdx = state.deck.findIndex((card) => card.shape === reqShape && card.number === reqNum);
+      if (existingIdx >= 0) {
+        [c] = state.deck.splice(existingIdx, 1);
+      } else {
+        c = {
+          id: `w_adm_${Date.now().toString(36)}_${reqShape}_${reqNum}`,
+          shape: reqShape === "WHOT" ? "WHOT" : reqShape,
+          number: reqShape === "WHOT" ? 20 : reqNum,
+        };
+      }
+      decisionModel.nextWhotCard = null;
+    } else if (
+      i === 0 &&
+      decisionModel?.mode === "ADMIN_BIAS_SEAT" &&
+      decisionModel.favoredSeatIdx !== null &&
+      decisionModel.favoredSeatIdx !== undefined &&
+      state.deck.length > 0
+    ) {
+      const isFavored = Number(decisionModel.favoredSeatIdx) === Number(seatIdx);
+      if (isFavored) {
+        const idxPlayable = state.deck.findIndex((card) => isCardPlayableOnWhot(state, card));
+        if (idxPlayable >= 0) [c] = state.deck.splice(idxPlayable, 1);
+      } else {
+        const idxNonPlayable = state.deck.findIndex((card) => !isCardPlayableOnWhot(state, card));
+        if (idxNonPlayable >= 0) [c] = state.deck.splice(idxNonPlayable, 1);
+      }
+    }
+
+    if (!c) c = state.deck.pop();
     if (c) {
       state.hands[seatIdx].push(c);
       drawnCards.push(c);
@@ -226,16 +260,23 @@ export function drawWhotMarketServer(state, seatIdx, turnTimerSec = 22) {
   return { drawnCount: drawnCards.length };
 }
 
-export function chooseBestAiWhotAction(state, seatIdx) {
+export function chooseBestAiWhotAction(state, seatIdx, favoredSeatIdx = null) {
   const hand = state.hands[seatIdx] || [];
   const playable = hand.filter((c) => isCardPlayableOnWhot(state, c));
   if (playable.length === 0) {
     return { action: "DRAW" };
   }
 
+  const nextSeat = (seatIdx + 1) % state.seatsCount;
+  const penalizesFavored =
+    favoredSeatIdx !== null &&
+    Number(favoredSeatIdx) !== Number(seatIdx) &&
+    Number(favoredSeatIdx) === nextSeat;
+
   // Prefer finishing/action cards: 14 (Gen Market), 1 (Hold On), 8 (Suspension), 5 (Pick 3), 2 (Pick 2), normal, save 20 for last
   const priority = (c) => {
     if (hand.length === 1) return 999;
+    if (penalizesFavored && [2, 5, 8, 14].includes(c.number)) return 15;
     if (c.number === 14) return 100;
     if (c.number === 1) return 95;
     if (c.number === 8) return 90;

@@ -23,6 +23,11 @@ import vsportsTennisActionHd from "../../assets/images/vsports_tennis_action_hd_
 import vsportsF1RaceActionHd from "../../assets/images/vsports_f1_race_action_hd_1796990561280.jpg";
 import vsportsStadiumTunnelHd from "../../assets/images/vsports_stadium_tunnel_hd_1796990562431.jpg";
 import vsportsGoalCelebrationHd from "../../assets/images/vsports_goal_celebration_hd_1796990562607.jpg";
+import penaltyStadiumPitchHd from "../../assets/images/penalty_stadium_pitch_hd_1797095173952.jpg";
+import penaltyStrikerPlayerHd from "../../assets/images/penalty_striker_player_hd_1797095174190.jpg";
+import penaltyGoalkeeperHd from "../../assets/images/penalty_goalkeeper_hd_1797095173641.jpg";
+import penaltyGoalCelebrationHd from "../../assets/images/penalty_goal_celebration_hd_1797095174084.jpg";
+import penaltyKeeperSaveHd from "../../assets/images/penalty_keeper_save_hd_1797095177104.jpg";
 
 export const GAME_BACKDROP_ASSETS = {
   aviatorSky: aviatorCockpitSky,
@@ -66,12 +71,21 @@ export const VSPORTS_HD_BROADCAST_ASSETS = {
   goalCelebration: vsportsGoalCelebrationHd,
 };
 
+export const PENALTY_HD_ASSETS = {
+  stadiumPitch: penaltyStadiumPitchHd,
+  strikerPlayer: penaltyStrikerPlayerHd,
+  goalkeeper: penaltyGoalkeeperHd,
+  goalCelebration: penaltyGoalCelebrationHd,
+  keeperSave: penaltyKeeperSaveHd,
+};
+
 export type GameSfxKind =
   | "bet"
   | "tick"
   | "win"
   | "crash"
   | "kick"
+  | "save"
   | "card"
   | "wheel"
   | "whistle"
@@ -140,6 +154,10 @@ export function playGameSfx(kind: GameSfxKind, muted: boolean): void {
         break;
       case "kick":
         tone(170, 58, 0.16, "triangle", 0.12);
+        break;
+      case "save":
+        tone(310, 140, 0.18, "triangle", 0.1);
+        tone(160, 95, 0.22, "sawtooth", 0.05, 0.04);
         break;
       case "whistle":
         tone(2400, 2650, 0.14, "sine", 0.045);

@@ -22,6 +22,17 @@ export interface CasinoMarketOption {
   description?: string;
 }
 
+export type CasinoDecisionMode = "FAIR_RNG" | "ADMIN_EXACT" | "FAVOR_PLAYER" | "FAVOR_HOUSE";
+
+export interface CasinoDecisionControl {
+  mode: CasinoDecisionMode;
+  oneShotOnly: boolean;
+  forcedMarketWin: string | null;
+  forcedExactValue: string | number | null;
+  marketOddsOverrides: Record<string, number>;
+  updatedAt?: string;
+}
+
 export interface CasinoGameDefinition {
   key: string;
   name: string;
@@ -36,6 +47,9 @@ export interface CasinoGameDefinition {
   minStake: number;
   maxStake: number;
   roundDurationSec: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  roomMode?: string;
   maxSeats: number;
   adscoinPer1000: number;
   primaryTableId: string | null;
@@ -59,6 +73,10 @@ export interface CasinoTableSummary {
   minStake: number;
   maxStake: number;
   roundDurationSec: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  roomMode?: string;
+  decisionMode?: string;
   phase: "BETTING" | "RESOLVING" | "SETTLED" | "PAUSED";
   roundNumber: number;
   secondsRemaining: number;
@@ -171,6 +189,7 @@ export interface CasinoOutcomePayload {
 export interface CasinoLiveTable extends CasinoTableSummary {
   rulesSummary: string;
   markets: CasinoMarketOption[];
+  decisionControl?: CasinoDecisionControl;
   roundSeedHash: string;
   phaseEndsAt: number;
   seats: CasinoSeat[];
@@ -217,6 +236,7 @@ export interface CasinoBootstrapPayload {
   categories: { id: CasinoCategoryId; label: string }[];
   games: CasinoGameDefinition[];
   tables: CasinoTableSummary[];
+  decisions?: Record<string, CasinoDecisionControl>;
   recentLedger: CasinoRoundLedgerItem[];
   playerControl: {
     userId: string;
@@ -261,6 +281,7 @@ export interface CasinoAdminPlayerRow {
 export interface CasinoAdminOverviewPayload {
   categories: { id: CasinoCategoryId; label: string }[];
   configs: CasinoAdminConfigRow[];
+  decisions?: Record<string, CasinoDecisionControl>;
   liveTables: CasinoTableSummary[];
   players: CasinoAdminPlayerRow[];
   roundLedger: CasinoRoundLedgerItem[];

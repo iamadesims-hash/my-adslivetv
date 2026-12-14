@@ -24,10 +24,29 @@ export function buildDefaultCasinoConfigs() {
       houseEdgePct: g.houseEdgePct,
       minStake: g.minStake,
       maxStake: g.maxStake,
-      roundDurationSec: g.roundDurationSec,
+      roundDurationSec: 240,
+      playDurationSec: 240, // 3-5 minutes active betting/play
+      waitDurationSec: 300, // 4-6 minutes wait for next round
+      roomMode: "TIMED_3_5M", // TIMED_3_5M | ADMIN_DECISION_ROOM | OPEN_FREE_PLAY | PAUSED_MAINTENANCE
+      timingSchemaV2: true,
       aiBotsCount: g.aiBotsCount,
       maxSeats: g.maxSeats,
       adscoinPer1000: g.adscoinPer1000,
+    };
+  }
+  return map;
+}
+
+export function buildDefaultCasinoDecisions() {
+  const map = {};
+  for (const g of CASINO_GAMES) {
+    map[g.key] = {
+      mode: "FAIR_RNG", // FAIR_RNG | ADMIN_EXACT | FAVOR_PLAYER | FAVOR_HOUSE
+      forcedMarketWin: null,
+      forcedExactValue: null,
+      marketOddsOverrides: {},
+      oneShotOnly: true,
+      updatedAt: null,
     };
   }
   return map;
@@ -44,6 +63,7 @@ const AI_BOT_PROFILES = [
 
 export const casinoStore = {
   configs: buildDefaultCasinoConfigs(),
+  decisions: buildDefaultCasinoDecisions(),
   tables: [],
   playerControls: {},
   roundLedger: [],
@@ -66,7 +86,29 @@ function loadPersistedCasino() {
     if (parsed.configs) {
       for (const [k, cfg] of Object.entries(parsed.configs)) {
         if (casinoStore.configs[k]) {
-          casinoStore.configs[k] = { ...casinoStore.configs[k], ...cfg };
+          const merged = { ...casinoStore.configs[k], ...cfg };
+          if (!cfg.timingSchemaV2) {
+            merged.playDurationSec = 240;
+            merged.waitDurationSec = 300;
+            merged.roundDurationSec = 240;
+            merged.roomMode = merged.roomMode || "TIMED_3_5M";
+            merged.timingSchemaV2 = true;
+          }
+          casinoStore.configs[k] = merged;
+        }
+      }
+    }
+    if (parsed.decisions) {
+      for (const [k, dec] of Object.entries(parsed.decisions)) {
+        if (casinoStore.decisions[k]) {
+          casinoStore.decisions[k] = {
+            ...casinoStore.decisions[k],
+            ...dec,
+            marketOddsOverrides: {
+              ...casinoStore.decisions[k].marketOddsOverrides,
+              ...(dec.marketOddsOverrides || {}),
+            },
+          };
         }
       }
     }
@@ -84,6 +126,7 @@ export function persistCasinoNow() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const snapshot = {
       configs: casinoStore.configs,
+      decisions: casinoStore.decisions,
       playerControls: casinoStore.playerControls,
       roundLedger: casinoStore.roundLedger.slice(0, 350),
       spectatorBets: casinoStore.spectatorBets.slice(0, 200),
@@ -120,7 +163,8 @@ export function createLiveTableRecord({
   const cfg = casinoStore.configs[gameKey] || game;
   const now = Date.now();
   const roundSeed = crypto.randomBytes(16).toString("hex");
-  const roundEndsAt = now + Number(cfg.roundDurationSec || 14) * 1000;
+  const playSec = Math.max(30, Number(cfg.playDurationSec || cfg.roundDurationSec || 240));
+  const roundEndsAt = now + playSec * 1000;
 
   const botsCount = Math.min(cfg.aiBotsCount || 3, Math.max(1, (cfg.maxSeats || 6) - 2));
   const seats = [];
@@ -180,9 +224,9 @@ export function ensureAll36CasinoTablesSeeded() {
   for (const game of CASINO_GAMES) {
     if (!existingByKey.has(game.key)) {
       const tbl = createLiveTableRecord({ gameKey: game.key });
-      // Stagger round clocks naturally so tables aren't all ticking identically
-      const offset = Math.floor(Math.random() * 7000);
-      tbl.phaseEndsAt = Date.now() + Math.max(4000, (casinoStore.configs[game.key]?.roundDurationSec || 14) * 1000 - offset);
+      const playSec = Math.max(30, Number(casinoStore.configs[game.key]?.playDurationSec || 240));
+      const offset = Math.floor(Math.random() * 18000);
+      tbl.phaseEndsAt = Date.now() + Math.max(60000, playSec * 1000 - offset);
       casinoStore.tables.push(tbl);
     }
   }

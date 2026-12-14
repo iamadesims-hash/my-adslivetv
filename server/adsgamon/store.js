@@ -569,7 +569,7 @@ export const adsgamonStore = {
   virtualState: {
     roundNumber: 4082,
     roundStartedAt: Date.now(),
-    roundDurationMs: 180000,
+    roundDurationMs: 270000,
     leagues: ["Virtual Football League", "SRL Champions Cup", "Instant Virtuals"],
     matches: [],
     lastResults: [],

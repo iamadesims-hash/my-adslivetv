@@ -339,15 +339,23 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
                       RTP {game.rtpPct}%
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tabular-nums ${
                         !game.enabled
                           ? "bg-red-600 text-white"
                           : live?.phase === "BETTING"
                           ? "bg-emerald-500 text-slate-950"
+                          : live?.phase === "SETTLED"
+                          ? "bg-blue-500 text-white"
                           : "bg-amber-400 text-slate-950"
                       }`}
                     >
-                      {!game.enabled ? "Paused" : live?.phase === "BETTING" ? `Bet ${live.secondsRemaining}s` : "Live Spin"}
+                      {!game.enabled
+                        ? "Paused"
+                        : live?.phase === "BETTING"
+                        ? `Play ${Math.floor(live.secondsRemaining / 60)}:${String(live.secondsRemaining % 60).padStart(2, "0")}`
+                        : live?.phase === "SETTLED"
+                        ? `Wait ${Math.floor(live.secondsRemaining / 60)}:${String(live.secondsRemaining % 60).padStart(2, "0")}`
+                        : "Live Spin"}
                     </span>
                   </div>
                 </div>

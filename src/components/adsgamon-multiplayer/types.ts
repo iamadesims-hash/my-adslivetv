@@ -12,11 +12,33 @@ export interface MultiplayerConfigItem {
   maxBuyIn: number;
   maxPlayers: number;
   turnTimerSec: number;
+  playDurationSec?: number;
+  waitDurationSec?: number;
+  roomMode?: string;
   spectatorMarginPct: number;
   adscoinPer1000: number;
   allowAiFill: boolean;
   diceCount?: number;
   badge: string;
+}
+
+export interface MpRoomClockState {
+  gameType: MultiplayerGameType;
+  phase: "PLAYING" | "WAITING" | "PAUSED";
+  roomMode: string;
+  playDurationSec: number;
+  waitDurationSec: number;
+  remainingSec: number;
+  phaseStartedAt: number;
+  phaseEndsAt: number;
+}
+
+export interface MpTableDecisionModel {
+  mode: "FAIR_PLAY" | "ADMIN_BIAS_SEAT" | "ADMIN_INSTANT_RESULT";
+  favoredSeatIdx: number | null;
+  spectatorOddsOverrides: Record<number, number>;
+  nextForcedDice: number[] | null;
+  nextWhotCard: { shape: string; number: number } | null;
 }
 
 export interface TableSeatInfo {
@@ -37,6 +59,7 @@ export interface SpectatorMarketRow {
   color: string;
   winProbPct: number;
   odds: number;
+  adminOverride?: boolean;
 }
 
 export interface LudoRollHistoryItem {
@@ -112,6 +135,8 @@ export interface MultiplayerTable {
   mySeatIdx: number;
   seats: TableSeatInfo[];
   spectatorMarkets: SpectatorMarketRow[];
+  decisionModel?: MpTableDecisionModel;
+  roomClock?: MpRoomClockState;
   state: LudoBoardState | WhotGameState | null;
   chat: { id: string; sender: string; text: string; createdAt: string }[];
   winnerInfo: {
@@ -174,6 +199,7 @@ export interface MultiplayerBootstrapPayload {
   };
   wallet: AdSGamOnWallet;
   configs: Record<MultiplayerGameType, MultiplayerConfigItem>;
+  roomClocks?: Record<MultiplayerGameType, MpRoomClockState>;
   tables: MultiplayerTable[];
   mySpectatorBets: SpectatorBetRecord[];
   recentMatches: MultiplayerMatchLedgerRow[];
@@ -209,6 +235,7 @@ export interface MultiplayerAdminOverviewPayload {
     spectatorGgr: number;
   };
   configs: MultiplayerConfigItem[];
+  roomClocks?: Record<MultiplayerGameType, MpRoomClockState>;
   activeTables: MultiplayerTable[];
   players: MpPlayerStatsRow[];
   spectatorBets: SpectatorBetRecord[];

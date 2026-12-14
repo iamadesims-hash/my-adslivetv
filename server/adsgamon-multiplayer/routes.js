@@ -9,12 +9,16 @@ import {
   recordWalletTransaction,
 } from "../adsgamon/store.js";
 import {
+  MP_ROOM_MODES,
   appendMpAdminLog,
   buildMpPlayerStatsTable,
+  controlMpRoomPhase,
+  createDefaultDecisionModel,
   getMpPlayerControl,
   multiplayerStore,
   persistMultiplayerNow,
   schedulePersistMultiplayer,
+  syncMpRoomClock,
 } from "./store.js";
 import {
   LUDO_COLORS,
@@ -112,6 +116,10 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
       },
       wallet,
       configs: multiplayerStore.configs,
+      roomClocks: {
+        LUDO: syncMpRoomClock("LUDO"),
+        NINJA_WHOT: syncMpRoomClock("NINJA_WHOT"),
+      },
       tables,
       mySpectatorBets,
       recentMatches: multiplayerStore.matchLedger.slice(0, 25),
@@ -134,6 +142,17 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
 
     try {
       const cleanType = String(gameType).toUpperCase() === "NINJA_WHOT" ? "NINJA_WHOT" : "LUDO";
+      const clock = syncMpRoomClock(cleanType);
+      if (clock.phase === "PAUSED") {
+        return res.status(400).json({ error: `${cleanType} room is paused for maintenance by Administrator.` });
+      }
+      if (clock.phase === "WAITING") {
+        const mins = Math.floor(clock.remainingSec / 60);
+        const secs = clock.remainingSec % 60;
+        return res.status(400).json({
+          error: `Next round opens in ${mins}:${String(secs).padStart(2, "0")}. Spectate live tables meanwhile!`,
+        });
+      }
       const { cfg, ctrl, buyIn: stake } = validateMpBuyIn(user, cleanType, buyIn);
       const seatsTarget = Math.min(cfg.maxPlayers || 4, Math.max(2, Number(maxPlayers || 2)));
       const chosenColorIdx = resolveColorIndex(preferredColor, 0);
@@ -164,6 +183,7 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
         maxPlayers: seatsTarget,
         status: "WAITING",
         pausedByAdmin: false,
+        decisionModel: createDefaultDecisionModel(),
         hostUserId: user.id,
         hostName: user.fullName,
         seats: [
@@ -307,7 +327,9 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
 
     try {
       const cfg = multiplayerStore.configs.LUDO;
-      const rollRes = rollLudoDiceServer(table.state, seatIdx, Number(cfg.turnTimerSec || 22));
+      const rollRes = rollLudoDiceServer(table.state, seatIdx, Number(cfg.turnTimerSec || 22), {
+        decisionModel: table.decisionModel,
+      });
       schedulePersistMultiplayer();
       broadcastLobbyAndRoom(table);
       res.json({ success: true, ...rollRes, table: sanitizeTableForViewer(table, user.id) });
@@ -406,7 +428,9 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
 
     try {
       const cfg = multiplayerStore.configs.NINJA_WHOT;
-      const drawRes = drawWhotMarketServer(table.state, seatIdx, Number(cfg.turnTimerSec || 22));
+      const drawRes = drawWhotMarketServer(table.state, seatIdx, Number(cfg.turnTimerSec || 22), {
+        decisionModel: table.decisionModel,
+      });
       schedulePersistMultiplayer();
       broadcastLobbyAndRoom(table);
       res.json({
@@ -518,6 +542,10 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
         spectatorGgr: Number((specVolume - specPayout).toFixed(2)),
       },
       configs: Object.values(multiplayerStore.configs),
+      roomClocks: {
+        LUDO: syncMpRoomClock("LUDO"),
+        NINJA_WHOT: syncMpRoomClock("NINJA_WHOT"),
+      },
       activeTables: multiplayerStore.tables.slice(0, 30).map((t) => sanitizeTableForViewer(t, null)),
       players: buildMpPlayerStatsTable(adsgamonStore.users),
       spectatorBets: multiplayerStore.spectatorBets.slice(0, 100),
@@ -537,6 +565,9 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
       minBuyIn,
       maxBuyIn,
       turnTimerSec,
+      playDurationSec,
+      waitDurationSec,
+      roomMode,
       spectatorMarginPct,
       adscoinPer1000,
       allowAiFill,
@@ -548,6 +579,11 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
     if (minBuyIn !== undefined) cfg.minBuyIn = Math.max(50, Number(minBuyIn));
     if (maxBuyIn !== undefined) cfg.maxBuyIn = Math.max(cfg.minBuyIn, Number(maxBuyIn));
     if (turnTimerSec !== undefined) cfg.turnTimerSec = Math.min(90, Math.max(10, Number(turnTimerSec)));
+    if (playDurationSec !== undefined) cfg.playDurationSec = Math.min(300, Math.max(180, Number(playDurationSec)));
+    if (waitDurationSec !== undefined) cfg.waitDurationSec = Math.min(360, Math.max(240, Number(waitDurationSec)));
+    if (roomMode !== undefined && MP_ROOM_MODES.includes(String(roomMode))) {
+      cfg.roomMode = String(roomMode);
+    }
     if (spectatorMarginPct !== undefined) cfg.spectatorMarginPct = Math.min(20, Math.max(1, Number(spectatorMarginPct)));
     if (adscoinPer1000 !== undefined) cfg.adscoinPer1000 = Math.max(0, Number(adscoinPer1000));
     if (allowAiFill !== undefined) cfg.allowAiFill = Boolean(allowAiFill);
@@ -555,12 +591,111 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
       cfg.diceCount = Number(diceCount) === 1 ? 1 : 2;
       cfg.badge = cfg.diceCount === 2 ? "2-DICE · 2-4P" : "1-DICE · 2-4P";
     }
+    cfg.timingSchemaV2 = true;
 
+    const clock = controlMpRoomPhase(key, "SYNC_CONFIG_TIMERS");
     appendMpAdminLog(
-      `Updated ${cfg.name} (Enabled=${cfg.enabled}, Rake=${cfg.houseRakePct}%, Timer=${cfg.turnTimerSec}s, AiFill=${cfg.allowAiFill}${key === "LUDO" ? `, Dice=${cfg.diceCount}` : ""})`
+      `Updated ${cfg.name} (Play=${cfg.playDurationSec}s, Wait=${cfg.waitDurationSec}s, Mode=${cfg.roomMode}, Rake=${cfg.houseRakePct}%, Timer=${cfg.turnTimerSec}s)`
     );
     persistMultiplayerNow();
-    res.json({ success: true, config: cfg });
+    broadcastLobbyAndRoom(null);
+    res.json({ success: true, config: cfg, roomClock: clock });
+  });
+
+  router.post("/admin/room-control/:gameType", requireAdmin, (req, res) => {
+    const key = String(req.params.gameType || "").toUpperCase();
+    if (!multiplayerStore.configs[key]) {
+      return res.status(404).json({ error: `Multiplayer game '${key}' not found.` });
+    }
+    const { action = "START_PLAY_NOW" } = req.body || {};
+    const roomClock = controlMpRoomPhase(key, action);
+    appendMpAdminLog(`Multiplayer Room Control [${key}] -> ${action}`);
+    persistMultiplayerNow();
+    broadcastLobbyAndRoom(null);
+    res.json({ success: true, roomClock, config: multiplayerStore.configs[key] });
+  });
+
+  router.post("/admin/tables/:tableId/decision", requireAdmin, (req, res) => {
+    const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
+    if (!table) return res.status(404).json({ error: "Table not found." });
+
+    if (!table.decisionModel) table.decisionModel = createDefaultDecisionModel();
+    const dm = table.decisionModel;
+    const {
+      mode,
+      favoredSeatIdx,
+      spectatorOddsOverrides,
+      nextForcedDice,
+      nextWhotCard,
+      instantSettle,
+    } = req.body || {};
+
+    if (mode !== undefined && ["FAIR_PLAY", "ADMIN_BIAS_SEAT", "ADMIN_INSTANT_RESULT"].includes(String(mode))) {
+      dm.mode = String(mode);
+    }
+    if (favoredSeatIdx !== undefined) {
+      dm.favoredSeatIdx =
+        favoredSeatIdx === null || favoredSeatIdx === ""
+          ? null
+          : Math.max(0, Math.min(table.seats.length - 1, Number(favoredSeatIdx)));
+    }
+    if (spectatorOddsOverrides && typeof spectatorOddsOverrides === "object") {
+      const clean = { ...(dm.spectatorOddsOverrides || {}) };
+      for (const [k, v] of Object.entries(spectatorOddsOverrides)) {
+        const seatKey = Number(k);
+        if (!Number.isInteger(seatKey) || seatKey < 0 || seatKey >= table.seats.length) continue;
+        if (v === null || v === "" || v === undefined) {
+          delete clean[seatKey];
+        } else {
+          const val = Number(v);
+          if (Number.isFinite(val) && val >= 1.05 && val <= 50) {
+            clean[seatKey] = Number(val.toFixed(2));
+          }
+        }
+      }
+      dm.spectatorOddsOverrides = clean;
+    }
+    if (nextForcedDice !== undefined) {
+      if (Array.isArray(nextForcedDice) && nextForcedDice.length > 0) {
+        const cleanDice = nextForcedDice.slice(0, 2).map((d) => Math.max(1, Math.min(6, Math.round(Number(d) || 1))));
+        dm.nextForcedDice = cleanDice;
+        if (table.gameType === "LUDO" && table.state) {
+          table.state.nextForcedDice = cleanDice;
+        }
+      } else {
+        dm.nextForcedDice = null;
+        if (table.gameType === "LUDO" && table.state) table.state.nextForcedDice = null;
+      }
+    }
+    if (nextWhotCard !== undefined) {
+      if (nextWhotCard && nextWhotCard.shape && nextWhotCard.number) {
+        const cleanShape = String(nextWhotCard.shape).toUpperCase();
+        const allowedShapes = ["CIRCLE", "TRIANGLE", "CROSS", "SQUARE", "STAR", "WHOT"];
+        if (allowedShapes.includes(cleanShape)) {
+          dm.nextWhotCard = {
+            shape: cleanShape,
+            number: cleanShape === "WHOT" ? 20 : Math.max(1, Math.min(14, Number(nextWhotCard.number) || 1)),
+          };
+        }
+      } else {
+        dm.nextWhotCard = null;
+      }
+    }
+
+    appendMpAdminLog(
+      `Updated Decision Model on "${table.title}" (Mode=${dm.mode}, FavSeat=${dm.favoredSeatIdx ?? "None"})`
+    );
+
+    if ((dm.mode === "ADMIN_INSTANT_RESULT" || instantSettle === true) && (table.status === "IN_PROGRESS" || table.status === "WAITING")) {
+      const targetSeat = dm.favoredSeatIdx !== null ? dm.favoredSeatIdx : 0;
+      const entry = settleMultiplayerTable(table, targetSeat, "ADMIN_DECISION_ROOM_SETTLED");
+      persistMultiplayerNow();
+      return res.json({ success: true, settled: true, ledgerEntry: entry, table: sanitizeTableForViewer(table, null) });
+    }
+
+    persistMultiplayerNow();
+    broadcastLobbyAndRoom(table);
+    res.json({ success: true, decisionModel: dm, table: sanitizeTableForViewer(table, null) });
   });
 
   router.post("/admin/tables/:tableId/pause", requireAdmin, (req, res) => {

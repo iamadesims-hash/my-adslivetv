@@ -10,6 +10,13 @@ const STORE_FILE = path.join(DATA_DIR, "multiplayer-db.json");
 
 let persistTimer = null;
 
+export const MP_ROOM_MODES = [
+  "TIMED_3_5M",
+  "OPEN_FREE_PLAY",
+  "ADMIN_DECISION_ROOM",
+  "PAUSED_MAINTENANCE",
+];
+
 export const defaultMultiplayerConfigs = {
   LUDO: {
     key: "LUDO",
@@ -20,6 +27,10 @@ export const defaultMultiplayerConfigs = {
     maxBuyIn: 100000,
     maxPlayers: 4,
     turnTimerSec: 22,
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
     spectatorMarginPct: 7.0,
     adscoinPer1000: 18,
     allowAiFill: true,
@@ -35,6 +46,10 @@ export const defaultMultiplayerConfigs = {
     maxBuyIn: 100000,
     maxPlayers: 4,
     turnTimerSec: 22,
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
     spectatorMarginPct: 7.0,
     adscoinPer1000: 18,
     allowAiFill: true,
@@ -42,8 +57,30 @@ export const defaultMultiplayerConfigs = {
   },
 };
 
+export function createDefaultDecisionModel() {
+  return {
+    mode: "FAIR_PLAY", // FAIR_PLAY | ADMIN_BIAS_SEAT | ADMIN_INSTANT_RESULT
+    favoredSeatIdx: null,
+    spectatorOddsOverrides: {},
+    nextForcedDice: null,
+    nextWhotCard: null,
+  };
+}
+
 export const multiplayerStore = {
   configs: JSON.parse(JSON.stringify(defaultMultiplayerConfigs)),
+  roomClocks: {
+    LUDO: {
+      phase: "PLAYING",
+      phaseStartedAt: Date.now(),
+      phaseEndsAt: Date.now() + 240 * 1000,
+    },
+    NINJA_WHOT: {
+      phase: "PLAYING",
+      phaseStartedAt: Date.now(),
+      phaseEndsAt: Date.now() + 240 * 1000,
+    },
+  },
   tables: [],
   spectatorBets: [],
   matchLedger: [
@@ -104,7 +141,14 @@ function hydrateFromDisk() {
     if (parsed.configs) {
       for (const k of Object.keys(defaultMultiplayerConfigs)) {
         if (parsed.configs[k]) {
-          multiplayerStore.configs[k] = { ...defaultMultiplayerConfigs[k], ...parsed.configs[k] };
+          const merged = { ...defaultMultiplayerConfigs[k], ...parsed.configs[k] };
+          if (!parsed.configs[k].timingSchemaV2) {
+            merged.playDurationSec = 240;
+            merged.waitDurationSec = 300;
+            merged.roomMode = merged.roomMode || "TIMED_3_5M";
+            merged.timingSchemaV2 = true;
+          }
+          multiplayerStore.configs[k] = merged;
         }
       }
     }
@@ -126,12 +170,17 @@ function hydrateFromDisk() {
               };
             })
           : [];
+        const decisionModel = {
+          ...createDefaultDecisionModel(),
+          ...(tbl.decisionModel && typeof tbl.decisionModel === "object" ? tbl.decisionModel : {}),
+        };
 
         if (tbl.gameType === "LUDO" && tbl.state && typeof tbl.state === "object") {
           const st = tbl.state;
           const diceCount = Number(st.diceCount) === 1 ? 1 : 2;
           return {
             ...tbl,
+            decisionModel,
             seats: normalizedSeats,
             state: {
               ...st,
@@ -155,7 +204,7 @@ function hydrateFromDisk() {
           };
         }
 
-        return { ...tbl, seats: normalizedSeats };
+        return { ...tbl, decisionModel, seats: normalizedSeats };
       });
     }
     if (Array.isArray(parsed.spectatorBets)) multiplayerStore.spectatorBets = parsed.spectatorBets;
@@ -165,6 +214,116 @@ function hydrateFromDisk() {
   } catch (err) {
     console.warn("Multiplayer DB hydrate warning:", err?.message || err);
   }
+}
+
+export function syncMpRoomClock(gameType) {
+  const key = String(gameType || "LUDO").toUpperCase() === "NINJA_WHOT" ? "NINJA_WHOT" : "LUDO";
+  const cfg = multiplayerStore.configs[key] || defaultMultiplayerConfigs[key];
+  const playSec = Math.min(300, Math.max(180, Number(cfg.playDurationSec || 240)));
+  const waitSec = Math.min(360, Math.max(240, Number(cfg.waitDurationSec || 300)));
+  const roomMode = cfg.roomMode || "TIMED_3_5M";
+  const now = Date.now();
+
+  if (!multiplayerStore.roomClocks[key]) {
+    multiplayerStore.roomClocks[key] = {
+      phase: "PLAYING",
+      phaseStartedAt: now,
+      phaseEndsAt: now + playSec * 1000,
+    };
+  }
+  const clock = multiplayerStore.roomClocks[key];
+
+  if (roomMode === "PAUSED_MAINTENANCE" || !cfg.enabled) {
+    return {
+      gameType: key,
+      phase: "PAUSED",
+      roomMode,
+      playDurationSec: playSec,
+      waitDurationSec: waitSec,
+      remainingSec: Math.max(0, Math.ceil((clock.phaseEndsAt - now) / 1000)),
+      phaseStartedAt: clock.phaseStartedAt,
+      phaseEndsAt: clock.phaseEndsAt,
+    };
+  }
+
+  if (roomMode === "OPEN_FREE_PLAY") {
+    clock.phase = "PLAYING";
+    clock.phaseStartedAt = now;
+    clock.phaseEndsAt = now + playSec * 1000;
+    return {
+      gameType: key,
+      phase: "PLAYING",
+      roomMode,
+      playDurationSec: playSec,
+      waitDurationSec: waitSec,
+      remainingSec: playSec,
+      phaseStartedAt: clock.phaseStartedAt,
+      phaseEndsAt: clock.phaseEndsAt,
+    };
+  }
+
+  while (now >= clock.phaseEndsAt) {
+    if (clock.phase === "PLAYING") {
+      clock.phase = "WAITING";
+      clock.phaseStartedAt = clock.phaseEndsAt;
+      clock.phaseEndsAt = clock.phaseStartedAt + waitSec * 1000;
+    } else {
+      clock.phase = "PLAYING";
+      clock.phaseStartedAt = clock.phaseEndsAt;
+      clock.phaseEndsAt = clock.phaseStartedAt + playSec * 1000;
+    }
+  }
+
+  return {
+    gameType: key,
+    phase: clock.phase,
+    roomMode,
+    playDurationSec: playSec,
+    waitDurationSec: waitSec,
+    remainingSec: Math.max(0, Math.ceil((clock.phaseEndsAt - now) / 1000)),
+    phaseStartedAt: clock.phaseStartedAt,
+    phaseEndsAt: clock.phaseEndsAt,
+  };
+}
+
+export function controlMpRoomPhase(gameType, action) {
+  const key = String(gameType || "LUDO").toUpperCase() === "NINJA_WHOT" ? "NINJA_WHOT" : "LUDO";
+  const cfg = multiplayerStore.configs[key] || defaultMultiplayerConfigs[key];
+  const playSec = Math.min(300, Math.max(180, Number(cfg.playDurationSec || 240)));
+  const waitSec = Math.min(360, Math.max(240, Number(cfg.waitDurationSec || 300)));
+  const now = Date.now();
+  const clock =
+    multiplayerStore.roomClocks[key] ||
+    (multiplayerStore.roomClocks[key] = {
+      phase: "PLAYING",
+      phaseStartedAt: now,
+      phaseEndsAt: now + playSec * 1000,
+    });
+
+  const clean = String(action || "").toUpperCase();
+  if (clean === "START_PLAY_NOW" || clean === "SKIP_WAIT") {
+    cfg.enabled = true;
+    if (cfg.roomMode === "PAUSED_MAINTENANCE") cfg.roomMode = "TIMED_3_5M";
+    clock.phase = "PLAYING";
+    clock.phaseStartedAt = now;
+    clock.phaseEndsAt = now + playSec * 1000;
+  } else if (clean === "ENTER_WAIT_NOW") {
+    clock.phase = "WAITING";
+    clock.phaseStartedAt = now;
+    clock.phaseEndsAt = now + waitSec * 1000;
+  } else if (clean === "PAUSE") {
+    cfg.roomMode = "PAUSED_MAINTENANCE";
+  } else if (clean === "RESUME") {
+    cfg.enabled = true;
+    cfg.roomMode = "TIMED_3_5M";
+    clock.phase = "PLAYING";
+    clock.phaseStartedAt = now;
+    clock.phaseEndsAt = now + playSec * 1000;
+  } else if (clean === "SYNC_CONFIG_TIMERS") {
+    clock.phaseStartedAt = now;
+    clock.phaseEndsAt = now + (clock.phase === "WAITING" ? waitSec : playSec) * 1000;
+  }
+  return syncMpRoomClock(key);
 }
 
 hydrateFromDisk();

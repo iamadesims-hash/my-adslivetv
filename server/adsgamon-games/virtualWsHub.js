@@ -24,9 +24,14 @@ import {
 let virtualWss = null;
 let virtualPumpTimer = null;
 
-const PREMATCH_SEC = 20;
-const LIVE_EVENT_SEC = 18;
-const FULL_TIME_SEC = 6;
+function getVirtualPhaseDurations() {
+  const vCfg = gamesStore.virtualConfig || {};
+  const playSec = Math.max(30, Number(vCfg.playDurationSec || vCfg.roundDurationSec || 270)); // 4-5m default 270s
+  const waitSec = Math.max(15, Number(vCfg.waitDurationSec || 360)); // 5-7m default 360s
+  const fullTimeSec = Math.min(20, Math.max(10, Math.round(waitSec * 0.04)));
+  const prematchSec = Math.max(5, waitSec - fullTimeSec);
+  return { playSec, waitSec, prematchSec, fullTimeSec };
+}
 
 const TEAM_PALETTES = {
   RMA: { primary: "#F8FAFC", secondary: "#FACC15", accent: "#1E293B" },
@@ -75,8 +80,9 @@ const AI_BETTORS = [
 const virtualArenaState = {
   roundNumber: 0,
   phase: "PREMATCH",
+  paused: false,
   phaseStartedAt: Date.now(),
-  phaseEndsAt: Date.now() + PREMATCH_SEC * 1000,
+  phaseEndsAt: Date.now() + getVirtualPhaseDurations().prematchSec * 1000,
   progressPct: 0,
   targetSims: {},
   scheduledMoments: {},
@@ -93,6 +99,16 @@ const virtualArenaState = {
   multiplayerLeaderboard: [],
   aiSeedCount: 0,
 };
+
+function getLiveStakesByFixture() {
+  const map = {};
+  for (const t of virtualArenaState.liveTickets || []) {
+    if (t.isAi || t.status !== "OPEN") continue;
+    if (!map[t.fixtureId]) map[t.fixtureId] = {};
+    map[t.fixtureId][t.pick] = Number(map[t.fixtureId][t.pick] || 0) + Number(t.stake || 0);
+  }
+  return map;
+}
 
 function getTeamPalette(kit, shortCode, fallbackPrimary, fallbackSecondary) {
   if (kit && kit.primary) return kit;
@@ -554,10 +570,12 @@ function buildScheduledMoments(fixture, sim) {
 
 function initializeMatchdayRoundState(round) {
   const now = Date.now();
+  const { prematchSec } = getVirtualPhaseDurations();
   virtualArenaState.roundNumber = round.roundNumber;
   virtualArenaState.phase = "PREMATCH";
+  virtualArenaState.paused = false;
   virtualArenaState.phaseStartedAt = now;
-  virtualArenaState.phaseEndsAt = now + PREMATCH_SEC * 1000;
+  virtualArenaState.phaseEndsAt = now + prematchSec * 1000;
   virtualArenaState.progressPct = 0;
   virtualArenaState.targetSims = {};
   virtualArenaState.scheduledMoments = {};
@@ -1133,6 +1151,7 @@ function broadcastVirtual(payload) {
 function pumpVirtualMatchday() {
   const now = Date.now();
   const round = ensureVirtualRoundActive();
+  const { playSec, prematchSec, fullTimeSec } = getVirtualPhaseDurations();
   if (virtualArenaState.roundNumber !== round.roundNumber) {
     initializeMatchdayRoundState(round);
     broadcastVirtual({
@@ -1142,18 +1161,27 @@ function pumpVirtualMatchday() {
     return;
   }
 
+  if (virtualArenaState.paused || gamesStore.virtualConfig.roomMode === "PAUSED_MAINTENANCE") {
+    return;
+  }
+
   if (virtualArenaState.phase === "PREMATCH") {
     if (now >= virtualArenaState.phaseEndsAt) {
+      const stakesByFixture = getLiveStakesByFixture();
       for (const f of round.fixtures || []) {
-        if (f.forcedOutcome) {
-          const forcedSim = simulateVirtualOutcome(f);
-          virtualArenaState.targetSims[f.id] = forcedSim;
-          virtualArenaState.scheduledMoments[f.id] = buildScheduledMoments(f, forcedSim);
+        if (
+          f.forcedOutcome ||
+          f.decisionMode ||
+          (gamesStore.virtualConfig.decisionMode && gamesStore.virtualConfig.decisionMode !== "FAIR_AI")
+        ) {
+          const updatedSim = simulateVirtualOutcome(f, stakesByFixture[f.id] || null);
+          virtualArenaState.targetSims[f.id] = updatedSim;
+          virtualArenaState.scheduledMoments[f.id] = buildScheduledMoments(f, updatedSim);
         }
       }
       virtualArenaState.phase = "LIVE_EVENT";
       virtualArenaState.phaseStartedAt = now;
-      virtualArenaState.phaseEndsAt = now + LIVE_EVENT_SEC * 1000;
+      virtualArenaState.phaseEndsAt = now + playSec * 1000;
       virtualArenaState.progressPct = 0;
       broadcastVirtual({
         type: "VIRTUAL_SYNC",
@@ -1167,6 +1195,11 @@ function pumpVirtualMatchday() {
       broadcastVirtual({
         type: "VIRTUAL_TICK",
         phase: virtualArenaState.phase,
+        paused: virtualArenaState.paused,
+        playDurationSec: playSec,
+        waitDurationSec: prematchSec + fullTimeSec,
+        decisionMode: gamesStore.virtualConfig.decisionMode || "FAIR_AI",
+        roomMode: gamesStore.virtualConfig.roomMode || "LIVE_BROADCAST",
         secondsRemaining: Math.max(0, Math.ceil((virtualArenaState.phaseEndsAt - now) / 1000)),
         progressPct: 0,
         liveScores: virtualArenaState.liveScores,
@@ -1180,7 +1213,7 @@ function pumpVirtualMatchday() {
 
   if (virtualArenaState.phase === "LIVE_EVENT") {
     const elapsedMs = now - virtualArenaState.phaseStartedAt;
-    const totalMs = LIVE_EVENT_SEC * 1000;
+    const totalMs = Math.max(1000, virtualArenaState.phaseEndsAt - virtualArenaState.phaseStartedAt);
     const pct = Math.min(100, Math.max(0, (elapsedMs / totalMs) * 100));
     virtualArenaState.progressPct = Number(pct.toFixed(1));
     const elapsedSec = elapsedMs / 1000;
@@ -1192,13 +1225,18 @@ function pumpVirtualMatchday() {
     if (now >= virtualArenaState.phaseEndsAt) {
       virtualArenaState.phase = "FULL_TIME";
       virtualArenaState.phaseStartedAt = now;
-      virtualArenaState.phaseEndsAt = now + FULL_TIME_SEC * 1000;
+      virtualArenaState.phaseEndsAt = now + fullTimeSec * 1000;
       virtualArenaState.progressPct = 100;
       settleCurrentMatchday();
     } else {
       broadcastVirtual({
         type: "VIRTUAL_TICK",
         phase: virtualArenaState.phase,
+        paused: virtualArenaState.paused,
+        playDurationSec: playSec,
+        waitDurationSec: prematchSec + fullTimeSec,
+        decisionMode: gamesStore.virtualConfig.decisionMode || "FAIR_AI",
+        roomMode: gamesStore.virtualConfig.roomMode || "LIVE_BROADCAST",
         secondsRemaining: Math.max(0, Math.ceil((virtualArenaState.phaseEndsAt - now) / 1000)),
         progressPct: virtualArenaState.progressPct,
         liveScores: virtualArenaState.liveScores,
@@ -1233,6 +1271,105 @@ export function notifyVirtualRoundRotated() {
     type: "VIRTUAL_SYNC",
     snapshot: getVirtualLiveArenaSnapshot(DEFAULT_USER_ID),
   });
+}
+
+export function applyAdminFixtureDecisionSync(fixtureId = null) {
+  const round = ensureVirtualRoundActive();
+  const stakesByFixture = getLiveStakesByFixture();
+  const targets = fixtureId
+    ? (round.fixtures || []).filter((f) => f.id === fixtureId)
+    : round.fixtures || [];
+
+  for (const f of targets) {
+    const newSim = simulateVirtualOutcome(f, stakesByFixture[f.id] || null);
+    virtualArenaState.targetSims[f.id] = newSim;
+    const rebuiltMoments = buildScheduledMoments(f, newSim);
+    if (virtualArenaState.phase === "LIVE_EVENT" && f.sport === "FOOTBALL") {
+      let curH = 0;
+      let curA = 0;
+      for (const m of rebuiltMoments) {
+        if (m.pct <= virtualArenaState.progressPct) {
+          m.triggered = true;
+          if (m.kind === "GOAL") {
+            if (m.side === "HOME") curH += 1;
+            else curA += 1;
+          }
+        }
+      }
+      if (virtualArenaState.liveScores[f.id]) {
+        virtualArenaState.liveScores[f.id].home = curH;
+        virtualArenaState.liveScores[f.id].away = curA;
+        virtualArenaState.liveScores[f.id].display = `${curH} - ${curA}`;
+      }
+    }
+    virtualArenaState.scheduledMoments[f.id] = rebuiltMoments;
+    const { actors, ball } = buildInitialActorsForFixture(f);
+    if (virtualArenaState.phase === "PREMATCH") {
+      virtualArenaState.actorsByFixture[f.id] = actors;
+      virtualArenaState.ballByFixture[f.id] = ball;
+    }
+  }
+
+  broadcastVirtual({
+    type: "VIRTUAL_SYNC",
+    snapshot: getVirtualLiveArenaSnapshot(DEFAULT_USER_ID),
+  });
+}
+
+export function applyVirtualPhaseControl(action) {
+  const now = Date.now();
+  const round = ensureVirtualRoundActive();
+  const { playSec, prematchSec } = getVirtualPhaseDurations();
+  const act = String(action || "").toUpperCase();
+
+  if (act === "START_LIVE_NOW" || act === "SKIP_WAIT") {
+    const stakesByFixture = getLiveStakesByFixture();
+    for (const f of round.fixtures || []) {
+      const sim = simulateVirtualOutcome(f, stakesByFixture[f.id] || null);
+      virtualArenaState.targetSims[f.id] = sim;
+      virtualArenaState.scheduledMoments[f.id] = buildScheduledMoments(f, sim);
+    }
+    virtualArenaState.phase = "LIVE_EVENT";
+    virtualArenaState.paused = false;
+    virtualArenaState.phaseStartedAt = now;
+    virtualArenaState.phaseEndsAt = now + playSec * 1000;
+    virtualArenaState.progressPct = 0;
+  } else if (act === "ENTER_WAIT_NOW") {
+    virtualArenaState.phase = "PREMATCH";
+    virtualArenaState.paused = false;
+    virtualArenaState.phaseStartedAt = now;
+    virtualArenaState.phaseEndsAt = now + prematchSec * 1000;
+    virtualArenaState.progressPct = 0;
+  } else if (act === "SETTLE_NOW") {
+    virtualArenaState.phase = "FULL_TIME";
+    virtualArenaState.paused = false;
+    virtualArenaState.phaseStartedAt = now;
+    virtualArenaState.phaseEndsAt = now + 15000;
+    virtualArenaState.progressPct = 100;
+    settleCurrentMatchday();
+    return getVirtualLiveArenaSnapshot(DEFAULT_USER_ID);
+  } else if (act === "PAUSE") {
+    virtualArenaState.paused = true;
+  } else if (act === "RESUME") {
+    virtualArenaState.paused = false;
+    if (virtualArenaState.phaseEndsAt <= now) {
+      virtualArenaState.phaseEndsAt = now + (virtualArenaState.phase === "LIVE_EVENT" ? playSec : prematchSec) * 1000;
+    }
+  } else if (act === "SYNC_CONFIG_TIMERS") {
+    if (virtualArenaState.phase === "PREMATCH") {
+      virtualArenaState.phaseEndsAt = virtualArenaState.phaseStartedAt + prematchSec * 1000;
+      if (virtualArenaState.phaseEndsAt <= now) virtualArenaState.phaseEndsAt = now + 10000;
+    } else if (virtualArenaState.phase === "LIVE_EVENT") {
+      virtualArenaState.phaseEndsAt = virtualArenaState.phaseStartedAt + playSec * 1000;
+      if (virtualArenaState.phaseEndsAt <= now) virtualArenaState.phaseEndsAt = now + 5000;
+    }
+  }
+
+  broadcastVirtual({
+    type: "VIRTUAL_SYNC",
+    snapshot: getVirtualLiveArenaSnapshot(DEFAULT_USER_ID),
+  });
+  return getVirtualLiveArenaSnapshot(DEFAULT_USER_ID);
 }
 
 export function applyVirtualTacticalCall(user, { fixtureId, side = "HOME", tactic = "HIGH_PRESS" }) {
@@ -1303,12 +1440,19 @@ export function applyVirtualTacticalCall(user, { fixtureId, side = "HOME", tacti
 export function getVirtualLiveArenaSnapshot(viewerUserId = DEFAULT_USER_ID) {
   const now = Date.now();
   const round = ensureVirtualRoundActive();
+  const { playSec, waitSec } = getVirtualPhaseDurations();
   if (virtualArenaState.roundNumber !== round.roundNumber) {
     initializeMatchdayRoundState(round);
   }
   return {
     roundNumber: virtualArenaState.roundNumber,
     phase: virtualArenaState.phase,
+    paused: virtualArenaState.paused,
+    playDurationSec: playSec,
+    waitDurationSec: waitSec,
+    decisionMode: gamesStore.virtualConfig.decisionMode || "FAIR_AI",
+    roomMode: gamesStore.virtualConfig.roomMode || "LIVE_BROADCAST",
+    serverNow: now,
     secondsRemaining: Math.max(0, Math.ceil((virtualArenaState.phaseEndsAt - now) / 1000)),
     progressPct: virtualArenaState.progressPct,
     liveScores: virtualArenaState.liveScores,
@@ -1331,8 +1475,11 @@ export function placeLiveVirtualMultiplayerTicket(user, { matchId, pick, stake =
   if (virtualArenaState.roundNumber !== round.roundNumber) {
     initializeMatchdayRoundState(round);
   }
-  if (virtualArenaState.phase === "FULL_TIME" || (virtualArenaState.phase === "LIVE_EVENT" && virtualArenaState.progressPct >= 65)) {
-    throw new Error("Live kickoff betting window closed past 65% match progress — wait for next round.");
+  if (gamesStore.virtualConfig.roomMode === "PAUSED_MAINTENANCE") {
+    throw new Error("Virtual Sports Room is temporarily paused by Administrator.");
+  }
+  if (virtualArenaState.phase === "FULL_TIME" || (virtualArenaState.phase === "LIVE_EVENT" && virtualArenaState.progressPct >= 75)) {
+    throw new Error("Live kickoff betting window closed past 75% match progress — wait for next round.");
   }
 
   const vCfg = gamesStore.virtualConfig;

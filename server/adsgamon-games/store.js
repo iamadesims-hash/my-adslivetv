@@ -1142,6 +1142,10 @@ const defaultGameConfigs = {
     maxMultiplier: 100.0,
     adscoinPer1000: 15,
     badge: "AI TELEMETRY",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   MINES: {
     key: "MINES",
@@ -1154,6 +1158,10 @@ const defaultGameConfigs = {
     maxMultiplier: 50.0,
     adscoinPer1000: 15,
     badge: "5x5 GRID",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   PLINKO: {
     key: "PLINKO",
@@ -1166,6 +1174,10 @@ const defaultGameConfigs = {
     maxMultiplier: 28.0,
     adscoinPer1000: 12,
     badge: "UP TO 28x",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   HILO: {
     key: "HILO",
@@ -1178,6 +1190,10 @@ const defaultGameConfigs = {
     maxMultiplier: 35.0,
     adscoinPer1000: 12,
     badge: "STREAK",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   DICE: {
     key: "DICE",
@@ -1190,6 +1206,10 @@ const defaultGameConfigs = {
     maxMultiplier: 19.0,
     adscoinPer1000: 10,
     badge: "CUSTOM WIN %",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   WHEEL: {
     key: "WHEEL",
@@ -1202,6 +1222,10 @@ const defaultGameConfigs = {
     maxMultiplier: 8.0,
     adscoinPer1000: 12,
     badge: "8.0x JACKPOT",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
   PENALTY: {
     key: "PENALTY",
@@ -1214,16 +1238,105 @@ const defaultGameConfigs = {
     maxMultiplier: 1.24,
     adscoinPer1000: 10,
     badge: "80% HIT",
+    playDurationSec: 240,
+    waitDurationSec: 300,
+    roomMode: "TIMED_3_5M",
+    timingSchemaV2: true,
   },
 };
 
+const defaultGameDecisions = {
+  CRASH: {
+    mode: "FAIR_RNG",
+    forcedCrashPoint: null,
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  MINES: {
+    mode: "FAIR_RNG",
+    forceSafeTiles: 0,
+    forceBombOnNextClick: false,
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  PLINKO: {
+    mode: "FAIR_RNG",
+    forcedSlot: null,
+    customBuckets: {
+      LOW: [5.5, 2.2, 1.4, 1.1, 0.9, 1.1, 1.4, 2.2, 5.5],
+      MEDIUM: [12.0, 3.8, 1.8, 1.0, 0.5, 1.0, 1.8, 3.8, 12.0],
+      HIGH: [28.0, 6.2, 2.1, 0.4, 0.2, 0.4, 2.1, 6.2, 28.0],
+    },
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  HILO: {
+    mode: "FAIR_RNG",
+    forcedNextCard: null,
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  DICE: {
+    mode: "FAIR_RNG",
+    forcedRoll: null,
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  WHEEL: {
+    mode: "FAIR_RNG",
+    forcedLandedColor: null,
+    goldMultiplier: 8.0,
+    colorMultiplier: 1.92,
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+  PENALTY: {
+    mode: "FAIR_RNG",
+    forcedKeeperDive: null,
+    forcedResult: "AUTO",
+    goalMultiplier: 1.24,
+    topCornerMultiplier: 1.45,
+    panenkaMultiplier: 1.65,
+    keeperSkillPct: 22,
+    seriesLadder: [1.24, 1.58, 2.08, 2.85, 4.10],
+    strikerName: "K. Mbappé #9",
+    strikerClub: "AdS Royal FC",
+    keeperName: "E. Martínez #1",
+    keeperClub: "Iron Wall XI",
+    oneShotOnly: true,
+    updatedAt: null,
+  },
+};
+
+function createInitialInstantRoomStates() {
+  const now = Date.now();
+  const out = {};
+  for (const key of Object.keys(defaultGameConfigs)) {
+    const playSec = defaultGameConfigs[key].playDurationSec || 240;
+    out[key] = {
+      gameKey: key,
+      roundNumber: 101,
+      phase: "PLAYING",
+      paused: false,
+      phaseStartedAt: now,
+      phaseEndsAt: now + playSec * 1000,
+    };
+  }
+  return out;
+}
+
 const defaultVirtualConfig = {
-  roundDurationSec: 120,
+  roundDurationSec: 270,
+  playDurationSec: 270, // 4-5 minutes active game play
+  waitDurationSec: 360, // 5-7 minutes wait for next round
   marginPct: 6.0,
   minStake: 50,
   maxStake: 500000,
   maxPayout: 10000000,
   aiCommentaryEnabled: true,
+  decisionMode: "FAIR_AI", // FAIR_AI | ADMIN_LOCKED | FAVOR_HOME | FAVOR_AWAY | FAVOR_HOUSE | FAVOR_PLAYER | HIGH_SCORING
+  roomMode: "LIVE_BROADCAST", // LIVE_BROADCAST | ADMIN_DECISION_ROOM | VIP_HIGH_LIMITS | PAUSED_MAINTENANCE
+  timingSchemaV2: true,
   sportsEnabled: {
     FOOTBALL: true,
     BASKETBALL: true,
@@ -1234,11 +1347,13 @@ const defaultVirtualConfig = {
 
 export const gamesStore = {
   gameConfigs: JSON.parse(JSON.stringify(defaultGameConfigs)),
+  gameDecisions: JSON.parse(JSON.stringify(defaultGameDecisions)),
+  instantRoomStates: createInitialInstantRoomStates(),
   virtualConfig: JSON.parse(JSON.stringify(defaultVirtualConfig)),
   virtualState: {
     roundNumber: 401,
     roundStartedAt: Date.now(),
-    roundEndsAt: Date.now() + 120000,
+    roundEndsAt: Date.now() + 270000,
     aiProviderMode: "GEMINI_AND_TACTICAL_RNG",
     fixtures: [],
     lastResults: [],
@@ -1246,6 +1361,7 @@ export const gamesStore = {
   activeSessions: {
     mines: {},
     hilo: {},
+    penalty: {},
   },
   gameRoundsLedger: [
     {
@@ -1307,12 +1423,47 @@ function hydrateFromDisk() {
     if (parsed.gameConfigs) {
       for (const k of Object.keys(defaultGameConfigs)) {
         if (parsed.gameConfigs[k]) {
-          gamesStore.gameConfigs[k] = { ...defaultGameConfigs[k], ...parsed.gameConfigs[k] };
+          const merged = { ...defaultGameConfigs[k], ...parsed.gameConfigs[k] };
+          if (!parsed.gameConfigs[k].timingSchemaV2) {
+            merged.playDurationSec = 240;
+            merged.waitDurationSec = 300;
+            merged.roomMode = merged.roomMode || "TIMED_3_5M";
+            merged.timingSchemaV2 = true;
+          }
+          gamesStore.gameConfigs[k] = merged;
+        }
+      }
+    }
+    if (parsed.gameDecisions) {
+      for (const k of Object.keys(defaultGameDecisions)) {
+        if (parsed.gameDecisions[k]) {
+          gamesStore.gameDecisions[k] = {
+            ...defaultGameDecisions[k],
+            ...parsed.gameDecisions[k],
+            ...(k === "PLINKO"
+              ? {
+                  customBuckets: {
+                    ...defaultGameDecisions.PLINKO.customBuckets,
+                    ...(parsed.gameDecisions[k].customBuckets || {}),
+                  },
+                }
+              : {}),
+          };
+        }
+      }
+    }
+    if (parsed.instantRoomStates) {
+      for (const k of Object.keys(defaultGameConfigs)) {
+        if (parsed.instantRoomStates[k]) {
+          gamesStore.instantRoomStates[k] = {
+            ...gamesStore.instantRoomStates[k],
+            ...parsed.instantRoomStates[k],
+          };
         }
       }
     }
     if (parsed.virtualConfig) {
-      gamesStore.virtualConfig = {
+      const mergedV = {
         ...defaultVirtualConfig,
         ...parsed.virtualConfig,
         sportsEnabled: {
@@ -1320,9 +1471,22 @@ function hydrateFromDisk() {
           ...(parsed.virtualConfig.sportsEnabled || {}),
         },
       };
+      if (!parsed.virtualConfig.timingSchemaV2) {
+        mergedV.playDurationSec = 270;
+        mergedV.waitDurationSec = 360;
+        mergedV.roundDurationSec = 270;
+        mergedV.timingSchemaV2 = true;
+      }
+      gamesStore.virtualConfig = mergedV;
     }
     if (parsed.virtualState) gamesStore.virtualState = parsed.virtualState;
-    if (parsed.activeSessions) gamesStore.activeSessions = parsed.activeSessions;
+    if (parsed.activeSessions) {
+      gamesStore.activeSessions = {
+        mines: parsed.activeSessions.mines || {},
+        hilo: parsed.activeSessions.hilo || {},
+        penalty: parsed.activeSessions.penalty || {},
+      };
+    }
     if (Array.isArray(parsed.gameRoundsLedger)) gamesStore.gameRoundsLedger = parsed.gameRoundsLedger;
     if (parsed.playerControls) gamesStore.playerControls = parsed.playerControls;
     if (Array.isArray(parsed.adminLogs)) gamesStore.adminLogs = parsed.adminLogs;
@@ -1332,6 +1496,180 @@ function hydrateFromDisk() {
 }
 
 hydrateFromDisk();
+
+export function syncInstantRoomClock(gameKey) {
+  const key = String(gameKey || "").toUpperCase();
+  const cfg = gamesStore.gameConfigs[key];
+  if (!cfg) return null;
+  if (!gamesStore.instantRoomStates[key]) {
+    gamesStore.instantRoomStates[key] = createInitialInstantRoomStates()[key];
+  }
+  const st = gamesStore.instantRoomStates[key];
+  const now = Date.now();
+  const playSec = Math.max(30, Number(cfg.playDurationSec || 240));
+  const waitSec = Math.max(15, Number(cfg.waitDurationSec || 300));
+
+  if (cfg.roomMode === "OPEN_FREE_PLAY") {
+    st.phase = "PLAYING";
+    st.paused = false;
+    return {
+      ...st,
+      roomMode: cfg.roomMode,
+      playDurationSec: playSec,
+      waitDurationSec: waitSec,
+      remainingSec: playSec,
+      secondsRemaining: playSec,
+    };
+  }
+
+  if (cfg.roomMode === "PAUSED_MAINTENANCE" || st.paused) {
+    const rem = Math.max(0, Math.ceil((st.phaseEndsAt - now) / 1000));
+    return {
+      ...st,
+      phase: "PAUSED",
+      paused: true,
+      roomMode: cfg.roomMode || "TIMED_3_5M",
+      playDurationSec: playSec,
+      waitDurationSec: waitSec,
+      remainingSec: rem,
+      secondsRemaining: rem,
+    };
+  }
+
+  if (!st.paused && now >= st.phaseEndsAt) {
+    // Advance cleanly across elapsed cycles
+    let guard = 0;
+    while (now >= st.phaseEndsAt && guard < 12) {
+      guard += 1;
+      if (st.phase === "PLAYING") {
+        st.phase = "WAITING";
+        st.phaseStartedAt = st.phaseEndsAt;
+        st.phaseEndsAt = st.phaseStartedAt + waitSec * 1000;
+      } else {
+        st.phase = "PLAYING";
+        st.roundNumber = (st.roundNumber || 101) + 1;
+        st.phaseStartedAt = st.phaseEndsAt;
+        st.phaseEndsAt = st.phaseStartedAt + playSec * 1000;
+      }
+    }
+    if (now >= st.phaseEndsAt) {
+      st.phase = "PLAYING";
+      st.roundNumber = (st.roundNumber || 101) + 1;
+      st.phaseStartedAt = now;
+      st.phaseEndsAt = now + playSec * 1000;
+    }
+  }
+
+  const rem = Math.max(0, Math.ceil((st.phaseEndsAt - now) / 1000));
+  return {
+    ...st,
+    roomMode: cfg.roomMode || "TIMED_3_5M",
+    playDurationSec: playSec,
+    waitDurationSec: waitSec,
+    remainingSec: rem,
+    secondsRemaining: rem,
+  };
+}
+
+export function getAllInstantRoomStates() {
+  const out = {};
+  for (const key of Object.keys(gamesStore.gameConfigs)) {
+    out[key] = syncInstantRoomClock(key);
+  }
+  return out;
+}
+
+export function controlInstantRoomPhase(gameKey, action) {
+  const key = String(gameKey || "").toUpperCase();
+  const cfg = gamesStore.gameConfigs[key];
+  if (!cfg) return null;
+  syncInstantRoomClock(key);
+  const st = gamesStore.instantRoomStates[key];
+  const now = Date.now();
+  const playSec = Math.max(30, Number(cfg.playDurationSec || 240));
+  const waitSec = Math.max(15, Number(cfg.waitDurationSec || 300));
+  const act = String(action || "").toUpperCase();
+
+  if (act === "START_PLAY_NOW" || act === "OPEN_PLAY_NOW" || act === "SKIP_WAIT") {
+    st.phase = "PLAYING";
+    st.paused = false;
+    st.roundNumber = (st.roundNumber || 101) + 1;
+    st.phaseStartedAt = now;
+    st.phaseEndsAt = now + playSec * 1000;
+  } else if (act === "ENTER_WAIT_NOW") {
+    st.phase = "WAITING";
+    st.paused = false;
+    st.phaseStartedAt = now;
+    st.phaseEndsAt = now + waitSec * 1000;
+  } else if (act === "PAUSE") {
+    st.paused = true;
+  } else if (act === "RESUME") {
+    st.paused = false;
+    if (st.phaseEndsAt <= now) {
+      st.phaseEndsAt = now + (st.phase === "PLAYING" ? playSec : waitSec) * 1000;
+    }
+  } else if (act === "RESET_TIMERS_3_5M") {
+    cfg.playDurationSec = 240;
+    cfg.waitDurationSec = 300;
+    cfg.roomMode = "TIMED_3_5M";
+    st.phase = "PLAYING";
+    st.paused = false;
+    st.phaseStartedAt = now;
+    st.phaseEndsAt = now + 240 * 1000;
+  }
+  return syncInstantRoomClock(key);
+}
+
+export function serializeGameDecisions(decisionsMap) {
+  const out = {};
+  for (const [k, d] of Object.entries(decisionsMap || {})) {
+    if (!d) continue;
+    out[k] = {
+      ...d,
+      ...(k === "CRASH" ? { crashPoint: d.forcedCrashPoint ?? null } : {}),
+      ...(k === "MINES"
+        ? {
+            minesForceTrap: Boolean(d.forceBombOnNextClick),
+            minesSafeClicks: Number(d.forceSafeTiles ?? 0),
+          }
+        : {}),
+      ...(k === "PLINKO"
+        ? {
+            plinkoSlot: d.forcedSlot ?? null,
+            plinkoBuckets: d.customBuckets,
+          }
+        : {}),
+      ...(k === "HILO" ? { hiloNextCard: d.forcedNextCard ?? null } : {}),
+      ...(k === "DICE" ? { diceRoll: d.forcedRoll ?? null } : {}),
+      ...(k === "WHEEL"
+        ? {
+            wheelLanded: d.forcedLandedColor ?? null,
+            wheelGoldMult: d.goldMultiplier ?? 8.0,
+            wheelColorMult: d.colorMultiplier ?? 1.92,
+          }
+        : {}),
+      ...(k === "PENALTY"
+        ? {
+            penaltyKeeperDive: d.forcedKeeperDive ?? null,
+            penaltyForcedResult: d.forcedResult ?? "AUTO",
+            penaltyGoalMult: Number(d.goalMultiplier ?? 1.24),
+            penaltyTopCornerMult: Number(d.topCornerMultiplier ?? 1.45),
+            penaltyPanenkaMult: Number(d.panenkaMultiplier ?? 1.65),
+            penaltyKeeperSkillPct: Number(d.keeperSkillPct ?? 22),
+            penaltySeriesLadder:
+              Array.isArray(d.seriesLadder) && d.seriesLadder.length === 5
+                ? d.seriesLadder
+                : [1.24, 1.58, 2.08, 2.85, 4.1],
+            strikerName: d.strikerName || "K. Mbappé #9",
+            strikerClub: d.strikerClub || "AdS Royal FC",
+            keeperName: d.keeperName || "E. Martínez #1",
+            keeperClub: d.keeperClub || "Iron Wall XI",
+          }
+        : {}),
+    };
+  }
+  return out;
+}
 
 export function persistGamesNow() {
   try {

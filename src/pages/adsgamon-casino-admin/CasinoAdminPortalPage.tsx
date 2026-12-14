@@ -24,6 +24,8 @@ import {
   CasinoAdminConfigRow,
   CasinoAdminOverviewPayload,
   CasinoCategoryId,
+  CasinoDecisionControl,
+  CasinoDecisionMode,
 } from "../../components/adsgamon-casino/types";
 import { NotificationCenter } from "../../components/NotificationCenter";
 import { goBackPage, navigateToPath } from "../../utils/navigation";
@@ -39,6 +41,8 @@ export const CasinoAdminPortalPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<CasinoCategoryId>("ALL");
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [draftEdits, setDraftEdits] = useState<Record<string, Partial<CasinoAdminConfigRow>>>({});
+  const [decisionDrafts, setDecisionDrafts] = useState<Record<string, CasinoDecisionControl>>({});
+  const [expandedDecisionGame, setExpandedDecisionGame] = useState<string | null>(null);
   const [bonusAmountByUser, setBonusAmountByUser] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
@@ -111,6 +115,23 @@ export const CasinoAdminPortalPage: React.FC = () => {
     }
   };
 
+  const getDecisionDraft = (gameKey: string): CasinoDecisionControl =>
+    decisionDrafts[gameKey] ||
+    overview?.decisions?.[gameKey] || {
+      mode: "FAIR_RNG",
+      oneShotOnly: true,
+      forcedMarketWin: null,
+      forcedExactValue: null,
+      marketOddsOverrides: {},
+    };
+
+  const patchDecisionDraft = (gameKey: string, patch: Partial<CasinoDecisionControl>) => {
+    setDecisionDrafts((prev) => ({
+      ...prev,
+      [gameKey]: { ...getDecisionDraft(gameKey), ...patch },
+    }));
+  };
+
   const handleSaveGameConfig = async (cfg: CasinoAdminConfigRow, override?: Partial<CasinoAdminConfigRow>) => {
     const patch = { ...(draftEdits[cfg.key] || {}), ...(override || {}) };
     setSavingKey(cfg.key);
@@ -123,13 +144,16 @@ export const CasinoAdminPortalPage: React.FC = () => {
           rtpPct: patch.rtpPct ?? cfg.rtpPct,
           minStake: patch.minStake ?? cfg.minStake,
           maxStake: patch.maxStake ?? cfg.maxStake,
-          roundDurationSec: patch.roundDurationSec ?? cfg.roundDurationSec,
+          playDurationSec: patch.playDurationSec ?? cfg.playDurationSec ?? 240,
+          waitDurationSec: patch.waitDurationSec ?? cfg.waitDurationSec ?? 300,
+          roomMode: patch.roomMode ?? cfg.roomMode ?? "TIMED_3_5M",
+          roundDurationSec: patch.playDurationSec ?? patch.roundDurationSec ?? cfg.roundDurationSec,
           aiBotsCount: patch.aiBotsCount ?? cfg.aiBotsCount,
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update game settings");
-      notify("ok", `Saved settings for ${cfg.name}`);
+      notify("ok", `Saved settings & timers for ${cfg.name}`);
       await fetchOverview();
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Save failed");
@@ -138,7 +162,29 @@ export const CasinoAdminPortalPage: React.FC = () => {
     }
   };
 
-  const handleBulkAction = async (action: "ENABLE_ALL" | "PAUSE_ALL" | "RESET_DEFAULTS") => {
+  const handleSaveDecision = async (cfg: CasinoAdminConfigRow) => {
+    const dec = getDecisionDraft(cfg.key);
+    setSavingKey(`DEC_${cfg.key}`);
+    try {
+      const res = await fetch(`/api/adsgamon-casino/admin/games/${cfg.key}/decision`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(dec),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to save game decision");
+      notify("ok", `Applied ${dec.mode} Decision & Odds Overrides on ${cfg.name}`);
+      await fetchOverview();
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Decision update failed");
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const handleBulkAction = async (
+    action: "ENABLE_ALL" | "PAUSE_ALL" | "SET_TIMERS_3_5M" | "RESET_DEFAULTS"
+  ) => {
     try {
       const res = await fetch("/api/adsgamon-casino/admin/games/bulk-control", {
         method: "POST",
@@ -156,7 +202,7 @@ export const CasinoAdminPortalPage: React.FC = () => {
 
   const handleTableControl = async (
     tableId: string,
-    action: "PAUSE" | "RESUME" | "FORCE_SETTLE" | "VOID_REFUND"
+    action: "PAUSE" | "RESUME" | "FORCE_SETTLE" | "START_NEXT_NOW" | "SKIP_WAIT" | "VOID_REFUND"
   ) => {
     try {
       const res = await fetch(`/api/adsgamon-casino/admin/tables/${tableId}/control`, {
@@ -429,22 +475,29 @@ export const CasinoAdminPortalPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
+                    onClick={() => handleBulkAction("SET_TIMERS_3_5M")}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Preset 4m Play / 5m Wait
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleBulkAction("ENABLE_ALL")}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Enable Visible
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBulkAction("PAUSE_ALL")}
-                    className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Pause Visible
                   </button>
                   <button
                     type="button"
                     onClick={() => handleBulkAction("RESET_DEFAULTS")}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Factory Defaults
@@ -457,11 +510,11 @@ export const CasinoAdminPortalPage: React.FC = () => {
                   <thead>
                     <tr className="border-b border-white/10 text-[11px] uppercase text-slate-400">
                       <th className="p-3">Game (36)</th>
-                      <th className="p-3">Status</th>
+                      <th className="p-3">Status &amp; Mode</th>
                       <th className="p-3">RTP %</th>
-                      <th className="p-3">Min Stake</th>
-                      <th className="p-3">Max Stake</th>
-                      <th className="p-3">Timer (s)</th>
+                      <th className="p-3">Min / Max Stake</th>
+                      <th className="p-3">Play (180–300s)</th>
+                      <th className="p-3">Wait (240–360s)</th>
                       <th className="p-3">AI Seats</th>
                       <th className="p-3 text-right">Actions</th>
                     </tr>
@@ -469,112 +522,312 @@ export const CasinoAdminPortalPage: React.FC = () => {
                   <tbody className="divide-y divide-white/5">
                     {filteredConfigs.map((cfg) => {
                       const d = draftEdits[cfg.key] || {};
+                      const dec = getDecisionDraft(cfg.key);
+                      const isExpanded = expandedDecisionGame === cfg.key;
                       return (
-                        <tr key={cfg.key} className="hover:bg-white/[0.02]">
-                          <td className="p-3">
-                            <div className="font-black text-white">{cfg.name}</div>
-                            <div className="text-[10px] text-slate-400">{cfg.category}</div>
-                          </td>
-                          <td className="p-3">
-                            <button
-                              type="button"
-                              onClick={() => handleSaveGameConfig(cfg, { enabled: !cfg.enabled })}
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-black cursor-pointer ${
-                                cfg.enabled
-                                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                  : "bg-red-500/20 text-red-300 border border-red-500/40"
-                              }`}
-                            >
-                              {cfg.enabled ? "LIVE" : "PAUSED"}
-                            </button>
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              step="0.1"
-                              min={80}
-                              max={99.5}
-                              value={d.rtpPct ?? cfg.rtpPct}
-                              onChange={(e) =>
-                                setDraftEdits((p) => ({
-                                  ...p,
-                                  [cfg.key]: { ...p[cfg.key], rtpPct: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-20 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
-                            />
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              step="50"
-                              min={50}
-                              value={d.minStake ?? cfg.minStake}
-                              onChange={(e) =>
-                                setDraftEdits((p) => ({
-                                  ...p,
-                                  [cfg.key]: { ...p[cfg.key], minStake: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-24 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
-                            />
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              step="1000"
-                              min={500}
-                              value={d.maxStake ?? cfg.maxStake}
-                              onChange={(e) =>
-                                setDraftEdits((p) => ({
-                                  ...p,
-                                  [cfg.key]: { ...p[cfg.key], maxStake: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-28 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
-                            />
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              min={6}
-                              max={60}
-                              value={d.roundDurationSec ?? cfg.roundDurationSec}
-                              onChange={(e) =>
-                                setDraftEdits((p) => ({
-                                  ...p,
-                                  [cfg.key]: { ...p[cfg.key], roundDurationSec: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-16 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
-                            />
-                          </td>
-                          <td className="p-3">
-                            <input
-                              type="number"
-                              min={0}
-                              max={6}
-                              value={d.aiBotsCount ?? cfg.aiBotsCount}
-                              onChange={(e) =>
-                                setDraftEdits((p) => ({
-                                  ...p,
-                                  [cfg.key]: { ...p[cfg.key], aiBotsCount: Number(e.target.value) },
-                                }))
-                              }
-                              className="w-14 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
-                            />
-                          </td>
-                          <td className="p-3 text-right">
-                            <button
-                              type="button"
-                              disabled={savingKey === cfg.key}
-                              onClick={() => handleSaveGameConfig(cfg)}
-                              className="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] cursor-pointer"
-                            >
-                              {savingKey === cfg.key ? "Saving..." : "Apply"}
-                            </button>
-                          </td>
-                        </tr>
+                        <React.Fragment key={cfg.key}>
+                          <tr className="hover:bg-white/[0.02]">
+                            <td className="p-3">
+                              <div className="font-black text-white">{cfg.name}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {cfg.category} · Decision: <span className="text-yellow-300">{dec.mode}</span>
+                              </div>
+                            </td>
+                            <td className="p-3 space-y-1">
+                              <button
+                                type="button"
+                                onClick={() => handleSaveGameConfig(cfg, { enabled: !cfg.enabled })}
+                                className={`px-2.5 py-1 rounded-md text-[11px] font-black cursor-pointer ${
+                                  cfg.enabled
+                                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                    : "bg-red-500/20 text-red-300 border border-red-500/40"
+                                }`}
+                              >
+                                {cfg.enabled ? "LIVE" : "PAUSED"}
+                              </button>
+                              <select
+                                value={d.roomMode ?? cfg.roomMode ?? "TIMED_3_5M"}
+                                onChange={(e) =>
+                                  setDraftEdits((p) => ({
+                                    ...p,
+                                    [cfg.key]: { ...p[cfg.key], roomMode: e.target.value },
+                                  }))
+                                }
+                                className="block w-36 bg-[#0A1128] border border-white/15 rounded px-1.5 py-1 text-[10px] text-white"
+                              >
+                                <option value="TIMED_3_5M">Timed 3–5m/4–6m</option>
+                                <option value="OPEN_FREE_PLAY">Open Free Play</option>
+                                <option value="ADMIN_DECISION_ROOM">Decision Room</option>
+                                <option value="PAUSED_MAINTENANCE">Paused</option>
+                              </select>
+                            </td>
+                            <td className="p-3">
+                              <input
+                                type="number"
+                                step="0.1"
+                                min={80}
+                                max={99.5}
+                                value={d.rtpPct ?? cfg.rtpPct}
+                                onChange={(e) =>
+                                  setDraftEdits((p) => ({
+                                    ...p,
+                                    [cfg.key]: { ...p[cfg.key], rtpPct: Number(e.target.value) },
+                                  }))
+                                }
+                                className="w-16 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
+                              />
+                            </td>
+                            <td className="p-3">
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  step="50"
+                                  min={50}
+                                  value={d.minStake ?? cfg.minStake}
+                                  onChange={(e) =>
+                                    setDraftEdits((p) => ({
+                                      ...p,
+                                      [cfg.key]: { ...p[cfg.key], minStake: Number(e.target.value) },
+                                    }))
+                                  }
+                                  className="w-20 bg-[#0A1128] border border-white/15 rounded px-1.5 py-1 text-white tabular-nums"
+                                />
+                                <input
+                                  type="number"
+                                  step="1000"
+                                  min={500}
+                                  value={d.maxStake ?? cfg.maxStake}
+                                  onChange={(e) =>
+                                    setDraftEdits((p) => ({
+                                      ...p,
+                                      [cfg.key]: { ...p[cfg.key], maxStake: Number(e.target.value) },
+                                    }))
+                                  }
+                                  className="w-24 bg-[#0A1128] border border-white/15 rounded px-1.5 py-1 text-white tabular-nums"
+                                />
+                              </div>
+                            </td>
+                            <td className="p-3">
+                              <input
+                                type="number"
+                                min={180}
+                                max={300}
+                                value={d.playDurationSec ?? cfg.playDurationSec ?? 240}
+                                onChange={(e) =>
+                                  setDraftEdits((p) => ({
+                                    ...p,
+                                    [cfg.key]: { ...p[cfg.key], playDurationSec: Number(e.target.value) },
+                                  }))
+                                }
+                                className="w-16 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
+                              />
+                            </td>
+                            <td className="p-3">
+                              <input
+                                type="number"
+                                min={240}
+                                max={360}
+                                value={d.waitDurationSec ?? cfg.waitDurationSec ?? 300}
+                                onChange={(e) =>
+                                  setDraftEdits((p) => ({
+                                    ...p,
+                                    [cfg.key]: { ...p[cfg.key], waitDurationSec: Number(e.target.value) },
+                                  }))
+                                }
+                                className="w-16 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
+                              />
+                            </td>
+                            <td className="p-3">
+                              <input
+                                type="number"
+                                min={0}
+                                max={6}
+                                value={d.aiBotsCount ?? cfg.aiBotsCount}
+                                onChange={(e) =>
+                                  setDraftEdits((p) => ({
+                                    ...p,
+                                    [cfg.key]: { ...p[cfg.key], aiBotsCount: Number(e.target.value) },
+                                  }))
+                                }
+                                className="w-14 bg-[#0A1128] border border-white/15 rounded px-2 py-1 text-white tabular-nums"
+                              />
+                            </td>
+                            <td className="p-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedDecisionGame(isExpanded ? null : cfg.key)
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+                                    isExpanded
+                                      ? "bg-amber-400 text-[#0A1128] border-amber-300"
+                                      : "bg-white/10 text-yellow-300 border-yellow-400/30 hover:bg-white/15"
+                                  }`}
+                                >
+                                  {isExpanded ? "Hide Room" : "Decision & Odds"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingKey === cfg.key}
+                                  onClick={() => handleSaveGameConfig(cfg)}
+                                  className="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  {savingKey === cfg.key ? "Saving..." : "Apply"}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="bg-[#070C1D]">
+                              <td colSpan={8} className="p-4 border-t border-yellow-400/25">
+                                <div className="space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="font-black text-yellow-400 text-xs">
+                                      {cfg.name} — Decision Room, Forced Win &amp; Custom Market Odds
+                                    </div>
+                                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={dec.oneShotOnly}
+                                        onChange={(e) =>
+                                          patchDecisionDraft(cfg.key, { oneShotOnly: e.target.checked })
+                                        }
+                                        className="accent-yellow-400"
+                                      />
+                                      One-Shot Next Round Only
+                                    </label>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <label className="space-y-1">
+                                      <span className="text-[11px] text-slate-400 block">Decision Model</span>
+                                      <select
+                                        value={dec.mode}
+                                        onChange={(e) =>
+                                          patchDecisionDraft(cfg.key, {
+                                            mode: e.target.value as CasinoDecisionMode,
+                                          })
+                                        }
+                                        className="w-full bg-[#0A1128] border border-blue-900/60 rounded-lg px-2.5 py-1.5 text-white"
+                                      >
+                                        <option value="FAIR_RNG">FAIR_RNG (Provably Fair)</option>
+                                        <option value="ADMIN_EXACT">ADMIN_EXACT (Force Selected Win)</option>
+                                        <option value="FAVOR_PLAYER">FAVOR_PLAYER (Favor Human)</option>
+                                        <option value="FAVOR_HOUSE">FAVOR_HOUSE (Favor House)</option>
+                                      </select>
+                                    </label>
+                                    <label className="space-y-1">
+                                      <span className="text-[11px] text-slate-400 block">Forced Winning Option</span>
+                                      <select
+                                        value={dec.forcedMarketWin || ""}
+                                        onChange={(e) =>
+                                          patchDecisionDraft(cfg.key, {
+                                            forcedMarketWin: e.target.value || null,
+                                          })
+                                        }
+                                        className="w-full bg-[#0A1128] border border-blue-900/60 rounded-lg px-2.5 py-1.5 text-white"
+                                      >
+                                        <option value="">Auto / Follow Mode</option>
+                                        {cfg.markets.map((mk) => (
+                                          <option key={mk.key} value={mk.key}>
+                                            {mk.label} ({mk.key})
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                    <label className="space-y-1">
+                                      <span className="text-[11px] text-slate-400 block">
+                                        Exact Value (e.g. Crash 2.8, Pocket 17)
+                                      </span>
+                                      <input
+                                        type="text"
+                                        value={dec.forcedExactValue ?? ""}
+                                        onChange={(e) =>
+                                          patchDecisionDraft(cfg.key, {
+                                            forcedExactValue: e.target.value === "" ? null : e.target.value,
+                                          })
+                                        }
+                                        placeholder="Optional exact target"
+                                        className="w-full bg-[#0A1128] border border-blue-900/60 rounded-lg px-2.5 py-1.5 font-mono text-white"
+                                      />
+                                    </label>
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <div className="text-[11px] font-bold text-slate-300">
+                                      Free Market Odds Multiplier Overrides (Leave blank for default {cfg.markets.length} options)
+                                    </div>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                                      {cfg.markets.map((mk) => {
+                                        const overrideVal = dec.marketOddsOverrides?.[mk.key];
+                                        return (
+                                          <div
+                                            key={mk.key}
+                                            className="bg-[#0A1128] border border-white/10 rounded-lg p-2 space-y-1"
+                                          >
+                                            <div className="text-[10px] font-bold text-slate-200 truncate">
+                                              {mk.label}
+                                            </div>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="text-[10px] text-slate-400">{mk.oddsHint}</span>
+                                              <input
+                                                type="number"
+                                                step={0.05}
+                                                min={1.02}
+                                                max={500}
+                                                placeholder="Override x"
+                                                value={overrideVal ?? ""}
+                                                onChange={(e) => {
+                                                  const nextMap = { ...(dec.marketOddsOverrides || {}) };
+                                                  if (e.target.value === "") delete nextMap[mk.key];
+                                                  else nextMap[mk.key] = Number(e.target.value);
+                                                  patchDecisionDraft(cfg.key, {
+                                                    marketOddsOverrides: nextMap,
+                                                  });
+                                                }}
+                                                className="w-20 bg-[#070C1D] border border-yellow-400/30 rounded px-1.5 py-0.5 text-[11px] font-mono text-yellow-300 text-right tabular-nums"
+                                              />
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        patchDecisionDraft(cfg.key, {
+                                          mode: "FAIR_RNG",
+                                          oneShotOnly: true,
+                                          forcedMarketWin: null,
+                                          forcedExactValue: null,
+                                          marketOddsOverrides: {},
+                                        })
+                                      }
+                                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold cursor-pointer"
+                                    >
+                                      Reset Defaults
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={savingKey === `DEC_${cfg.key}`}
+                                      onClick={() => handleSaveDecision(cfg)}
+                                      className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] text-xs font-black cursor-pointer"
+                                    >
+                                      {savingKey === `DEC_${cfg.key}`
+                                        ? "Applying..."
+                                        : `Save ${cfg.name} Decision & Odds`}
+                                    </button>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
@@ -594,8 +847,8 @@ export const CasinoAdminPortalPage: React.FC = () => {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-black text-white truncate">{t.tableLabel}</div>
-                      <div className="text-[11px] text-slate-400">
-                        Round #{t.roundNumber} · {t.phase} · Pot {formatNaira(t.totalPot)}
+                      <div className="text-[11px] text-slate-400 tabular-nums">
+                        Round #{t.roundNumber} · {t.phase} ({t.secondsRemaining}s) · Pot {formatNaira(t.totalPot)}
                       </div>
                     </div>
                     <span className="text-[11px] font-bold text-yellow-400 tabular-nums shrink-0">
@@ -623,6 +876,13 @@ export const CasinoAdminPortalPage: React.FC = () => {
                         Pause
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleTableControl(t.id, "START_NEXT_NOW")}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Start Next Now
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleTableControl(t.id, "FORCE_SETTLE")}

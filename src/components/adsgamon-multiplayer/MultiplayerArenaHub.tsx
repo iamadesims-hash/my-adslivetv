@@ -61,6 +61,14 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
   const [specStake, setSpecStake] = useState<number>(500);
   const [chatText, setChatText] = useState("");
   const [muted, setMuted] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeTableIdRef = useRef<string | null>(null);
@@ -171,9 +179,15 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
         try {
           const msg = JSON.parse(String(evt.data));
           if (msg.type === "CONNECTED" || msg.type === "LOBBY_UPDATE") {
-            if (Array.isArray(msg.tables)) {
-              setPayload((prev) => (prev ? { ...prev, tables: msg.tables } : prev));
-            }
+            setPayload((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    tables: Array.isArray(msg.tables) ? msg.tables : prev.tables,
+                    roomClocks: msg.roomClocks || prev.roomClocks,
+                  }
+                : prev
+            );
           }
           if (msg.type === "ROOM_STATE" && msg.table) {
             const incoming: MultiplayerTable = msg.table;
@@ -456,9 +470,22 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
 
   const activeCfg = payload.configs[createType];
 
+  const activeClock = payload.roomClocks?.[createType];
+  const clockRem = activeClock
+    ? activeClock.phase === "PAUSED"
+      ? Math.max(0, Math.round(activeClock.remainingSec || 0))
+      : Math.max(0, Math.ceil((activeClock.phaseEndsAt - nowMs) / 1000))
+    : 0;
+  const clockLabel = !activeClock
+    ? "PLAYING 4:00"
+    : activeClock.phase === "PAUSED"
+      ? "PAUSED BY ADMIN"
+      : activeClock.phase === "WAITING"
+        ? `WAIT FOR NEXT ROUND · ${Math.floor(clockRem / 60)}:${String(clockRem % 60).padStart(2, "0")}`
+        : `PLAY WINDOW OPEN · ${Math.floor(clockRem / 60)}:${String(clockRem % 60).padStart(2, "0")}`;
+
   return (
     <div className="space-y-4">
-      {/* ARENA STATUS HEADER */}
       <div className="bg-gradient-to-r from-[#0F172A] via-[#1E3A8A]/75 to-[#0F172A] border border-yellow-400/35 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -466,14 +493,17 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
               Real-Time Multiplayer Ludo Royal &amp; Ninja Whot! Arena
             </h3>
             <span
-              className={`text-[10px] font-mono px-2 py-0.5 rounded border flex items-center gap-1 ${
+              className={`text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1 ${
                 wsConnected
-                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
-                  : "bg-amber-500/20 text-amber-300 border-amber-400/40"
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "bg-amber-500/20 text-amber-300"
               }`}
             >
               <Wifi className="w-3 h-3" />
               {wsConnected ? "LIVE WEBSOCKET" : "RECONNECTING..."}
+            </span>
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-yellow-400/15 text-yellow-300 tabular-nums">
+              {createType}: {clockLabel}
             </span>
           </div>
           <p className="text-xs text-blue-100/80">

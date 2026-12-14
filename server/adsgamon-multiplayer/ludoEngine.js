@@ -96,7 +96,14 @@ function secureDieRoll() {
   return (parseInt(crypto.randomBytes(2).toString("hex"), 16) % 6) + 1;
 }
 
-export function rollLudoDiceServer(state, seatIdx, turnTimerSec = 22) {
+function biasedDieRoll(favorDirection = 0) {
+  const a = secureDieRoll();
+  if (favorDirection === 0) return a;
+  const b = secureDieRoll();
+  return favorDirection > 0 ? Math.max(a, b) : Math.min(a, b);
+}
+
+export function rollLudoDiceServer(state, seatIdx, turnTimerSec = 22, options = {}) {
   if (state.phase !== "ROLL") {
     throw new Error("Dice already rolled for this turn. Select a valid pawn.");
   }
@@ -105,13 +112,41 @@ export function rollLudoDiceServer(state, seatIdx, turnTimerSec = 22) {
   }
 
   const count = Number(state.diceCount) === 1 ? 1 : 2;
+  const decisionModel = options?.decisionModel || null;
+  const forcedFromModel =
+    Array.isArray(decisionModel?.nextForcedDice) && decisionModel.nextForcedDice.length > 0
+      ? decisionModel.nextForcedDice
+      : null;
+  const forcedList =
+    Array.isArray(state.nextForcedDice) && state.nextForcedDice.length > 0
+      ? state.nextForcedDice
+      : forcedFromModel;
+
   let dicePair;
-  if (Array.isArray(state.nextForcedDice) && state.nextForcedDice.length > 0) {
-    dicePair = state.nextForcedDice
+  if (forcedList) {
+    dicePair = forcedList
       .slice(0, count)
       .map((n) => Math.max(1, Math.min(6, Math.round(Number(n) || 1))));
     if (count === 2 && dicePair.length === 1) dicePair.push(secureDieRoll());
     state.nextForcedDice = null;
+    if (decisionModel) decisionModel.nextForcedDice = null;
+  } else if (
+    decisionModel?.mode === "ADMIN_BIAS_SEAT" &&
+    decisionModel.favoredSeatIdx !== null &&
+    decisionModel.favoredSeatIdx !== undefined
+  ) {
+    const isFavored = Number(decisionModel.favoredSeatIdx) === Number(seatIdx);
+    if (isFavored) {
+      const tokens = state.tokens[seatIdx] || [0, 0, 0, 0];
+      const allInYard = tokens.every((t) => t === 0);
+      if (allInYard) {
+        dicePair = count === 2 ? [6, biasedDieRoll(1)] : [6];
+      } else {
+        dicePair = count === 2 ? [biasedDieRoll(1), biasedDieRoll(1)] : [biasedDieRoll(1)];
+      }
+    } else {
+      dicePair = count === 2 ? [biasedDieRoll(-1), biasedDieRoll(-1)] : [biasedDieRoll(-1)];
+    }
   } else {
     dicePair = count === 2 ? [secureDieRoll(), secureDieRoll()] : [secureDieRoll()];
   }
@@ -353,7 +388,7 @@ export function moveLudoTokenServer(
   };
 }
 
-export function chooseBestAiLudoMove(state, seatIdx) {
+export function chooseBestAiLudoMove(state, seatIdx, favoredSeatIdx = null) {
   const remaining = Array.isArray(state.remainingDice) && state.remainingDice.length > 0
     ? state.remainingDice
     : state.lastDice
@@ -387,7 +422,11 @@ export function chooseBestAiLudoMove(state, seatIdx) {
             const otherColorIdx = state.colors[otherSeat];
             for (const opPos of state.tokens[otherSeat]) {
               if (opPos >= 1 && opPos <= 51 && getGlobalTrackIndex(otherColorIdx, opPos) === landedGlobal) {
-                score += 150;
+                if (favoredSeatIdx !== null && Number(favoredSeatIdx) === otherSeat) {
+                  score -= 180;
+                } else {
+                  score += 150;
+                }
               }
             }
           }

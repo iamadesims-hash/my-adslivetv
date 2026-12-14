@@ -288,6 +288,7 @@ export const MultiplayerAdminPortalPage: React.FC = () => {
                   <MultiplayerEngineControls
                     adminToken={adminToken}
                     configs={overview.configs}
+                    roomClocks={overview.roomClocks}
                     activeTables={overview.activeTables}
                     onRefresh={fetchOverview}
                     onNotify={notify}

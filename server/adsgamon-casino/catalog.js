@@ -1057,7 +1057,36 @@ export function prepareRoundStartState(game, seed) {
   return {};
 }
 
-export function resolveCasinoRound({ game, config, seed, activeBets = [], preState = {} }) {
+function applyCasinoOddsOverrides(evaluations, activeBets, decisionControl) {
+  const overrides = decisionControl?.marketOddsOverrides;
+  if (!overrides || typeof overrides !== "object") return evaluations;
+  const betMap = new Map(activeBets.map((b) => [b.id, b]));
+  return evaluations.map((ev) => {
+    if (!ev.won) return ev;
+    const bet = betMap.get(ev.betId);
+    if (!bet) return ev;
+    const customMult = Number(overrides[bet.marketKey]);
+    if (Number.isFinite(customMult) && customMult >= 1.01) {
+      return { ...ev, multiplier: Number(Math.min(500, customMult).toFixed(2)) };
+    }
+    return ev;
+  });
+}
+
+function chooseLiabilityTargetMarket(game, activeBets, preferLowLiability) {
+  const humanBets = (activeBets || []).filter((b) => !b.isAi);
+  const pool = humanBets.length > 0 ? humanBets : activeBets || [];
+  const marketTotals = new Map((game.markets || []).map((m) => [m.key, 0]));
+  for (const b of pool) {
+    marketTotals.set(b.marketKey, (marketTotals.get(b.marketKey) || 0) + Number(b.stake || 0));
+  }
+  const sorted = [...marketTotals.entries()].sort((a, b) =>
+    preferLowLiability ? a[1] - b[1] : b[1] - a[1]
+  );
+  return sorted[0]?.[0] || null;
+}
+
+function resolveCasinoRoundCore({ game, config, seed, activeBets = [], preState = {} }) {
   const rng = makeSeededRng(`${seed}:settle`);
   const edgeMult = Math.max(0.9, Math.min(1.02, (Number(config?.rtpPct ?? game.rtpPct) || 97) / 97.2));
 
@@ -1695,3 +1724,108 @@ export function resolveCasinoRound({ game, config, seed, activeBets = [], preSta
 
   return { outcome, evaluations };
 }
+
+export function resolveCasinoRound({ game, config, seed, activeBets = [], preState = {}, decisionControl = null }) {
+  const decMode = String(decisionControl?.mode || "FAIR_RNG").toUpperCase();
+  const exactVal = decisionControl?.forcedExactValue;
+  let targetMarket = decisionControl?.forcedMarketWin || null;
+
+  if (decMode === "FAVOR_HOUSE" && !targetMarket) {
+    targetMarket = chooseLiabilityTargetMarket(game, activeBets, true);
+  } else if (decMode === "FAVOR_PLAYER" && !targetMarket) {
+    targetMarket = chooseLiabilityTargetMarket(game, activeBets, false);
+  }
+
+  // Handle exact CRASH override cleanly
+  if (game.family === "CRASH" && decMode !== "FAIR_RNG") {
+    let forcedCrash = preState.hiddenCrashPoint || 2.0;
+    if (exactVal !== null && exactVal !== undefined && Number.isFinite(Number(exactVal))) {
+      forcedCrash = Number(Math.max(1.0, Math.min(100, Number(exactVal))).toFixed(2));
+    } else if (targetMarket === "AUTO_5_0X") {
+      forcedCrash = 5.35;
+    } else if (targetMarket === "AUTO_2_0X") {
+      forcedCrash = 2.35;
+    } else if (targetMarket === "AUTO_1_5X") {
+      forcedCrash = 1.68;
+    } else if (decMode === "FAVOR_HOUSE") {
+      forcedCrash = 1.04;
+    } else if (decMode === "FAVOR_PLAYER") {
+      forcedCrash = 3.25;
+    }
+    const core = resolveCasinoRoundCore({
+      game,
+      config,
+      seed,
+      activeBets,
+      preState: { ...preState, hiddenCrashPoint: forcedCrash },
+    });
+    return {
+      outcome: { ...core.outcome, decisionApplied: decMode },
+      evaluations: applyCasinoOddsOverrides(core.evaluations, activeBets, decisionControl),
+    };
+  }
+
+  // Handle FAIR_RNG directly
+  if (decMode === "FAIR_RNG" && !targetMarket && (exactVal === null || exactVal === undefined || exactVal === "")) {
+    const core = resolveCasinoRoundCore({ game, config, seed, activeBets, preState });
+    return {
+      outcome: core.outcome,
+      evaluations: applyCasinoOddsOverrides(core.evaluations, activeBets, decisionControl),
+    };
+  }
+
+  // Direct deterministic candidate search (up to 160 seeds) so cards/dice/roulette pockets are 100% genuine & authentic
+  for (let attempt = 0; attempt < 160; attempt += 1) {
+    const candSeed = attempt === 0 ? seed : `${seed}:adm:${attempt}`;
+    const probePreState = game.family === "BLACKJACK" ? {} : preState;
+    const probe = resolveCasinoRoundCore({
+      game,
+      config,
+      seed: candSeed,
+      activeBets: targetMarket
+        ? [...activeBets, { id: "__adm_probe__", marketKey: targetMarket, stake: 100, userId: "__adm__" }]
+        : activeBets,
+      preState: probePreState,
+    });
+    const probeHit = targetMarket ? probe.evaluations.find((e) => e.betId === "__adm_probe__")?.won : true;
+    const exactHit =
+      exactVal === null || exactVal === undefined || String(exactVal).trim() === ""
+        ? true
+        : (game.family === "ROULETTE" || game.family === "LIGHTNING_ROULETTE")
+          ? String(probe.outcome.pocket).toUpperCase() === String(exactVal).trim().toUpperCase()
+          : game.family === "COIN_FLIP"
+            ? String(probe.outcome.side).toUpperCase() === String(exactVal).trim().toUpperCase()
+            : (game.family === "DICE_CRAPS" || game.family === "SIC_BO")
+              ? Number(probe.outcome.sum) === Number(exactVal)
+              : true;
+
+    if (probeHit && exactHit) {
+      const cleanEvals = probe.evaluations.filter((e) => e.betId !== "__adm_probe__");
+      return {
+        outcome: { ...probe.outcome, decisionApplied: targetMarket || decMode },
+        evaluations: applyCasinoOddsOverrides(cleanEvals, activeBets, decisionControl),
+      };
+    }
+  }
+
+  // Guaranteed fallback if ultra-rare market wasn't sampled in 160 tries
+  const fallback = resolveCasinoRoundCore({ game, config, seed, activeBets, preState });
+  if (targetMarket) {
+    fallback.evaluations = fallback.evaluations.map((ev, idx) => {
+      const bet = activeBets[idx];
+      if (!bet) return ev;
+      if (bet.marketKey === targetMarket) {
+        const mkt = (game.markets || []).find((m) => m.key === targetMarket);
+        const parsedOdds = parseFloat(String(mkt?.oddsHint || "2.0").replace(/[^0-9.]/g, "")) || 2.0;
+        return { ...ev, won: true, multiplier: parsedOdds };
+      }
+      return ev;
+    });
+    fallback.outcome.summary = `${fallback.outcome.summary} (Admin Decision: ${targetMarket})`;
+  }
+  return {
+    outcome: { ...fallback.outcome, decisionApplied: targetMarket || decMode },
+    evaluations: applyCasinoOddsOverrides(fallback.evaluations, activeBets, decisionControl),
+  };
+}
+

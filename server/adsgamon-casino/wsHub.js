@@ -40,9 +40,12 @@ export function resolveCasinoUserFromToken(tokenOrId) {
 
 export function sanitizeCasinoTableSummary(table) {
   const cfg = casinoStore.configs[table.gameKey] || CASINO_GAMES_MAP[table.gameKey];
+  const dec = casinoStore.decisions[table.gameKey] || { mode: "FAIR_RNG" };
   const game = CASINO_GAMES_MAP[table.gameKey];
   const now = Date.now();
   const totalPot = table.bets.reduce((s, b) => s + Number(b.stake || 0), 0);
+  const playDurationSec = Number(cfg?.playDurationSec ?? cfg?.roundDurationSec ?? 240);
+  const waitDurationSec = Number(cfg?.waitDurationSec ?? 300);
   return {
     id: table.id,
     gameKey: table.gameKey,
@@ -59,7 +62,11 @@ export function sanitizeCasinoTableSummary(table) {
     houseEdgePct: Number(cfg?.houseEdgePct ?? game?.houseEdgePct ?? 3),
     minStake: Number(cfg?.minStake ?? table.minStake ?? 100),
     maxStake: Number(cfg?.maxStake ?? 250000),
-    roundDurationSec: Number(cfg?.roundDurationSec ?? 14),
+    roundDurationSec: playDurationSec,
+    playDurationSec,
+    waitDurationSec,
+    roomMode: cfg?.roomMode || "TIMED_3_5M",
+    decisionMode: dec.mode || "FAIR_RNG",
     phase: table.phase,
     roundNumber: table.roundNumber,
     secondsRemaining: Math.max(0, Math.ceil((table.phaseEndsAt - now) / 1000)),
@@ -75,6 +82,14 @@ export function sanitizeCasinoTableSummary(table) {
 export function sanitizeCasinoTableForViewer(table, viewerUserId = DEFAULT_USER_ID) {
   const summary = sanitizeCasinoTableSummary(table);
   const game = CASINO_GAMES_MAP[table.gameKey];
+  const dec = casinoStore.decisions[table.gameKey] || null;
+  const overrides = dec?.marketOddsOverrides || {};
+  const mergedMarkets = (game?.markets || []).map((m) => {
+    const customOdd = overrides[m.key];
+    return customOdd && Number(customOdd) >= 1.01
+      ? { ...m, oddsHint: `${Number(customOdd).toFixed(2)}x` }
+      : m;
+  });
   const myBets = table.bets.filter((b) => !b.isAi && b.userId === viewerUserId);
 
   let publicPreState = null;
@@ -98,7 +113,8 @@ export function sanitizeCasinoTableForViewer(table, viewerUserId = DEFAULT_USER_
   return {
     ...summary,
     rulesSummary: game?.rulesSummary || "",
-    markets: game?.markets || [],
+    markets: mergedMarkets,
+    decisionControl: dec,
     roundSeedHash: table.roundSeedHash,
     phaseEndsAt: table.phaseEndsAt,
     seats: table.seats,
@@ -318,6 +334,7 @@ export function settleCasinoTable(table, forcedByAdmin = false) {
   if (table.phase === "SETTLED") return null;
   const game = CASINO_GAMES_MAP[table.gameKey];
   const cfg = casinoStore.configs[table.gameKey] || game;
+  const dec = casinoStore.decisions[table.gameKey] || null;
 
   const { outcome, evaluations } = resolveCasinoRound({
     game,
@@ -325,7 +342,14 @@ export function settleCasinoTable(table, forcedByAdmin = false) {
     seed: `${table.roundSeed}:${table.roundNumber}`,
     activeBets: table.bets,
     preState: table.preState || {},
+    decisionControl: dec,
   });
+
+  if (dec && dec.oneShotOnly && dec.mode !== "FAIR_RNG") {
+    dec.mode = "FAIR_RNG";
+    dec.forcedMarketWin = null;
+    dec.forcedExactValue = null;
+  }
 
   if (table.family === "CRASH" && outcome?.crashPoint) {
     table.currentMultiplier = outcome.crashPoint;
@@ -487,9 +511,10 @@ export function settleCasinoTable(table, forcedByAdmin = false) {
     table.recentOutcomes = table.recentOutcomes.slice(0, 16);
   }
 
+  const waitSec = cfg?.roomMode === "OPEN_FREE_PLAY" ? 6 : Math.max(15, Number(cfg?.waitDurationSec ?? 300));
   table.phase = "SETTLED";
   table.phaseStartedAt = Date.now();
-  table.phaseEndsAt = Date.now() + 4000;
+  table.phaseEndsAt = Date.now() + waitSec * 1000;
   schedulePersistCasino();
 
   broadcastCasinoLobbyAndRoom(table, "ROUND_SETTLED", { ledgerEntry });
@@ -501,12 +526,13 @@ export function startNextCasinoRound(table) {
   const cfg = casinoStore.configs[table.gameKey] || game;
   const now = Date.now();
   const roundSeed = crypto.randomBytes(16).toString("hex");
+  const playSec = Math.max(30, Number(cfg?.playDurationSec ?? cfg?.roundDurationSec ?? 240));
   table.roundNumber += 1;
   table.roundSeed = roundSeed;
   table.roundSeedHash = crypto.createHash("sha256").update(roundSeed).digest("hex");
   table.phase = "BETTING";
   table.phaseStartedAt = now;
-  table.phaseEndsAt = now + Number(cfg?.roundDurationSec || 14) * 1000;
+  table.phaseEndsAt = now + playSec * 1000;
   table.bets = [];
   table.currentMultiplier = 1.0;
   table.preState = prepareRoundStartState(game, roundSeed);
@@ -571,7 +597,7 @@ function pumpCasinoTables() {
   for (const table of casinoStore.tables) {
     if (table.phase === "PAUSED") continue;
     const cfg = casinoStore.configs[table.gameKey];
-    if (cfg && !cfg.enabled) continue;
+    if (cfg && (!cfg.enabled || cfg.roomMode === "PAUSED_MAINTENANCE")) continue;
 
     if (table.phase === "BETTING") {
       // Only actively pump AI wagers & transitions when table has human viewers or recent human activity
@@ -580,6 +606,16 @@ function pumpCasinoTables() {
         table.phase = "RESOLVING";
         table.phaseStartedAt = now;
         if (table.family === "CRASH") {
+          const dec = casinoStore.decisions[table.gameKey];
+          if (dec && dec.mode !== "FAIR_RNG") {
+            if (dec.forcedExactValue !== null && dec.forcedExactValue !== undefined && Number.isFinite(Number(dec.forcedExactValue))) {
+              table.preState.hiddenCrashPoint = Number(Math.max(1.0, Math.min(100, Number(dec.forcedExactValue))).toFixed(2));
+            } else if (dec.mode === "FAVOR_HOUSE") {
+              table.preState.hiddenCrashPoint = 1.04;
+            } else if (dec.mode === "FAVOR_PLAYER") {
+              table.preState.hiddenCrashPoint = 3.25;
+            }
+          }
           const target = Number(table.preState?.hiddenCrashPoint || 1.85);
           const flightMs = Math.min(12000, Math.max(2200, Math.round(Math.log(Math.max(1.05, target)) * 4200)));
           table.phaseEndsAt = now + flightMs;

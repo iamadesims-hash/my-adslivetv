@@ -279,9 +279,10 @@ export const CasinoGameDisplayConsole: React.FC<CasinoGameDisplayConsoleProps> =
   const myTotalWon = (table.myBets || []).reduce((s, b) => s + Number(b.payout || 0), 0);
   const myOpenCrashBet = (table.myBets || []).some((b) => !b.cashedOutMult && b.status === "ACTIVE");
 
+  const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
   return (
     <div className="space-y-4">
-      {/* TOP CONSOLE CONTROL BAR */}
       <div className="bg-[#0F172A] border border-yellow-400/25 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -320,10 +321,8 @@ export const CasinoGameDisplayConsole: React.FC<CasinoGameDisplayConsoleProps> =
         </div>
       </div>
 
-      {/* MAIN SPLIT: HYPER-REALISTIC GAMEPLAY STAGE + LIVE CHAT & BETS RAIL */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-8 space-y-4">
-          {/* HD CASINO GAMEPLAY DISPLAY STAGE */}
           <div className="relative rounded-2xl overflow-hidden border border-yellow-400/35 bg-[#070B19] shadow-2xl">
             <img
               src={backdropSrc}
@@ -333,11 +332,10 @@ export const CasinoGameDisplayConsole: React.FC<CasinoGameDisplayConsoleProps> =
             <div className="absolute inset-0 bg-gradient-to-b from-[#070B19]/85 via-[#070B19]/65 to-[#070B19]/95" />
 
             <div className="relative z-10 p-4 sm:p-6 space-y-5">
-              {/* ROUND STATE & COUNTDOWN BAR */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-black uppercase tracking-wider ${
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-black uppercase tracking-wider tabular-nums ${
                       table.phase === "BETTING"
                         ? "bg-emerald-500 text-slate-950"
                         : table.phase === "RESOLVING"
@@ -348,14 +346,14 @@ export const CasinoGameDisplayConsole: React.FC<CasinoGameDisplayConsoleProps> =
                     }`}
                   >
                     {table.phase === "BETTING"
-                      ? `Betting Open · ${secondsLeft}s`
+                      ? `Play Window Open · ${fmtClock(secondsLeft)}`
                       : table.phase === "RESOLVING"
                       ? table.family === "CRASH"
                         ? "Live Flight Climbing"
                         : "Dealer Dealing / Spinning..."
                       : table.phase === "PAUSED"
                       ? "Table Paused by Admin"
-                      : "Round Settled"}
+                      : `Next Round Wait · ${fmtClock(secondsLeft)}`}
                   </span>
                   <span className="text-xs font-bold text-slate-300 tabular-nums">
                     {table.seatsCount}/{table.maxSeats} Seated

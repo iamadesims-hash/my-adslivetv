@@ -176,6 +176,99 @@ function buildFallbackScoutNote(sportKey, homeTeam, awayTeam) {
   return `${homeTeam.formation || "DRS Aero"} duel at ${homeTeam.venue}: ${homeTeam.short} vs ${awayTeam.short} (Pace ${homeTeam.pace || 94}).`;
 }
 
+export function findTeamByIdOrShort(teamKey) {
+  const target = String(teamKey || "").trim();
+  for (const l of TOP_10_LEAGUES) {
+    const found = l.teams.find((t) => t.id === target || t.short === target || t.name === target);
+    if (found) return { team: found, league: l };
+  }
+  return null;
+}
+
+export function recomputeFixtureMarkets(fixture, preserveManualOdds = false) {
+  const marginPct = Number(gamesStore.virtualConfig.marginPct || 6.0);
+  const homeObj = {
+    name: fixture.homeTeam,
+    short: fixture.homeShort,
+    ...(fixture.homeRating || { attack: 88, midfield: 86, defense: 86, clutch: 88, form: 88 }),
+  };
+  const awayObj = {
+    name: fixture.awayTeam,
+    short: fixture.awayShort,
+    ...(fixture.awayRating || { attack: 88, midfield: 86, defense: 86, clutch: 88, form: 88 }),
+  };
+  const derived = computeDerivedOdds(fixture.sport, homeObj, awayObj, marginPct);
+  if (preserveManualOdds && Array.isArray(fixture.markets) && fixture.markets.length > 0) {
+    const manualMap = new Map(fixture.markets.map((m) => [m.code, m]));
+    fixture.markets = derived.markets.map((m) => {
+      const existing = manualMap.get(m.code);
+      return existing && existing.adminEdited ? existing : m;
+    });
+  } else {
+    fixture.markets = derived.markets;
+  }
+  if (derived.totalLine !== undefined) fixture.totalLine = derived.totalLine;
+  if (derived.spreadLabel !== undefined) fixture.spreadLabel = derived.spreadLabel;
+  return fixture;
+}
+
+export function applyAdminFixtureTeams(fixture, homeTeamId, awayTeamId) {
+  if (homeTeamId) {
+    const foundH = findTeamByIdOrShort(homeTeamId);
+    if (foundH) {
+      const h = foundH.team;
+      fixture.homeTeam = h.name;
+      fixture.homeShort = h.short;
+      fixture.venue = h.venue;
+      fixture.homeKit = h.kit || fixture.homeKit;
+      fixture.homeCoach = h.coach || fixture.homeCoach;
+      fixture.homeFormation = h.formation || fixture.homeFormation;
+      fixture.homeStars = h.stars || fixture.homeStars;
+      fixture.homeLineup = h.lineup || fixture.homeLineup;
+      fixture.homeRating = {
+        attack: h.attack,
+        midfield: h.midfield || h.attack,
+        defense: h.defense,
+        pace: h.pace || 89,
+        stamina: h.stamina || 90,
+        clutch: h.clutch || 90,
+        form: h.form,
+      };
+      if (foundH.league) {
+        fixture.leagueCode = foundH.league.code;
+        fixture.league = foundH.league.name;
+        fixture.leagueShort = foundH.league.short;
+        fixture.country = foundH.league.country;
+        fixture.sport = foundH.league.sport;
+      }
+    }
+  }
+  if (awayTeamId) {
+    const foundA = findTeamByIdOrShort(awayTeamId);
+    if (foundA) {
+      const a = foundA.team;
+      fixture.awayTeam = a.name;
+      fixture.awayShort = a.short;
+      fixture.awayKit = a.kit || fixture.awayKit;
+      fixture.awayCoach = a.coach || fixture.awayCoach;
+      fixture.awayFormation = a.formation || fixture.awayFormation;
+      fixture.awayStars = a.stars || fixture.awayStars;
+      fixture.awayLineup = a.lineup || fixture.awayLineup;
+      fixture.awayRating = {
+        attack: a.attack,
+        midfield: a.midfield || a.attack,
+        defense: a.defense,
+        pace: a.pace || 89,
+        stamina: a.stamina || 90,
+        clutch: a.clutch || 90,
+        form: a.form,
+      };
+    }
+  }
+  recomputeFixtureMarkets(fixture, false);
+  return fixture;
+}
+
 function buildFixtureObject(sportKey, home, away, leagueMeta, roundNumber, idx, marginPct) {
   const derived = computeDerivedOdds(sportKey, home, away, marginPct);
   return {
@@ -224,6 +317,7 @@ function buildFixtureObject(sportKey, home, away, leagueMeta, roundNumber, idx, 
     spreadLabel: derived.spreadLabel || null,
     aiScoutNote: buildFallbackScoutNote(sportKey, home, away),
     markets: derived.markets,
+    decisionMode: null,
     forcedOutcome: null,
   };
 }
@@ -270,7 +364,9 @@ export async function generateVirtualFixturesBatch(roundNumber, focusLeagueCode 
 
 export function ensureVirtualRoundActive() {
   const now = Date.now();
-  const durationMs = Math.max(30, Number(gamesStore.virtualConfig.roundDurationSec || 120)) * 1000;
+  const playSec = Math.max(30, Number(gamesStore.virtualConfig.playDurationSec || gamesStore.virtualConfig.roundDurationSec || 270));
+  const waitSec = Math.max(15, Number(gamesStore.virtualConfig.waitDurationSec || 360));
+  const durationMs = (playSec + waitSec) * 1000;
   const hasTop10Schema =
     Array.isArray(gamesStore.virtualState.fixtures) &&
     gamesStore.virtualState.fixtures.length > 0 &&
@@ -293,6 +389,8 @@ export function ensureVirtualRoundActive() {
 
   return {
     ...gamesStore.virtualState,
+    playDurationSec: playSec,
+    waitDurationSec: waitSec,
     secondsRemaining: Math.max(0, Math.ceil((gamesStore.virtualState.roundEndsAt - now) / 1000)),
   };
 }
@@ -314,7 +412,9 @@ export function rotateVirtualRoundSync() {
 
   const nextRound = (gamesStore.virtualState.roundNumber || 401) + 1;
   const now = Date.now();
-  const durationMs = Math.max(30, Number(gamesStore.virtualConfig.roundDurationSec || 120)) * 1000;
+  const playSec = Math.max(30, Number(gamesStore.virtualConfig.playDurationSec || gamesStore.virtualConfig.roundDurationSec || 270));
+  const waitSec = Math.max(15, Number(gamesStore.virtualConfig.waitDurationSec || 360));
+  const durationMs = (playSec + waitSec) * 1000;
   gamesStore.virtualState.lastResults = settledResults;
   gamesStore.virtualState.roundNumber = nextRound;
   gamesStore.virtualState.roundStartedAt = now;
@@ -323,7 +423,7 @@ export function rotateVirtualRoundSync() {
   return ensureVirtualRoundActive();
 }
 
-export function simulateVirtualOutcome(fixture) {
+export function simulateVirtualOutcome(fixture, liveStakesByMarket = null) {
   const seed = crypto.randomBytes(16).toString("hex");
   const hash = crypto.createHash("sha256").update(seed).digest("hex");
   const r1 = parseInt(hash.slice(0, 6), 16) / 0xffffff;
@@ -332,35 +432,87 @@ export function simulateVirtualOutcome(fixture) {
 
   const hr = fixture.homeRating || { attack: 88, defense: 86, form: 88, clutch: 88 };
   const ar = fixture.awayRating || { attack: 88, defense: 86, form: 88, clutch: 88 };
-  const homeAdv = (hr.attack - ar.defense + (hr.form - ar.form) * 0.4 + ((hr.clutch || 88) - (ar.clutch || 88)) * 0.2) / 30;
+  let homeAdv = (hr.attack - ar.defense + (hr.form - ar.form) * 0.4 + ((hr.clutch || 88) - (ar.clutch || 88)) * 0.2) / 30;
 
-  if (fixture.forcedOutcome && typeof fixture.forcedOutcome === "object") {
-    const fh = Number(fixture.forcedOutcome.homeScore ?? 2);
-    const fa = Number(fixture.forcedOutcome.awayScore ?? 1);
+  const activeDecisionMode = String(fixture.decisionMode || gamesStore.virtualConfig.decisionMode || "FAIR_AI").toUpperCase();
+  const forced = fixture.forcedOutcome && typeof fixture.forcedOutcome === "object" ? { ...fixture.forcedOutcome } : null;
+
+  // Apply explicit Admin forced scores or winner side override first
+  if (forced && (forced.homeScore !== undefined && forced.homeScore !== null) && (forced.awayScore !== undefined && forced.awayScore !== null)) {
+    const fh = Math.max(0, Math.floor(Number(forced.homeScore)));
+    const fa = Math.max(0, Math.floor(Number(forced.awayScore)));
+    const winnerCode = fh > fa ? "1" : fh === fa ? "X" : "2";
+    const totalGames = fixture.sport === "TENNIS" ? Math.max(16, (fh + fa) * 9) : fh + fa;
     return {
       hash,
       homeScore: fh,
       awayScore: fa,
-      scoreDisplay: `${fh} - ${fa}`,
-      winnerCode: fh > fa ? "1" : fh === fa ? "X" : "2",
+      scoreDisplay: fixture.sport === "TENNIS" ? `${fh} - ${fa} (${totalGames}g)` : fixture.sport === "MOTORSPORT" ? `P${fh <= fa ? "1" : "2"} vs P${fh <= fa ? "2" : "1"} (+1.42s)` : `${fh} - ${fa}`,
+      winnerCode,
       set1Winner: fh >= fa ? "1" : "2",
-      totalGames: fh + fa,
-      tiebreakPlayed: Math.abs(fh - fa) <= 1,
-      highSecondHalf: true,
-      safetyCar: true,
+      totalGames,
+      straightSets: fixture.sport === "TENNIS" ? (fh === 2 && fa === 0) || (fa === 2 && fh === 0) : false,
+      tiebreakPlayed: Boolean(forced.tiebreakPlayed ?? Math.abs(fh - fa) <= 1),
+      highSecondHalf: Boolean(forced.highSecondHalf ?? true),
+      safetyCar: Boolean(forced.safetyCar ?? false),
+      bothTop4: true,
       fastestLap: fh >= fa ? "1" : "2",
-      gapSec: 1.85,
-      commentary: `Admin Official Result Verified: ${fixture.homeTeam} ${fh} - ${fa} ${fixture.awayTeam}.`,
+      gapSec: Number(forced.gapSec || 1.42),
+      decisionApplied: "ADMIN_EXACT_SCORE",
+      commentary: `Admin Official Decision Result: ${fixture.homeTeam} ${fh} - ${fa} ${fixture.awayTeam}.`,
       timeline: [
         { minute: 15, text: "Opening tactical phase underway." },
-        { minute: 68, text: `Decisive breakthrough shifts momentum (${fh}-${fa}).` },
+        { minute: 68, text: `Decisive breakthrough settles scoreline (${fh}-${fa}).` },
       ],
     };
   }
 
+  // Apply Room Decision Mode / winnerSide override when exact scores are not hardcoded
+  let targetWinnerSide = forced?.winnerSide ? String(forced.winnerSide).toUpperCase() : null;
+  if (!targetWinnerSide) {
+    if (activeDecisionMode === "FAVOR_HOME") targetWinnerSide = "HOME";
+    else if (activeDecisionMode === "FAVOR_AWAY") targetWinnerSide = "AWAY";
+    else if (activeDecisionMode === "FAVOR_HOUSE" && liveStakesByMarket) {
+      const hStake = Number(liveStakesByMarket["1"] || 0) + Number(liveStakesByMarket["1X"] || 0) * 0.5;
+      const xStake = Number(liveStakesByMarket["X"] || 0);
+      const aStake = Number(liveStakesByMarket["2"] || 0);
+      if (fixture.sport === "FOOTBALL") {
+        if (xStake <= hStake && xStake <= aStake && xStake < hStake * 0.7) targetWinnerSide = "DRAW";
+        else targetWinnerSide = aStake < hStake ? "AWAY" : "HOME";
+      } else {
+        targetWinnerSide = aStake < hStake ? "AWAY" : "HOME";
+      }
+    } else if (activeDecisionMode === "FAVOR_PLAYER") {
+      homeAdv += hr.attack >= ar.attack ? 1.2 : -1.2;
+    }
+  }
+
   if (fixture.sport === "FOOTBALL") {
-    const hGoals = Math.max(0, Math.min(5, Math.floor(r1 * 3.1 + Math.max(-0.4, homeAdv * 0.7))));
-    const aGoals = Math.max(0, Math.min(5, Math.floor(r2 * 2.9 - Math.max(-0.4, homeAdv * 0.5))));
+    let hGoals = Math.max(0, Math.min(6, Math.floor(r1 * 3.1 + Math.max(-0.4, homeAdv * 0.7))));
+    let aGoals = Math.max(0, Math.min(6, Math.floor(r2 * 2.9 - Math.max(-0.4, homeAdv * 0.5))));
+
+    if (activeDecisionMode === "HIGH_SCORING" || forced?.ov25 === true) {
+      if (hGoals + aGoals < 3) {
+        hGoals += 2;
+        aGoals += 1;
+      }
+    }
+    if (forced?.gg === true) {
+      hGoals = Math.max(1, hGoals);
+      aGoals = Math.max(1, aGoals);
+    } else if (forced?.gg === false) {
+      if (targetWinnerSide === "AWAY") hGoals = 0;
+      else aGoals = 0;
+    }
+
+    if (targetWinnerSide === "HOME" && hGoals <= aGoals) hGoals = aGoals + 1 + Math.floor(r3 * 2);
+    else if (targetWinnerSide === "AWAY" && aGoals <= hGoals) aGoals = hGoals + 1 + Math.floor(r3 * 2);
+    else if (targetWinnerSide === "DRAW") {
+      const baseD = Math.max(hGoals, aGoals);
+      hGoals = forced?.gg === false ? 0 : Math.min(3, Math.max(forced?.gg ? 1 : 0, baseD));
+      aGoals = hGoals;
+    }
+
     const winnerCode = hGoals > aGoals ? "1" : hGoals === aGoals ? "X" : "2";
     const starH = (fixture.homeStars?.[0] || fixture.homeShort).split(" (")[0];
     const starA = (fixture.awayStars?.[0] || fixture.awayShort).split(" (")[0];
@@ -370,6 +522,7 @@ export function simulateVirtualOutcome(fixture) {
       awayScore: aGoals,
       scoreDisplay: `${hGoals} - ${aGoals}`,
       winnerCode,
+      decisionApplied: targetWinnerSide || activeDecisionMode,
       commentary:
         hGoals > aGoals
           ? `${starH} inspires ${fixture.homeTeam} to a ${hGoals}-${aGoals} statement win over ${fixture.awayTeam}.`
@@ -386,8 +539,14 @@ export function simulateVirtualOutcome(fixture) {
 
   if (fixture.sport === "BASKETBALL") {
     const base = Math.round((fixture.totalLine || 216.5) / 2);
-    const hPts = Math.round(base - 12 + r1 * 26 + homeAdv * 4);
-    const aPts = Math.round(base - 12 + r2 * 25 - homeAdv * 3);
+    let hPts = Math.round(base - 12 + r1 * 26 + homeAdv * 4);
+    let aPts = Math.round(base - 12 + r2 * 25 - homeAdv * 3);
+    if (activeDecisionMode === "HIGH_SCORING") {
+      hPts += 9;
+      aPts += 8;
+    }
+    if (targetWinnerSide === "HOME" && hPts <= aPts) hPts = aPts + 5 + Math.floor(r3 * 7);
+    else if (targetWinnerSide === "AWAY" && aPts <= hPts) aPts = hPts + 5 + Math.floor(r3 * 7);
     const finalA = hPts === aPts ? aPts + (r3 > 0.5 ? 3 : -2) : aPts;
     const winnerCode = hPts > finalA ? "1" : "2";
     const starH = (fixture.homeStars?.[0] || fixture.homeShort).split(" (")[0];
@@ -400,6 +559,7 @@ export function simulateVirtualOutcome(fixture) {
       scoreDisplay: `${hPts} - ${finalA}`,
       winnerCode,
       highSecondHalf,
+      decisionApplied: targetWinnerSide || activeDecisionMode,
       commentary:
         winnerCode === "1"
           ? `${starH} drops 32 PTS & 9 AST as ${fixture.homeTeam} close out ${fixture.awayTeam} (${hPts}-${finalA}).`
@@ -414,7 +574,7 @@ export function simulateVirtualOutcome(fixture) {
 
   if (fixture.sport === "TENNIS") {
     const pHomeWin = Math.min(0.82, Math.max(0.18, 0.5 + homeAdv * 0.28));
-    const homeWins = r1 < pHomeWin;
+    const homeWins = targetWinnerSide === "HOME" ? true : targetWinnerSide === "AWAY" ? false : r1 < pHomeWin;
     const straightSets = r2 < 0.6;
     const set1Winner = homeWins ? (r3 < 0.78 ? "1" : "2") : r3 < 0.78 ? "2" : "1";
     const homeSets = homeWins ? 2 : straightSets ? 0 : 1;
@@ -431,6 +591,7 @@ export function simulateVirtualOutcome(fixture) {
       totalGames,
       straightSets,
       tiebreakPlayed,
+      decisionApplied: targetWinnerSide || activeDecisionMode,
       commentary: `${homeWins ? fixture.homeTeam : fixture.awayTeam} converts championship match point in ${straightSets ? "straight sets" : "a gripping 3-set thriller"} (${totalGames} games).`,
       timeline: [
         { minute: 1, text: `Set 1 captured by ${set1Winner === "1" ? fixture.homeShort : fixture.awayShort}.` },
@@ -441,7 +602,7 @@ export function simulateVirtualOutcome(fixture) {
 
   // MOTORSPORT F1
   const pHomeWin = Math.min(0.8, Math.max(0.2, 0.5 + homeAdv * 0.25));
-  const homeWin = r1 < pHomeWin;
+  const homeWin = targetWinnerSide === "HOME" ? true : targetWinnerSide === "AWAY" ? false : r1 < pHomeWin;
   const fastestLap = r2 < 0.52 ? "1" : "2";
   const safetyCar = r3 < 0.54;
   const bothTop4 = r2 > 0.28;
@@ -456,6 +617,7 @@ export function simulateVirtualOutcome(fixture) {
     safetyCar,
     bothTop4,
     gapSec: gapNum,
+    decisionApplied: targetWinnerSide || activeDecisionMode,
     commentary: `${homeWin ? fixture.homeTeam : fixture.awayTeam} takes the checkered flag at ${fixture.venue} by ${gapNum}s${safetyCar ? " after a mid-race Safety Car!" : "."}`,
     timeline: [
       { minute: 12, text: `Lap 12 DRS battle through Sector 2${safetyCar ? " — Safety Car deployed!" : "."}` },

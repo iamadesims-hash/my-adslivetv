@@ -23,6 +23,7 @@ import {
   sanitizeCasinoTableForViewer,
   sanitizeCasinoTableSummary,
   settleCasinoTable,
+  startNextCasinoRound,
   voidAndRefundCasinoTable,
 } from "./wsHub.js";
 
@@ -76,16 +77,27 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
 
     const games = CASINO_GAMES.map((g) => {
       const cfg = casinoStore.configs[g.key] || g;
+      const dec = casinoStore.decisions[g.key] || { mode: "FAIR_RNG", marketOddsOverrides: {} };
+      const overrides = dec.marketOddsOverrides || {};
       const liveTable = casinoStore.tables.find((t) => t.gameKey === g.key && !t.isPrivate) ||
         casinoStore.tables.find((t) => t.gameKey === g.key);
       return {
         ...g,
+        markets: (g.markets || []).map((m) =>
+          overrides[m.key] && Number(overrides[m.key]) >= 1.01
+            ? { ...m, oddsHint: `${Number(overrides[m.key]).toFixed(2)}x` }
+            : m
+        ),
         enabled: cfg.enabled !== false,
         rtpPct: Number(cfg.rtpPct),
         houseEdgePct: Number(cfg.houseEdgePct),
         minStake: Number(cfg.minStake),
         maxStake: Number(cfg.maxStake),
-        roundDurationSec: Number(cfg.roundDurationSec),
+        roundDurationSec: Number(cfg.playDurationSec ?? cfg.roundDurationSec ?? 240),
+        playDurationSec: Number(cfg.playDurationSec ?? 240),
+        waitDurationSec: Number(cfg.waitDurationSec ?? 300),
+        roomMode: cfg.roomMode || "TIMED_3_5M",
+        decisionMode: dec.mode || "FAIR_RNG",
         maxSeats: Number(cfg.maxSeats),
         primaryTableId: liveTable?.id || null,
       };
@@ -96,6 +108,7 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     res.json({
       categories: CASINO_CATEGORIES,
       games,
+      decisions: casinoStore.decisions,
       tables,
       recentLedger: casinoStore.roundLedger.slice(0, 25),
       playerControl: ctrl,
@@ -271,6 +284,7 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     const configs = CASINO_GAMES.map((g) => ({
       ...g,
       ...(casinoStore.configs[g.key] || {}),
+      decision: casinoStore.decisions[g.key] || { mode: "FAIR_RNG", marketOddsOverrides: {} },
     }));
 
     const players = Object.values(adsgamonStore.users).map((u) => {
@@ -307,6 +321,7 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     res.json({
       categories: CASINO_CATEGORIES,
       configs,
+      decisions: casinoStore.decisions,
       liveTables: casinoStore.tables.map(sanitizeCasinoTableSummary),
       players,
       roundLedger: casinoStore.roundLedger.slice(0, 80),
@@ -328,8 +343,18 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     const cfg = casinoStore.configs[gameKey];
     if (!cfg) return res.status(404).json({ error: "Casino game configuration not found." });
 
-    const { enabled, rtpPct, houseEdgePct, minStake, maxStake, roundDurationSec, aiBotsCount } =
-      req.body || {};
+    const {
+      enabled,
+      rtpPct,
+      houseEdgePct,
+      minStake,
+      maxStake,
+      roundDurationSec,
+      playDurationSec,
+      waitDurationSec,
+      roomMode,
+      aiBotsCount,
+    } = req.body || {};
 
     if (typeof enabled === "boolean") cfg.enabled = enabled;
     if (rtpPct !== undefined) {
@@ -347,17 +372,35 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     }
     if (minStake !== undefined && Number(minStake) >= 50) cfg.minStake = Math.round(Number(minStake));
     if (maxStake !== undefined && Number(maxStake) >= cfg.minStake) cfg.maxStake = Math.round(Number(maxStake));
-    if (roundDurationSec !== undefined) {
+    if (playDurationSec !== undefined) {
+      const pd = Number(playDurationSec);
+      if (Number.isFinite(pd) && pd >= 30 && pd <= 900) {
+        cfg.playDurationSec = Math.round(pd);
+        cfg.roundDurationSec = Math.round(pd);
+      }
+    } else if (roundDurationSec !== undefined) {
       const rd = Number(roundDurationSec);
-      if (rd >= 6 && rd <= 60) cfg.roundDurationSec = Math.round(rd);
+      if (Number.isFinite(rd) && rd >= 10 && rd <= 900) {
+        cfg.roundDurationSec = Math.round(rd);
+        cfg.playDurationSec = Math.round(rd);
+      }
     }
+    if (waitDurationSec !== undefined) {
+      const wd = Number(waitDurationSec);
+      if (Number.isFinite(wd) && wd >= 15 && wd <= 900) cfg.waitDurationSec = Math.round(wd);
+    }
+    const allowedRoomModes = ["TIMED_3_5M", "ADMIN_DECISION_ROOM", "OPEN_FREE_PLAY", "PAUSED_MAINTENANCE"];
+    if (roomMode && allowedRoomModes.includes(String(roomMode).toUpperCase())) {
+      cfg.roomMode = String(roomMode).toUpperCase();
+    }
+    cfg.timingSchemaV2 = true;
     if (aiBotsCount !== undefined) {
       const bots = Number(aiBotsCount);
       if (bots >= 0 && bots <= 6) cfg.aiBotsCount = Math.round(bots);
     }
 
     appendCasinoAdminLog(
-      `Updated ${cfg.name}: ${cfg.enabled ? "LIVE" : "PAUSED"} · RTP ${cfg.rtpPct}% · ₦${cfg.minStake}-₦${cfg.maxStake} · ${cfg.roundDurationSec}s`,
+      `Updated ${cfg.name}: ${cfg.enabled ? "LIVE" : "PAUSED"} · RTP ${cfg.rtpPct}% · Play ${cfg.playDurationSec}s / Wait ${cfg.waitDurationSec}s · ${cfg.roomMode}`,
       req.adminActor
     );
     persistCasinoNow();
@@ -367,13 +410,119 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     res.json({ config: cfg });
   });
 
+  router.post("/admin/games/:gameKey/decision", requireAdmin, (req, res) => {
+    const { gameKey } = req.params;
+    const game = CASINO_GAMES_MAP[gameKey];
+    const cfg = casinoStore.configs[gameKey];
+    const dec = casinoStore.decisions[gameKey];
+    if (!game || !cfg || !dec) {
+      return res.status(404).json({ error: "Casino game decision model not found." });
+    }
+
+    const {
+      mode,
+      forcedMarketWin,
+      forcedExactValue,
+      marketOddsOverrides,
+      oneShotOnly,
+      playDurationSec,
+      waitDurationSec,
+      roomMode,
+      phaseAction,
+    } = req.body || {};
+
+    const allowedModes = ["FAIR_RNG", "ADMIN_EXACT", "FAVOR_PLAYER", "FAVOR_HOUSE"];
+    if (mode && allowedModes.includes(String(mode).toUpperCase())) {
+      dec.mode = String(mode).toUpperCase();
+    }
+    if (forcedMarketWin !== undefined) {
+      dec.forcedMarketWin = forcedMarketWin ? String(forcedMarketWin) : null;
+    }
+    if (forcedExactValue !== undefined) {
+      dec.forcedExactValue = forcedExactValue === null || forcedExactValue === "" ? null : String(forcedExactValue).slice(0, 32);
+    }
+    if (marketOddsOverrides && typeof marketOddsOverrides === "object") {
+      const nextOverrides = {};
+      for (const [mktKey, val] of Object.entries(marketOddsOverrides)) {
+        const num = Number(val);
+        if (Number.isFinite(num) && num >= 1.01 && num <= 500) {
+          nextOverrides[mktKey] = Number(num.toFixed(2));
+        }
+      }
+      dec.marketOddsOverrides = nextOverrides;
+    }
+    if (oneShotOnly !== undefined) dec.oneShotOnly = Boolean(oneShotOnly);
+
+    if (playDurationSec !== undefined) {
+      const pd = Number(playDurationSec);
+      if (Number.isFinite(pd) && pd >= 30 && pd <= 900) {
+        cfg.playDurationSec = Math.round(pd);
+        cfg.roundDurationSec = Math.round(pd);
+      }
+    }
+    if (waitDurationSec !== undefined) {
+      const wd = Number(waitDurationSec);
+      if (Number.isFinite(wd) && wd >= 15 && wd <= 900) cfg.waitDurationSec = Math.round(wd);
+    }
+    if (roomMode && ["TIMED_3_5M", "ADMIN_DECISION_ROOM", "OPEN_FREE_PLAY", "PAUSED_MAINTENANCE"].includes(String(roomMode).toUpperCase())) {
+      cfg.roomMode = String(roomMode).toUpperCase();
+    }
+    dec.updatedAt = new Date().toISOString();
+
+    const tablesForGame = casinoStore.tables.filter((t) => t.gameKey === gameKey);
+    if (phaseAction) {
+      const act = String(phaseAction).toUpperCase();
+      for (const tbl of tablesForGame) {
+        if (act === "START_PLAY_NOW" || act === "START_NEXT_NOW") {
+          startNextCasinoRound(tbl);
+        } else if (act === "FORCE_SETTLE") {
+          settleCasinoTable(tbl, true);
+        } else if (act === "ENTER_WAIT_NOW") {
+          tbl.phase = "SETTLED";
+          tbl.phaseStartedAt = Date.now();
+          tbl.phaseEndsAt = Date.now() + Number(cfg.waitDurationSec || 300) * 1000;
+          broadcastCasinoLobbyAndRoom(tbl, "ROOM_STATE");
+        }
+      }
+    } else {
+      for (const tbl of tablesForGame) {
+        broadcastCasinoLobbyAndRoom(tbl, "ROOM_STATE");
+      }
+    }
+
+    appendCasinoAdminLog(
+      `Decision Control ${game.name}: Mode=${dec.mode}, Target=${dec.forcedMarketWin || dec.forcedExactValue || "Auto"}, Play=${cfg.playDurationSec}s, Wait=${cfg.waitDurationSec}s`,
+      req.adminActor
+    );
+    persistCasinoNow();
+    res.json({ ok: true, config: cfg, decision: dec });
+  });
+
   router.post("/admin/games/bulk-control", requireAdmin, (req, res) => {
-    const { action, category = "ALL" } = req.body || {};
+    const { action, category = "ALL", playDurationSec, waitDurationSec, roomMode } = req.body || {};
     if (action === "RESET_DEFAULTS") {
       casinoStore.configs = buildDefaultCasinoConfigs();
-      appendCasinoAdminLog("Reset all 36 Casino games to factory RTP & stake defaults", req.adminActor);
+      appendCasinoAdminLog("Reset all 36 Casino games to 3-5m Play / 4-6m Wait defaults", req.adminActor);
       persistCasinoNow();
       return res.json({ ok: true });
+    }
+    if (action === "SET_TIMERS_3_5M") {
+      const pSec = Math.min(900, Math.max(30, Math.round(Number(playDurationSec || 240))));
+      const wSec = Math.min(900, Math.max(15, Math.round(Number(waitDurationSec || 300))));
+      let count = 0;
+      for (const cfg of Object.values(casinoStore.configs)) {
+        if (category === "ALL" || cfg.category === category) {
+          cfg.playDurationSec = pSec;
+          cfg.roundDurationSec = pSec;
+          cfg.waitDurationSec = wSec;
+          if (roomMode) cfg.roomMode = String(roomMode).toUpperCase();
+          cfg.timingSchemaV2 = true;
+          count += 1;
+        }
+      }
+      appendCasinoAdminLog(`Updated ${count} casino games timers to Play ${pSec}s / Wait ${wSec}s (${category})`, req.adminActor);
+      persistCasinoNow();
+      return res.json({ ok: true, updatedCount: count });
     }
     const enableFlag = action === "ENABLE_ALL";
     let count = 0;
@@ -395,6 +544,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
     const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Live table not found." });
     const { action } = req.body || {};
+    const cfg = casinoStore.configs[table.gameKey];
+    const playSec = Math.max(30, Number(cfg?.playDurationSec || 240));
 
     if (action === "PAUSE") {
       table.phase = "PAUSED";
@@ -402,9 +553,12 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
       broadcastCasinoLobbyAndRoom(table, "ROOM_STATE");
     } else if (action === "RESUME") {
       table.phase = "BETTING";
-      table.phaseEndsAt = Date.now() + 12000;
+      table.phaseEndsAt = Date.now() + playSec * 1000;
       appendCasinoAdminLog(`Resumed live table ${table.tableLabel}`, req.adminActor);
       broadcastCasinoLobbyAndRoom(table, "ROOM_STATE");
+    } else if (action === "START_NEXT_NOW" || action === "SKIP_WAIT") {
+      startNextCasinoRound(table);
+      appendCasinoAdminLog(`Skipped wait & opened next round on ${table.tableLabel}`, req.adminActor);
     } else if (action === "FORCE_SETTLE") {
       const entry = settleCasinoTable(table, true);
       appendCasinoAdminLog(`Force settled ${table.tableLabel} round #${table.roundNumber}`, req.adminActor);
