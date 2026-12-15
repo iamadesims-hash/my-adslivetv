@@ -15,11 +15,14 @@ import {
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
+  extractBearerOrAdminToken,
   getWallet,
+  isAuthorizedAdminToken,
   maskSecret,
   persistNow as persistAdSGamOnNow,
   pushNotification,
   recordWalletTransaction,
+  resolveVerifiedActorUser,
 } from "../adsgamon/store.js";
 import { dispatchSocialAlerts } from "../adsgamon/socialNotifier.js";
 
@@ -36,25 +39,17 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   }
 
   function requireMovieHubAdmin(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : String(req.headers["x-admin-token"] || "").trim();
-    if (token && token === adminSessionToken) {
+    const token = extractBearerOrAdminToken(req);
+    const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
+    if (authorized) {
+      req.adminActor = authorized.actor;
       return next();
     }
     return res.status(401).json({ error: "Admin authorization required for media & risk controls." });
   }
 
-  function resolveUser(req) {
-    const authHeader = req.headers.authorization || "";
-    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (bearer && adsgamonStore.authSessions?.[bearer]) {
-      const uid = adsgamonStore.authSessions[bearer];
-      if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-    }
-    const qUid = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-    return adsgamonStore.users[qUid] || adsgamonStore.users[DEFAULT_USER_ID];
+  function resolveUser(req, res = null) {
+    return resolveVerifiedActorUser(req, res);
   }
 
   function isUserVip(user) {
@@ -224,7 +219,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
       syncRealtimeMoviesAndSeries({ force: false }).catch(() => {});
     }
 
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
     const published = sortCatalogOriginalsFirst(
       movieHubStore.catalog.filter((t) => t.status === "PUBLISHED")
@@ -274,7 +270,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
     if (force) {
       await syncRealtimeMoviesAndSeries({ force: true }).catch(() => {});
     }
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const published = sortCatalogOriginalsFirst(
       movieHubStore.catalog.filter((t) => t.status === "PUBLISHED")
     );
@@ -299,7 +296,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
     if (q.length < 2) {
       return res.json({ success: true, query: q, providersUsed: [], results: [] });
     }
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { providersUsed } = await searchExternalMoviesAndSeries(q);
     const qLower = q.toLowerCase();
     const matching = sortCatalogOriginalsFirst(movieHubStore.catalog).filter((t) => {
@@ -317,7 +315,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 3. TITLE DETAIL
   router.get("/catalog/:id", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const title = movieHubStore.catalog.find((t) => t.id === req.params.id && t.status === "PUBLISHED");
     if (!title) return res.status(404).json({ error: "Title not found or currently unavailable." });
     const comments = movieHubStore.comments.filter((c) => c.titleId === title.id).slice(0, 40);
@@ -329,7 +328,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 4. WATCH PROGRESS + AVOD CREATOR MICRO-PAYOUT
   router.post("/progress", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { titleId, episodeId = null, positionSec = 0, durationSec = 0, isNewPlay = false } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === titleId && t.status === "PUBLISHED");
     if (!title) return res.status(404).json({ error: "Title not found." });
@@ -361,7 +361,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 5. WATCHLIST TOGGLE
   router.post("/watchlist/toggle", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { titleId } = req.body || {};
     if (!titleId) return res.status(400).json({ error: "titleId required." });
     const list = movieHubStore.watchlist[user.id] || [];
@@ -375,7 +376,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 6. PURCHASE / RENT / BUY-TO-OWN (WALLET OR ADSCOIN + CREATOR REVENUE SHARE + RISK VELOCITY CHECK)
   router.post("/purchase", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { titleId, purchaseType = "RENT", paymentBucket = "MAIN" } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === titleId && t.status === "PUBLISHED");
     if (!title) return res.status(404).json({ error: "Movie or series not found." });
@@ -509,7 +511,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 7. MOVIEBOX OFFLINE DOWNLOAD QUEUE + REAL DOWNLOADABLE MANIFEST
   router.post("/download/queue", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { titleId, episodeId = null, quality = "1080p HD" } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === titleId && t.status === "PUBLISHED");
     if (!title) return res.status(404).json({ error: "Title not found." });
@@ -574,7 +577,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   });
 
   router.get("/download/:id/manifest", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const dl = movieHubStore.downloads.find((d) => d.id === req.params.id);
     if (!dl || dl.userId !== user.id) {
       return res.status(404).json({ error: "Offline download record not found." });
@@ -608,7 +612,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   });
 
   router.delete("/download/:id", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const idx = movieHubStore.downloads.findIndex((d) => d.id === req.params.id && d.userId === user.id);
     if (idx === -1) return res.status(404).json({ error: "Download item not found." });
     movieHubStore.downloads.splice(idx, 1);
@@ -618,7 +623,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
 
   // 8. YOUTUBE / WATCH PARTY: REACT, COMMENT, CREATOR TIP, & REPORT FLAG
   router.post("/titles/:id/react", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { reaction } = req.body || {}; // "LIKE" | "DISLIKE"
     const title = movieHubStore.catalog.find((t) => t.id === req.params.id);
     if (!title) return res.status(404).json({ error: "Title not found." });
@@ -649,7 +655,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   });
 
   router.post("/titles/:id/comment", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { text = "", timestampSec = 0, rating = 5, isWatchParty = false } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === req.params.id);
     if (!title) return res.status(404).json({ error: "Title not found." });
@@ -675,7 +682,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   });
 
   router.post("/titles/:id/tip", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { amountNgn = 500, message = "SuperChat Creator Tip!", timestampSec = 0 } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === req.params.id);
     if (!title) return res.status(404).json({ error: "Title not found." });
@@ -733,7 +741,8 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
   });
 
   router.post("/titles/:id/report", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const { reason = "DMCA_COPYRIGHT", detail = "" } = req.body || {};
     const title = movieHubStore.catalog.find((t) => t.id === req.params.id);
     if (!title) return res.status(404).json({ error: "Title not found." });

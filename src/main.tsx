@@ -64,9 +64,51 @@ function parseAppRoute(pathname: string): ParsedRoute {
   return { view: "HOME" };
 }
 
+const AUTH_TOKEN_KEY = "adslivetv_auth_token";
+
+function readStoredAuthToken(): string | null {
+  try {
+    const val = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function RootRouter() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authToken, setAuthTokenState] = useState<string | null>(() => readStoredAuthToken());
+
+  const setAuthToken = (next: string | null) => {
+    setAuthTokenState(next);
+    try {
+      if (next) {
+        window.localStorage.setItem(AUTH_TOKEN_KEY, next);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    } catch {
+      // ignore storage failure
+    }
+  };
+
+  useEffect(() => {
+    const token = readStoredAuthToken();
+    if (!token) return;
+    let cancelled = false;
+    fetch("/api/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!cancelled && res.status === 401) {
+          setAuthToken(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname);

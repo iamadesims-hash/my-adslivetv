@@ -3,8 +3,11 @@ import crypto from "crypto";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
+  extractBearerOrAdminToken,
   getWallet,
+  isAuthorizedAdminToken,
   recordWalletTransaction,
+  resolveVerifiedActorUser,
 } from "../adsgamon/store.js";
 import { CASINO_CATEGORIES, CASINO_GAMES, CASINO_GAMES_MAP } from "./catalog.js";
 import {
@@ -27,15 +30,8 @@ import {
   voidAndRefundCasinoTable,
 } from "./wsHub.js";
 
-function resolveUserFromReq(req) {
-  const authHeader = req.headers.authorization || "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (bearer && adsgamonStore.authSessions?.[bearer]) {
-    const uid = adsgamonStore.authSessions[bearer];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-  return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+function resolveUserFromReq(req, res = null) {
+  return resolveVerifiedActorUser(req, res);
 }
 
 export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
@@ -43,26 +39,12 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
   ensureAll36CasinoTablesSeeded();
 
   function requireAdmin(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : String(req.headers["x-admin-token"] || "").trim();
-
-    if (token && token === adminSessionToken) {
-      req.adminActor = "MASTER_ADMIN";
+    const token = extractBearerOrAdminToken(req);
+    const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
+    if (authorized) {
+      req.adminActor = authorized.actor;
       return next();
     }
-
-    // Also allow authenticated Executive Administrator / Admin governance holders
-    if (token && adsgamonStore.authSessions?.[token]) {
-      const uid = adsgamonStore.authSessions[token];
-      const usr = adsgamonStore.users[uid];
-      if (usr && ["ADMINISTRATOR", "ADMIN"].includes(usr.governanceRole || usr.role)) {
-        req.adminActor = `${usr.fullName} (${usr.governanceRole || usr.role})`;
-        return next();
-      }
-    }
-
     return res.status(401).json({ error: "Multiplayer Casino Admin authorization required." });
   }
 
@@ -71,7 +53,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
   // ------------------------------------------------------------------
   router.get("/bootstrap", (req, res) => {
     ensureAll36CasinoTablesSeeded();
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
     const ctrl = getCasinoPlayerControl(user.id);
 
@@ -125,7 +108,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
   // 2. LIVE TABLE ROOM STATE & ACTIONS
   // ------------------------------------------------------------------
   router.get("/tables/:tableId", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Live casino table not found." });
     res.json({
@@ -136,7 +120,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
 
   router.post("/tables/create", (req, res) => {
     try {
-      const user = resolveUserFromReq(req);
+      const user = resolveUserFromReq(req, res);
+    if (!user) return;
       const { gameKey, tableLabel, minStake, isPrivate = false } = req.body || {};
       const game = CASINO_GAMES_MAP[gameKey];
       if (!game) return res.status(400).json({ error: "Select a valid Casino game." });
@@ -173,7 +158,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
 
   router.post("/tables/:tableId/bet", (req, res) => {
     try {
-      const user = resolveUserFromReq(req);
+      const user = resolveUserFromReq(req, res);
+    if (!user) return;
       const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
       if (!table) return res.status(404).json({ error: "Casino table not found." });
       const { marketKey, stake } = req.body || {};
@@ -196,7 +182,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
 
   router.post("/tables/:tableId/action", (req, res) => {
     try {
-      const user = resolveUserFromReq(req);
+      const user = resolveUserFromReq(req, res);
+    if (!user) return;
       const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
       if (!table) return res.status(404).json({ error: "Casino table not found." });
       const { action, payload } = req.body || {};
@@ -211,7 +198,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
   });
 
   router.post("/tables/:tableId/chat", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Casino table not found." });
     const text = String(req.body?.text || "").trim().slice(0, 180);
@@ -232,7 +220,8 @@ export function createAdSGamOnCasinoRouter({ adminSessionToken }) {
 
   router.post("/tables/:tableId/spectate-bet", (req, res) => {
     try {
-      const user = resolveUserFromReq(req);
+      const user = resolveUserFromReq(req, res);
+    if (!user) return;
       const table = casinoStore.tables.find((t) => t.id === req.params.tableId);
       if (!table) return res.status(404).json({ error: "Casino table not found." });
       if (table.phase !== "BETTING") {

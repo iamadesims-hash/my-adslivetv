@@ -16,6 +16,7 @@ rsync -avz --delete \
   --exclude 'node_modules' \
   --exclude 'dist' \
   --exclude '.git' \
+  --exclude '.aistudio' \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude 'server/adsgamon/data' \
@@ -23,6 +24,7 @@ rsync -avz --delete \
   --exclude 'server/adsgamon-multiplayer/data' \
   --exclude 'server/adsgamon-casino/data' \
   --exclude 'server/adsmoviehub/data' \
+  --exclude 'server/vip-governance/data' \
   --exclude '*.log' \
   ./ "${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}/"
 

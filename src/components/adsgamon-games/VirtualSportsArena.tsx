@@ -94,24 +94,39 @@ export const VirtualSportsArena: React.FC<VirtualSportsArenaProps> = ({
     loadData();
   }, [loadData]);
 
-  // Real-Time WebSocket connection to /ws/adsgamon-virtuals
+  // Real-Time WebSocket connection to /ws/adsgamon-virtuals with exponential backoff & keepalive
   useEffect(() => {
     let closedByUser = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let retryDelayMs = 1500;
 
     const connect = () => {
+      if (closedByUser) return;
       const proto = window.location.protocol === "https:" ? "wss" : "ws";
       const q = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
       const ws = new WebSocket(`${proto}://${window.location.host}/ws/adsgamon-virtuals${q}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
+        retryDelayMs = 1500;
         setWsConnected(true);
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: "PING" }));
+            } catch {
+              // ignore
+            }
+          }
+        }, 25000);
       };
 
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
+          if (msg.type === "PONG") return;
           if (msg.type === "VIRTUAL_SYNC" && msg.snapshot) {
             setLiveArena(msg.snapshot);
             if (msg.snapshot.phase === "PREMATCH") {
@@ -195,10 +210,20 @@ export const VirtualSportsArena: React.FC<VirtualSportsArenaProps> = ({
         }
       };
 
+      ws.onerror = () => {
+        setWsConnected(false);
+      };
+
       ws.onclose = () => {
         setWsConnected(false);
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
         if (!closedByUser) {
-          reconnectTimer = setTimeout(connect, 2200);
+          const delay = retryDelayMs;
+          retryDelayMs = Math.min(12000, Math.round(retryDelayMs * 1.6));
+          reconnectTimer = setTimeout(connect, delay);
         }
       };
     };
@@ -208,7 +233,13 @@ export const VirtualSportsArena: React.FC<VirtualSportsArenaProps> = ({
     return () => {
       closedByUser = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      wsRef.current?.close();
+      if (pingTimer) clearInterval(pingTimer);
+      try {
+        wsRef.current?.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
     };
   }, [authToken, loadData, onNotify, onWalletUpdated]);
 
@@ -462,9 +493,15 @@ export const VirtualSportsArena: React.FC<VirtualSportsArenaProps> = ({
             <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 uppercase tracking-wider">
               AI Matchday #{payload.virtualRound.roundNumber}
             </span>
-            <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 flex items-center gap-1 tabular-nums">
+            <span
+              className={`text-[11px] font-black px-2.5 py-0.5 rounded flex items-center gap-1 tabular-nums ${
+                wsConnected
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
               <Radio className="w-3 h-3" />
-              {wsConnected ? "WS Live Sync" : "Connecting..."}
+              {wsConnected ? "WS Live Sync" : "Reconnecting..."}
             </span>
             <span className="text-[11px] font-black px-2.5 py-0.5 rounded bg-amber-400/15 text-amber-300 flex items-center gap-1 tabular-nums">
               <Clock className="w-3 h-3" />

@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trophy,
   Users,
+  Wifi,
 } from "lucide-react";
 import { formatNaira } from "../adsgamon/types";
 import { navigateToPath } from "../../utils/navigation";
@@ -38,6 +39,7 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
   const [bootstrap, setBootstrap] = useState<CasinoBootstrapPayload | null>(null);
   const [tables, setTables] = useState<CasinoTableSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [wsConnected, setWsConnected] = useState(false);
   const [category, setCategory] = useState<CasinoCategoryId>("ALL");
   const [search, setSearch] = useState("");
   const [activeTable, setActiveTable] = useState<CasinoLiveTable | null>(null);
@@ -81,41 +83,88 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
     fetchBootstrap();
   }, [fetchBootstrap]);
 
-  // Real-time WebSocket connection for synchronized 36-table ticks
+  // Real-time WebSocket connection for synchronized 36-table ticks with auto-reconnect
   useEffect(() => {
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const tokenParam = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws/adsgamon-casino${tokenParam}`);
-    wsRef.current = ws;
+    let closedByCleanup = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let retryDelayMs = 1500;
 
-    ws.onopen = () => {
-      if (activeTableIdRef.current) {
-        ws.send(JSON.stringify({ type: "SUBSCRIBE_TABLE", tableId: activeTableIdRef.current }));
-      }
+    const connect = () => {
+      if (closedByCleanup) return;
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const tokenParam = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws/adsgamon-casino${tokenParam}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        retryDelayMs = 1500;
+        setWsConnected(true);
+        if (activeTableIdRef.current) {
+          ws.send(JSON.stringify({ type: "SUBSCRIBE_TABLE", tableId: activeTableIdRef.current }));
+        }
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: "PING" }));
+            } catch {
+              // ignore
+            }
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "PONG") return;
+          if (msg.type === "CONNECTED" || msg.type === "LOBBY_UPDATE") {
+            if (Array.isArray(msg.tables)) setTables(msg.tables);
+          }
+          if (
+            (msg.type === "ROOM_STATE" ||
+              msg.type === "ROUND_TICK" ||
+              msg.type === "ROUND_SETTLED" ||
+              msg.type === "CHAT_MESSAGE") &&
+            msg.table
+          ) {
+            setActiveTable((prev) => (prev && prev.id === msg.table.id ? msg.table : prev));
+          }
+        } catch {
+          // Ignore invalid WS messages
+        }
+      };
+
+      ws.onerror = () => {
+        setWsConnected(false);
+      };
+
+      ws.onclose = () => {
+        setWsConnected(false);
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (!closedByCleanup) {
+          const delay = retryDelayMs;
+          retryDelayMs = Math.min(12000, Math.round(retryDelayMs * 1.6));
+          reconnectTimer = setTimeout(connect, delay);
+        }
+      };
     };
 
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(evt.data);
-        if (msg.type === "CONNECTED" || msg.type === "LOBBY_UPDATE") {
-          if (Array.isArray(msg.tables)) setTables(msg.tables);
-        }
-        if (
-          (msg.type === "ROOM_STATE" ||
-            msg.type === "ROUND_TICK" ||
-            msg.type === "ROUND_SETTLED" ||
-            msg.type === "CHAT_MESSAGE") &&
-          msg.table
-        ) {
-          setActiveTable((prev) => (prev && prev.id === msg.table.id ? msg.table : prev));
-        }
-      } catch {
-        // Ignore invalid WS messages
-      }
-    };
+    connect();
 
     return () => {
-      ws.close();
+      closedByCleanup = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (pingTimer) clearInterval(pingTimer);
+      try {
+        wsRef.current?.close();
+      } catch {
+        // ignore
+      }
       wsRef.current = null;
     };
   }, [authToken]);
@@ -224,9 +273,21 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
 
         <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
-            <div className="text-xs font-black uppercase tracking-widest text-yellow-400 flex items-center gap-1.5">
-              <Crown className="w-4 h-4" />
-              Monte Carlo &amp; Macau Live Multiplayer Salon
+            <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase tracking-widest text-yellow-400">
+              <span className="flex items-center gap-1.5">
+                <Crown className="w-4 h-4" />
+                Monte Carlo &amp; Macau Live Multiplayer Salon
+              </span>
+              <span
+                className={`text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1 tracking-normal ${
+                  wsConnected
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-amber-500/20 text-amber-300"
+                }`}
+              >
+                <Wifi className="w-3 h-3" />
+                {wsConnected ? "LIVE SYNC" : "RECONNECTING..."}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
               36 Real-Time AI Multiplayer Casino Games

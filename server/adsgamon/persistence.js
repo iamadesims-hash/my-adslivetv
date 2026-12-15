@@ -10,6 +10,8 @@ const DB_FILE = path.join(DATA_DIR, "adsgamon-db.json");
 
 const PERSISTED_KEYS = [
   "users",
+  "authSessions",
+  "authSessionMeta",
   "wallets",
   "transactions",
   "kycSubmissions",
@@ -61,12 +63,26 @@ export function loadPersistedStore(store) {
             mergedUsers[uid] = { ...(store.users[uid] || {}), ...uObj };
           }
           store.users = mergedUsers;
-        } else if (key === "wallets" || key === "bookingCodes") {
+        } else if (key === "wallets" || key === "bookingCodes" || key === "authSessions" || key === "authSessionMeta") {
           store[key] = { ...store[key], ...parsed[key] };
         } else if (key === "shop" || key === "agent" || key === "riskConfig" || key === "governanceConfig") {
           store[key] = { ...store[key], ...parsed[key] };
         } else {
           store[key] = parsed[key];
+        }
+      }
+    }
+    // Prune expired (>7d) or orphaned auth sessions after loading users & sessions
+    if (store.authSessions && typeof store.authSessions === "object") {
+      const now = Date.now();
+      const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+      store.authSessionMeta = store.authSessionMeta && typeof store.authSessionMeta === "object" ? store.authSessionMeta : {};
+      for (const [tok, uid] of Object.entries(store.authSessions)) {
+        const meta = store.authSessionMeta[tok];
+        const expired = meta?.expiresAt ? now > Number(meta.expiresAt) : meta?.createdAt ? now - Number(meta.createdAt) > maxAgeMs : false;
+        if (!uid || !store.users?.[uid] || expired) {
+          delete store.authSessions[tok];
+          delete store.authSessionMeta[tok];
         }
       }
     }

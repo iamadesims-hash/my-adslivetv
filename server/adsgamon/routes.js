@@ -3,11 +3,15 @@ import crypto from "crypto";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
+  extractBearerOrAdminToken,
   getWallet,
+  isAuthorizedAdminToken,
   maskSecret,
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveVerifiedActorUser,
+  timingSafeEqualSecret,
 } from "./store.js";
 import { dispatchSocialAlerts } from "./socialNotifier.js";
 import {
@@ -227,25 +231,17 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   }
 
   function requireAdSGamOnAdmin(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : String(req.headers["x-admin-token"] || "").trim();
-    if (token && token === adminSessionToken) {
+    const token = extractBearerOrAdminToken(req);
+    const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
+    if (authorized) {
+      req.adminActor = authorized.actor;
       return next();
     }
     return res.status(401).json({ error: "Admin authorization required for risk/gateway changes." });
   }
 
-  function resolveRequestUser(req) {
-    const authHeader = req.headers.authorization || "";
-    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (bearer && adsgamonStore.authSessions?.[bearer]) {
-      const sid = adsgamonStore.authSessions[bearer];
-      if (adsgamonStore.users[sid]) return adsgamonStore.users[sid];
-    }
-    const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-    return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+  function resolveRequestUser(req, res = null) {
+    return resolveVerifiedActorUser(req, res);
   }
 
   function sanitizeUser(u) {
@@ -310,7 +306,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       }
     }
 
-    const user = resolveRequestUser(req);
+    const user = resolveRequestUser(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
 
     res.json({
@@ -346,7 +343,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   // Admin unlock inside AdSGamOn Workspace
   router.post("/admin/unlock", (req, res) => {
     const { passcode } = req.body || {};
-    if (passcode && passcode === adminPassword) {
+    if (passcode && timingSafeEqualSecret(passcode, adminPassword)) {
       return res.json({ success: true, token: adminSessionToken });
     }
     return res.status(401).json({ error: "Invalid administrator passcode." });
@@ -394,9 +391,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/bets/place", (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
     const {
-      userId = reqUser.id,
       legs = [],
       mode = "MULTIPLE",
       systemType = null,
@@ -579,8 +577,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 4. CASHOUT (FULL OR PARTIAL SLIDER), EDIT BET, REBET
   router.post("/bets/:id/cashout", (req, res) => {
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const bet = adsgamonStore.bets.find((b) => b.id === req.params.id);
     if (!bet) return res.status(404).json({ error: "Ticket not found." });
+    if (bet.userId && bet.userId !== reqUser.id) {
+      return res.status(403).json({ error: "You can only cash out your own tickets." });
+    }
     if (!["OPEN", "PARTIAL_CASHOUT"].includes(bet.status)) {
       return res.status(400).json({ error: "Ticket is already settled." });
     }
@@ -623,8 +626,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/bets/:id/edit", (req, res) => {
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const bet = adsgamonStore.bets.find((b) => b.id === req.params.id);
     if (!bet) return res.status(404).json({ error: "Ticket not found." });
+    if (bet.userId && bet.userId !== reqUser.id) {
+      return res.status(403).json({ error: "You can only edit your own tickets." });
+    }
     if (bet.status !== "OPEN") {
       return res.status(400).json({ error: "Only open tickets can be edited." });
     }
@@ -740,8 +748,18 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   }
 
   router.post("/wallet/deposit", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, amount = 0, gateway = "PAYSTACK", couponCode = "" } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const isAdminCaller = Boolean(
+      isAuthorizedAdminToken(extractBearerOrAdminToken(req), adminSessionToken, ["ADMINISTRATOR", "ADMIN"])
+    );
+    if (!adsgamonStore.riskConfig.sandboxMode && !isAdminCaller) {
+      return res.status(403).json({
+        error: "Direct wallet deposit is disabled in Live mode. Complete Paystack or Flutterwave checkout verification.",
+      });
+    }
+    const userId = reqUser.id;
+    const { amount = 0, gateway = "PAYSTACK", couponCode = "" } = req.body || {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 100) {
       return res.status(400).json({ error: "Minimum deposit is ₦100." });
@@ -766,9 +784,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/payments/verify", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
     const {
-      userId = reqUser.id,
       gateway = "PAYSTACK",
       reference = "",
       amount = 0,
@@ -780,12 +799,19 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(400).json({ error: "Payment reference is required for verification." });
     }
 
+    const isSandboxRef = cleanRef.startsWith("SANDBOX-");
+    if (!adsgamonStore.riskConfig.sandboxMode && isSandboxRef) {
+      return res.status(400).json({
+        error: "Sandbox payment references are disabled while Live gateway mode is active.",
+      });
+    }
+
     const { secretKey } = getPaystackCredentials();
     let paystackDetails = null;
 
     const existing = adsgamonStore.transactions.find((t) => t.metadata?.gatewayRef === cleanRef);
     if (existing) {
-      if (gateway === "PAYSTACK" && secretKey && !cleanRef.startsWith("SANDBOX-")) {
+      if (gateway === "PAYSTACK" && secretKey && !isSandboxRef) {
         try {
           const dupVerify = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(cleanRef)}`);
           paystackDetails = formatPaystackTxDetail(dupVerify.data);
@@ -805,7 +831,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     let verifiedAmount = Number(amount || 0);
     let verifiedMode = "SANDBOX";
 
-    if (gateway === "PAYSTACK" && secretKey && !cleanRef.startsWith("SANDBOX-")) {
+    if (gateway === "PAYSTACK" && secretKey && !isSandboxRef) {
       try {
         const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(cleanRef)}`, {
           headers: { Authorization: `Bearer ${secretKey}` },
@@ -827,7 +853,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     } else if (
       gateway === "FLUTTERWAVE" &&
       adsgamonStore.gatewayConfig.FLUTTERWAVE_SECRET_KEY &&
-      !cleanRef.startsWith("SANDBOX-")
+      !isSandboxRef
     ) {
       try {
         const verifyRes = await fetch(
@@ -846,6 +872,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       } catch (err) {
         return res.status(502).json({ error: `Flutterwave verification error: ${err?.message || "timeout"}` });
       }
+    } else if (!adsgamonStore.riskConfig.sandboxMode) {
+      return res.status(400).json({
+        error: `${gateway} verification key is not configured for Live mode. Configure ${gateway} secret key in Admin Gateways.`,
+      });
     }
 
     if (!Number.isFinite(verifiedAmount) || verifiedAmount < 100) {
@@ -950,7 +980,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/payments/paystack/initialize", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const { amount = 0, email = "", couponCode = "" } = req.body || {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 100) {
@@ -1007,9 +1038,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/wallet/withdraw", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, amount = 0, gateway = "BANK_USSD", destination = "" } = req.body || {};
-    const user = adsgamonStore.users[userId] || reqUser;
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const { amount = 0, gateway = "BANK_USSD", destination = "" } = req.body || {};
+    const user = reqUser;
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 500) {
       return res.status(400).json({ error: "Minimum withdrawal is ₦500." });
@@ -1063,8 +1095,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/wallet/activate-bonus", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, trigger, code = "" } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { trigger, code = "" } = req.body || {};
     const wallet = getWallet(userId);
     const cleanCode = String(code || "").trim().toUpperCase();
 
@@ -1116,9 +1150,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 7. DAILY CHECK-IN SPIN WHEEL & ADSCOIN LOYALTY
   router.post("/loyalty/daily-checkin", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id } = req.body || {};
-    const user = adsgamonStore.users[userId] || reqUser;
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const user = reqUser;
     const prizes = [
       { label: "+150 AdSCoins", bucket: "ADSCOIN", amount: 150 },
       { label: "₦500 Free Bet", bucket: "BONUS", amount: 500 },
@@ -1144,8 +1178,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/loyalty/redeem", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, coins = 500, targetBucket = "BONUS" } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { coins = 500, targetBucket = "BONUS" } = req.body || {};
     const coinAmount = Math.max(100, Math.round(Number(coins)));
     const cashEquivalent = targetBucket === "MAIN" ? coinAmount * 0.5 : coinAmount * 1.2;
 
@@ -1177,8 +1213,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/virtuals/bet", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, matchId, pick, odds = 1.85, stake = 500 } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { matchId, pick, odds = 1.85, stake = 500 } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum virtual stake is ₦50." });
@@ -1225,8 +1263,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 9. PROVABLY FAIR CRASH & INSTANT GAMES HUB
   router.post("/games/crash/play", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, stake = 500, autoCashout = 2.0 } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { stake = 500, autoCashout = 2.0 } = req.body || {};
     const numStake = Number(stake);
     const targetMult = Math.max(1.05, Number(autoCashout));
     if (!Number.isFinite(numStake) || numStake < 50) {
@@ -1282,8 +1322,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/games/spin/play", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, stake = 200, pickColor = "YELLOW" } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { stake = 200, pickColor = "YELLOW" } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum Spin stake is ₦50." });
@@ -1336,8 +1378,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/games/penalty/play", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, stake = 300, zone = "TOP_LEFT" } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { stake = 300, zone = "TOP_LEFT" } = req.body || {};
     const numStake = Number(stake);
     if (!Number.isFinite(numStake) || numStake < 50) {
       return res.status(400).json({ error: "Minimum Penalty stake is ₦50." });
@@ -1390,8 +1434,10 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 10. SUPER JACKPOT & WEEKLY 1X2 POOLS
   router.post("/jackpot/submit", (req, res) => {
-    const reqUser = resolveRequestUser(req);
-    const { userId = reqUser.id, poolId, picks } = req.body || {};
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
+    const userId = reqUser.id;
+    const { poolId, picks } = req.body || {};
     const pool = adsgamonStore.jackpotPools.find((p) => p.id === poolId);
     if (!pool) return res.status(404).json({ error: "Jackpot pool not found." });
     if (!picks || Object.keys(picks).length < pool.fixtures.length) {
@@ -1556,7 +1602,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 13. KYC REAL-LIFE VERIFICATION & TOKEN / VIP PASS PURCHASE
   router.post("/kyc/submit", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const {
       fullName = reqUser.fullName,
       idType = "NIN",
@@ -1614,7 +1661,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/kyc/purchase-verify", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const { packageId = "VERIFICATION_TOKEN", paymentMethod = "WALLET" } = req.body || {};
     const isVip = packageId === "VIP_VERIFIED_PASS";
     const cost = isVip ? 15000 : 2500;
@@ -1691,7 +1739,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
   // 14. USER-FACING MARKETPLACE (BUYING + APPLY TO BECOME SELLER + FORUM + LEADERBOARD ONLY)
   router.get("/marketplace", (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     res.json({
       deals: adsgamonStore.sealedDeals.filter((d) => d.approved && !d.sealed),
       myPublishedDeals: adsgamonStore.sealedDeals.filter((d) => d.sellerId === reqUser.id),
@@ -1707,7 +1756,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/marketplace/buy", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const { dealId } = req.body || {};
     const deal = adsgamonStore.sealedDeals.find((d) => d.id === dealId);
     if (!deal || !deal.approved) {
@@ -1814,7 +1864,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/marketplace/apply-seller", async (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const {
       applicantName = reqUser.fullName,
       email = reqUser.email,
@@ -1860,7 +1911,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/forum/posts", (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const { title = "", body = "", category = "MONETIZATION" } = req.body || {};
     if (!title.trim() || !body.trim()) {
       return res.status(400).json({ error: "Title and post message are required." });
@@ -1896,7 +1948,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   });
 
   router.post("/forum/posts/:id/reply", (req, res) => {
-    const reqUser = resolveRequestUser(req);
+    const reqUser = resolveRequestUser(req, res);
+    if (!reqUser) return;
     const post = adsgamonStore.forumPosts.find((p) => p.id === req.params.id);
     if (!post) return res.status(404).json({ error: "Post not found." });
     const text = String(req.body?.text || "").trim();

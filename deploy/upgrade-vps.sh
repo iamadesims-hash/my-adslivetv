@@ -50,6 +50,7 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'node_modules' \
     --exclude 'dist' \
     --exclude '.git' \
+    --exclude '.aistudio' \
     --exclude '.env' \
     --exclude '.env.*' \
     --exclude 'server/adsgamon/data' \
@@ -57,6 +58,7 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adsgamon-multiplayer/data' \
     --exclude 'server/adsgamon-casino/data' \
     --exclude 'server/adsmoviehub/data' \
+    --exclude 'server/vip-governance/data' \
     --exclude '*.log' \
     . "${APP_DIR}/"
 else
@@ -89,6 +91,7 @@ else
     sed -i 's|^APP_URL=.*|APP_URL="https://app.adslivetv.xyz"|' .env
   fi
 fi
+chmod 600 "${APP_DIR}/.env" || true
 
 echo "==> [4/7] Cleaning stale build caches, installing packages, type-checking & building..."
 rm -rf dist node_modules/.vite

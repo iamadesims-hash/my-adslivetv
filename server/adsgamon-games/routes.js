@@ -3,10 +3,13 @@ import crypto from "crypto";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
+  extractBearerOrAdminToken,
   getWallet,
+  isAuthorizedAdminToken,
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveVerifiedActorUser,
 } from "../adsgamon/store.js";
 import {
   TOP_10_LEAGUES,
@@ -46,15 +49,8 @@ function sha256(val) {
   return crypto.createHash("sha256").update(String(val)).digest("hex");
 }
 
-function resolveUserFromReq(req) {
-  const authHeader = req.headers.authorization || "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (bearer && adsgamonStore.authSessions?.[bearer]) {
-    const uid = adsgamonStore.authSessions[bearer];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-  return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+function resolveUserFromReq(req, res = null) {
+  return resolveVerifiedActorUser(req, res);
 }
 
 function recordRoundEntry(entry) {
@@ -97,13 +93,12 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   const router = express.Router();
 
   function requireAdmin(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : String(req.headers["x-admin-token"] || "").trim();
-    if (!token || token !== adminSessionToken) {
+    const token = extractBearerOrAdminToken(req);
+    const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
+    if (!authorized) {
       return res.status(401).json({ error: "Administrator authorization required." });
     }
+    req.adminActor = authorized.actor;
     next();
   }
 
@@ -164,7 +159,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   // 1. BOOTSTRAP GAMES & VIRTUAL SPORTS HUB
   // ------------------------------------------------------------------
   router.get("/bootstrap", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
     const virtualRound = ensureVirtualRoundActive();
     const myControl = getPlayerControl(user.id);
@@ -268,7 +264,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   // 2. VIRTUAL SPORTS (FOOTBALL, BASKETBALL, TENNIS, MOTORSPORT)
   // ------------------------------------------------------------------
   router.get("/virtuals", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     res.json({
       ...ensureVirtualRoundActive(),
       virtualLiveArena: getVirtualLiveArenaSnapshot(user.id),
@@ -313,7 +310,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/virtuals/tactical-call", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { fixtureId, side, tactic } = req.body || {};
     try {
       const result = applyVirtualTacticalCall(user, { fixtureId, side, tactic });
@@ -324,7 +322,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/virtuals/live-ticket", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { matchId, pick, stake = 500 } = req.body || {};
     try {
       const result = placeLiveVirtualMultiplayerTicket(user, { matchId, pick, stake });
@@ -335,7 +334,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/virtuals/spectate-player", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { targetTicketId, stake = 500 } = req.body || {};
     try {
       const result = placeVirtualSpectatorBet(user, { targetTicketId, stake });
@@ -346,7 +346,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/virtuals/chat", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { text, fixtureId } = req.body || {};
     try {
       const message = postVirtualArenaChat(user, { text, fixtureId });
@@ -366,7 +367,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/virtuals/bet", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { matchId, pick, stake = 500 } = req.body || {};
     try {
       const { vCfg, stake: numStake } = validateVirtualWager(user, stake);
@@ -489,7 +491,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // A. AVIATOR X CRASH
   router.post("/games/crash/play", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 500, autoCashout = 2.0 } = req.body || {};
     try {
       const { cfg, stake: numStake } = validateGameWager(user, "CRASH", stake);
@@ -570,7 +573,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // B. DIAMOND MINES VAULT (INTERACTIVE 5x5)
   router.post("/games/mines/start", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 500, minesCount = 3 } = req.body || {};
     try {
       if (gamesStore.activeSessions.mines[user.id]) {
@@ -626,7 +630,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/mines/reveal", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { tileIndex } = req.body || {};
     const idx = Number(tileIndex);
     const session = gamesStore.activeSessions.mines[user.id];
@@ -770,7 +775,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/mines/cashout", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const session = gamesStore.activeSessions.mines[user.id];
     if (!session) return res.status(404).json({ error: "No active Mines game session." });
     if (session.revealedIndices.length === 0) {
@@ -819,7 +825,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // C. PLINKO TURBO DROP
   router.post("/games/plinko/drop", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 300, risk = "MEDIUM" } = req.body || {};
     try {
       const { cfg, stake: numStake } = validateGameWager(user, "PLINKO", stake);
@@ -929,7 +936,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // D. AI HI-LO CARD ORACLE
   router.post("/games/hilo/start", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 300 } = req.body || {};
     try {
       if (gamesStore.activeSessions.hilo[user.id]) {
@@ -980,7 +988,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/hilo/guess", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { choice } = req.body || {};
     const session = gamesStore.activeSessions.hilo[user.id];
     if (!session) return res.status(404).json({ error: "No active Hi-Lo game session." });
@@ -1079,7 +1088,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/hilo/cashout", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const session = gamesStore.activeSessions.hilo[user.id];
     if (!session) return res.status(404).json({ error: "No active Hi-Lo game session." });
     if (session.streak === 0) {
@@ -1126,7 +1136,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // E. PRECISION DICE SLIDER
   router.post("/games/dice/roll", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 300, winChance = 50, direction = "OVER" } = req.body || {};
     try {
       const { cfg, stake: numStake } = validateGameWager(user, "DICE", stake);
@@ -1210,7 +1221,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
 
   // F. ADS GOLD #0 WHEEL SPIN
   router.post("/games/spin/play", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 200, pickColor = "YELLOW" } = req.body || {};
     try {
       const { cfg, stake: numStake } = validateGameWager(user, "WHEEL", stake);
@@ -1440,7 +1452,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   }
 
   router.post("/games/penalty/play", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 300, zone = "TOP_LEFT", shotType, powerPct } = req.body || {};
     try {
       const { cfg, stake: numStake } = validateGameWager(user, "PENALTY", stake);
@@ -1531,7 +1544,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/penalty/series/start", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { stake = 300 } = req.body || {};
     try {
       if (gamesStore.activeSessions.penalty?.[user.id]) {
@@ -1583,7 +1597,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/penalty/series/shoot", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const { zone = "TOP_LEFT", shotType = "CURLED", powerPct = 78 } = req.body || {};
     const session = gamesStore.activeSessions.penalty?.[user.id];
     if (!session) return res.status(404).json({ error: "No active 5-Kick Shootout series." });
@@ -1721,7 +1736,8 @@ export function createAdSGamOnGamesRouter({ adminSessionToken }) {
   });
 
   router.post("/games/penalty/series/cashout", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const session = gamesStore.activeSessions.penalty?.[user.id];
     if (!session) return res.status(404).json({ error: "No active 5-Kick Shootout series." });
     if (session.goalsScored < 1) {

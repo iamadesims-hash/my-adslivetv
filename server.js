@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
@@ -19,9 +20,12 @@ import {
   DEFAULT_USER_ID,
   getWallet,
   hashPassword,
+  issueAuthSession,
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveAuthSession,
+  revokeAuthSession,
   verifyPassword,
 } from "./server/adsgamon/store.js";
 import { syncAdSLiveTvMatchesIntoSportsbook } from "./server/adsgamon/oddsSync.js";
@@ -30,17 +34,50 @@ import { dispatchSocialAlerts } from "./server/adsgamon/socialNotifier.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function resolveBindHost(requestedHost) {
+  const candidate = String(requestedHost || "").trim();
+  if (!candidate || candidate === "0.0.0.0" || candidate === "::") {
+    return candidate || "0.0.0.0";
+  }
+  if (process.env.K_SERVICE || process.env.K_REVISION || process.env.CLOUD_RUN_JOB) {
+    console.warn(
+      `[Server] Cloud Run environment detected; overriding HOST="${candidate}" with 0.0.0.0.`
+    );
+    return "0.0.0.0";
+  }
+  if (candidate === "127.0.0.1" || candidate === "localhost") {
+    return candidate;
+  }
+  const interfaces = os.networkInterfaces();
+  const isLocalAddress = Object.values(interfaces).some((addrs) =>
+    Array.isArray(addrs) && addrs.some((iface) => iface.address === candidate)
+  );
+  if (!isLocalAddress) {
+    console.warn(
+      `[Server] Configured HOST="${candidate}" is not bound on any local interface; falling back to 0.0.0.0.`
+    );
+    return "0.0.0.0";
+  }
+  return candidate;
+}
+
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || "0.0.0.0";
+const HOST = resolveBindHost(process.env.HOST || "0.0.0.0");
 const APP_URL = (process.env.APP_URL || "https://app.adslivetv.xyz").replace(/\/+$/, "");
 const SERVER_IP = process.env.SERVER_IP || "93.127.141.254";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const STREAM_SIGNING_SECRET =
   process.env.STREAM_SIGNING_SECRET || crypto.randomBytes(32).toString("hex");
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@adslivetv.com";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "DLord@Ade1017";
+const ADMIN_PASSWORD =
+  process.env.ADMIN_PASSWORD || crypto.randomBytes(18).toString("base64url");
 const ADMIN_SESSION_TOKEN =
-  process.env.ADMIN_SESSION_TOKEN || "session_token_adslivetv_2026_xyz";
+  process.env.ADMIN_SESSION_TOKEN || crypto.randomBytes(32).toString("hex");
+if (!process.env.ADMIN_PASSWORD || !process.env.ADMIN_SESSION_TOKEN) {
+  console.warn(
+    "[Security] ADMIN_PASSWORD or ADMIN_SESSION_TOKEN not set in env; generated ephemeral per-boot admin credentials. Set both in .env for persistent admin access."
+  );
+}
 
 // Initialize Gemini SDK
 let ai = null;
@@ -74,9 +111,9 @@ const initialMatches = [
     id: "m1",
     league: "UEFA Champions League",
     homeTeam: "Real Madrid",
-    homeLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    homeLogo: "",
     awayTeam: "Manchester City",
-    awayLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    awayLogo: "",
     homeScore: 2,
     awayScore: 2,
     status: MatchStatus.LIVE,
@@ -166,9 +203,9 @@ const initialMatches = [
     id: "m2",
     league: "Premier League",
     homeTeam: "Arsenal",
-    homeLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    homeLogo: "",
     awayTeam: "Chelsea",
-    awayLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    awayLogo: "",
     homeScore: 1,
     awayScore: 0,
     status: MatchStatus.LIVE,
@@ -239,9 +276,9 @@ const initialMatches = [
     id: "m3",
     league: "La Liga",
     homeTeam: "Barcelona",
-    homeLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    homeLogo: "",
     awayTeam: "Atlético Madrid",
-    awayLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    awayLogo: "",
     homeScore: 0,
     awayScore: 0,
     status: MatchStatus.UPCOMING,
@@ -273,9 +310,9 @@ const initialMatches = [
     id: "m4",
     league: "FIFA World Cup",
     homeTeam: "Argentina",
-    homeLogo: "https://images.unsplash.com/photo-1540747737956-378724044432?w=100&h=100&fit=crop&q=80",
+    homeLogo: "",
     awayTeam: "France",
-    awayLogo: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=100&h=100&fit=crop&q=80",
+    awayLogo: "",
     homeScore: 3,
     awayScore: 3,
     status: MatchStatus.FINISHED,
@@ -372,7 +409,7 @@ const mockNews = [
     description: "Kylian Mbappé steals headlines yet again as the Frenchman seals a decisive brace.",
     content: "Real Madrid reached yet another Champions League semi-final in dramatic fashion. Mbappé's combination play with Vinícius Júnior tore Parisian defenders apart. Fans now anticipate an intense tactical showdown with Manchester City.",
     category: "Champions League",
-    image: "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=600&h=400&fit=crop&q=80",
+    image: "",
     date: "2026-06-15",
     source: "AdSLiveTv Newsroom",
   },
@@ -382,7 +419,7 @@ const mockNews = [
     description: "Arsenal finalize a landmark five-year extension shutting down transfer rumors.",
     content: "Bukayo Saka has penned a five-year extension keeping him at Emirates Stadium until 2031. Mikel Arteta highlighted Saka's tactical leadership as irreplaceable.",
     category: "Transfers",
-    image: "https://images.unsplash.com/photo-1540747737956-378724044432?w=600&h=400&fit=crop&q=80",
+    image: "",
     date: "2026-06-14",
     source: "Reuters Sports",
   },
@@ -392,7 +429,7 @@ const mockNews = [
     description: "North America welcomes 48 national squads with ultra-low-latency streaming.",
     content: "Organizers are preparing advanced public screens with low-latency broadcast pipelines in New York, Monterrey, and Vancouver.",
     category: "World Cup",
-    image: "https://images.unsplash.com/photo-1517649763962-0c623066013b?w=600&h=400&fit=crop&q=80",
+    image: "",
     date: "2026-06-13",
     source: "FIFA News Feeds",
   },
@@ -402,7 +439,7 @@ const mockNews = [
     description: "Dynamic tactical patterns and stellar attacking trios elevate tournament expectations.",
     content: "Victor Osimhen and Ademola Lookman continue their partnership, leading Nigeria's high-xG attack into the knockout rounds.",
     category: "AFCON",
-    image: "https://images.unsplash.com/photo-1518063319789-7217e6706b04?w=600&h=400&fit=crop&q=80",
+    image: "",
     date: "2026-06-11",
     source: "ESPN Africa",
   },
@@ -412,7 +449,7 @@ const mockAffiliates = [
   {
     id: "ba1",
     name: "Bet365",
-    logo: "https://images.unsplash.com/photo-1518152006812-edab29b069ac?w=100&h=100&fit=crop&q=80",
+    logo: "",
     bannerUrl: "Earn up to £100 in Bet Credits! *18+ T&Cs apply",
     targetUrl: "https://bet365.com",
     promoCode: "ADSLIVE365",
@@ -423,7 +460,7 @@ const mockAffiliates = [
   {
     id: "ba2",
     name: "Betway",
-    logo: "https://images.unsplash.com/photo-1628157582853-a796fa650a6a?w=100&h=100&fit=crop&q=80",
+    logo: "",
     bannerUrl: "Enjoy a £30 Matched Free Bet on your first football deposit!",
     targetUrl: "https://betway.com",
     promoCode: "ADSWAYFREE",
@@ -476,7 +513,7 @@ app.use((req, res, next) => {
     );
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-Admin-Token"
+      "Content-Type, Authorization, X-Admin-Token, X-Viewer-Id"
     );
   }
   if (req.method === "OPTIONS") {
@@ -516,16 +553,30 @@ app.get("/health", (_req, res) => {
   });
 });
 
-// Admin bearer auth helper
+function timingSafeEqualStrings(a, b) {
+  const hashA = crypto.createHash("sha256").update(String(a || ""), "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(String(b || ""), "utf8").digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+// Admin bearer auth helper (accepts adminSessionToken OR verified admin user Bearer token)
 function requireAdminAuth(req, res, next) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ")
     ? authHeader.slice(7).trim()
-    : req.headers["x-admin-token"] || "";
-  if (token !== ADMIN_SESSION_TOKEN) {
-    return res.status(401).json({ error: "Administrator authentication required." });
+    : String(req.headers["x-admin-token"] || "").trim();
+  if (token && timingSafeEqualStrings(token, ADMIN_SESSION_TOKEN)) {
+    return next();
   }
-  next();
+  const session = getAuthenticatedUser(req);
+  if (session?.user) {
+    const gRole = String(session.user.governanceRole || "").toUpperCase();
+    const uRole = String(session.user.role || "").toUpperCase();
+    if (gRole === "ADMINISTRATOR" || gRole === "ADMIN" || uRole === "ADMIN") {
+      return next();
+    }
+  }
+  return res.status(401).json({ error: "Administrator authentication required." });
 }
 
 // SSRF-safe URL validator for outbound manifest checks
@@ -803,11 +854,9 @@ function sanitizeClientUser(u) {
 function getAuthenticatedUser(req) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (token && adsgamonStore.authSessions?.[token]) {
-    const uid = adsgamonStore.authSessions[token];
-    if (adsgamonStore.users[uid]) return { user: adsgamonStore.users[uid], token };
-  }
-  return null;
+  if (!token) return null;
+  const resolved = resolveAuthSession(token);
+  return resolved ? { user: resolved.user, token: resolved.token } : null;
 }
 
 app.post("/api/auth/register", (req, res) => {
@@ -860,8 +909,7 @@ app.post("/api/auth/register", (req, res) => {
 
   adsgamonStore.users[userId] = newUser;
   const wallet = getWallet(userId);
-  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
-  adsgamonStore.authSessions[sessionToken] = userId;
+  const sessionToken = issueAuthSession(userId);
   persistNow();
 
   res.json({
@@ -905,8 +953,7 @@ app.post("/api/auth/login", (req, res) => {
     return res.status(403).json({ error: "This account is suspended. Contact AdSGamOn Support." });
   }
 
-  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
-  adsgamonStore.authSessions[sessionToken] = found.id;
+  const sessionToken = issueAuthSession(found.id);
   persistNow();
 
   res.json({
@@ -931,108 +978,121 @@ app.get("/api/auth/me", (req, res) => {
 app.post("/api/auth/logout", (req, res) => {
   const session = getAuthenticatedUser(req);
   if (session?.token) {
-    delete adsgamonStore.authSessions[session.token];
+    revokeAuthSession(session.token);
     persistNow();
   }
   res.json({ success: true });
 });
 
-app.get("/api/user", (req, res) => {
-  const session = getAuthenticatedUser(req);
-  if (session) {
-    return res.json(sanitizeClientUser(session.user));
+const guestViewers = new Map();
+const MAX_GUEST_VIEWERS = 2000;
+
+function parseViewerCookie(cookieHeader = "") {
+  const match = String(cookieHeader).match(/(?:^|;\s*)ads_viewer_id=([^;\s]+)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+function sanitizeGuestId(raw) {
+  const clean = String(raw || "").trim();
+  return /^[a-zA-Z0-9_-]{8,48}$/.test(clean) ? clean : "";
+}
+
+function getOrCreateGuestViewer(guestId) {
+  let guest = guestViewers.get(guestId);
+  if (!guest) {
+    if (guestViewers.size >= MAX_GUEST_VIEWERS) {
+      const oldestKey = guestViewers.keys().next().value;
+      if (oldestKey) guestViewers.delete(oldestKey);
+    }
+    guest = {
+      id: guestId,
+      email: "",
+      name: "Guest Fan",
+      role: "Guest",
+      subscriptionPlan: "Free",
+      kycStatus: "UNVERIFIED",
+      cardLast4: "",
+      renewalDate: "",
+    };
+    guestViewers.set(guestId, guest);
   }
-  res.json(serverUser);
+  return guest;
+}
+
+function resolveViewerContext(req, res) {
+  const session = getAuthenticatedUser(req);
+  if (session?.user) {
+    return {
+      id: session.user.id,
+      isAuthenticated: true,
+      user: session.user,
+      subscriptionPlan:
+        session.user.subscriptionPlan === "VIP"
+          ? "VIP"
+          : session.user.subscriptionPlan === "Premium"
+            ? "Premium"
+            : "Free",
+    };
+  }
+  const fromHeader = sanitizeGuestId(req.headers["x-viewer-id"]);
+  const fromCookie = sanitizeGuestId(parseViewerCookie(req.headers.cookie));
+  const guestId = fromHeader || fromCookie || `guest_${crypto.randomBytes(10).toString("hex")}`;
+  if (!fromCookie && res && !res.headersSent) {
+    res.setHeader(
+      "Set-Cookie",
+      `ads_viewer_id=${encodeURIComponent(guestId)}; Path=/; Max-Age=2592000; SameSite=Lax`
+    );
+  }
+  const guest = getOrCreateGuestViewer(guestId);
+  return {
+    id: guest.id,
+    isAuthenticated: false,
+    guest,
+    subscriptionPlan:
+      guest.subscriptionPlan === "VIP"
+        ? "VIP"
+        : guest.subscriptionPlan === "Premium"
+          ? "Premium"
+          : "Free",
+  };
+}
+
+app.get("/api/user", (req, res) => {
+  const viewer = resolveViewerContext(req, res);
+  if (viewer.isAuthenticated && viewer.user) {
+    return res.json(sanitizeClientUser(viewer.user));
+  }
+  res.json(viewer.guest);
 });
 
-app.post("/api/user/auth", (req, res) => {
-  const { email, name } = req.body || {};
-  const cleanEmail = String(email || "user@adslivetv.com").trim().toLowerCase();
-  let matched = Object.values(adsgamonStore.users).find(
-    (u) => String(u.email || "").toLowerCase() === cleanEmail
-  );
-  if (!matched) {
-    const uid = `usr_${crypto.randomBytes(5).toString("hex")}`;
-    matched = {
-      id: uid,
-      email: cleanEmail,
-      phone: "",
-      fullName: String(name || "Soccer Fan").trim(),
-      role: "PLAYER",
-      subscriptionPlan: "Free",
-      referralCode: `ADG-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
-      referredByCode: null,
-      vipTier: "Bronze",
-      kycStatus: "UNVERIFIED",
-      kycTier: "BASIC",
-      isSeller: false,
-      sellerTier: "",
-      creatorEarnings: 0,
-      referralCount: 0,
-      status: "ACTIVE",
-      lastCheckInAt: null,
-      checkInStreak: 0,
-      passwordHash: null,
-      createdAt: new Date().toISOString(),
-    };
-    adsgamonStore.users[uid] = matched;
-    getWallet(uid);
-  }
-  const sessionToken = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
-  adsgamonStore.authSessions[sessionToken] = matched.id;
-  persistNow();
-  const sanitized = sanitizeClientUser(matched);
-  serverUser = { ...serverUser, ...sanitized };
-  res.json({ success: true, token: sessionToken, user: sanitized });
+app.post("/api/user/auth", (_req, res) => {
+  res.status(410).json({ error: "Passwordless login is disabled. Use /api/auth/login or /api/auth/register." });
 });
 
 app.post("/api/user/logout", (req, res) => {
   const session = getAuthenticatedUser(req);
   if (session?.token) {
-    delete adsgamonStore.authSessions[session.token];
+    revokeAuthSession(session.token);
     persistNow();
   }
-  serverUser = {
-    id: "guest-id",
-    email: "",
-    name: "Guest Fan",
-    role: "Guest",
-    subscriptionPlan: "Free",
-    kycStatus: "UNVERIFIED",
-  };
-  res.json({ success: true, user: serverUser });
+  const freshGuestId = `guest_${crypto.randomBytes(10).toString("hex")}`;
+  const guest = getOrCreateGuestViewer(freshGuestId);
+  res.setHeader(
+    "Set-Cookie",
+    `ads_viewer_id=${encodeURIComponent(freshGuestId)}; Path=/; Max-Age=2592000; SameSite=Lax`
+  );
+  res.json({ success: true, user: guest });
 });
 
-app.post("/api/user/subscribe", (req, res) => {
-  const { plan, coupon } = req.body || {};
-  const discount = coupon === "ADSRULE" ? 0.2 : 0;
-
-  if (plan === "VIP") {
-    serverUser.subscriptionPlan = "VIP";
-    serverUser.role = "Premium User";
-    serverUser.cardLast4 = "9821";
-    serverUser.renewalDate = "2027-06-15";
-  } else if (plan === "Premium") {
-    serverUser.subscriptionPlan = "Premium";
-    serverUser.role = "Premium User";
-    serverUser.cardLast4 = "4512";
-    serverUser.renewalDate = "2027-06-15";
-  } else {
-    serverUser.subscriptionPlan = "Free";
-    serverUser.role = "Registered User";
-  }
-  res.json({
-    success: true,
-    user: serverUser,
-    pricePaid: plan === "VIP" ? 49.99 * (1 - discount) : 19.99 * (1 - discount),
-  });
+app.post("/api/user/subscribe", (_req, res) => {
+  res.status(410).json({ error: "Direct subscription override is disabled. Use /api/payments/create-checkout." });
 });
 
 // --- REAL-TIME MULTI-PROVIDER SPORTS DATA ENGINE (ESPN + SPORTMONKS v3 + RAPIDAPI) ---
 const ESPN_CACHE_TTL_MS = 25000;
 const ESPN_SUMMARY_TTL_MS = 60000;
 const EXTRA_PROVIDERS_TTL_MS = 45000;
-const PROVIDER_RETRY_COOLDOWN_MS = 90000;
+const PROVIDER_RETRY_COOLDOWN_MS = 120000;
 const ESPN_LEAGUE_SLUGS = ["eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa", "usa.1", "fifa.world"];
 const espnMatchesCache = { data: [], source: "ESPN", fetchedAt: 0 };
 const espnSummaryCache = new Map();
@@ -1691,7 +1751,7 @@ async function fetchRapidApiMatches(force = false) {
     try {
       let hadTimeoutOrNetworkFailure = false;
 
-      for (const apiKey of keys) {
+      for (const apiKey of keys.slice(0, 2)) {
         const endpoints = isFreeLiveHost
           ? [
               `https://${host}/football-current-live`,
@@ -1705,7 +1765,7 @@ async function fetchRapidApiMatches(force = false) {
         const results = await Promise.allSettled(
           endpoints.map((epUrl) =>
             fetch(epUrl, {
-              signal: AbortSignal.timeout(8000),
+              signal: AbortSignal.timeout(3200),
               headers: {
                 "x-rapidapi-key": apiKey,
                 "x-rapidapi-host": host,
@@ -1891,11 +1951,18 @@ function dedupeApiMatches(apiMatches = [], apiLabel = "ESPN", { liveOnly = false
   return [...live, ...upcoming, ...finished];
 }
 
+function raceWithCacheFallback(promise, fallbackValue, timeoutMs = 1800) {
+  return Promise.race([
+    promise.catch(() => fallbackValue),
+    new Promise((resolve) => setTimeout(() => resolve(fallbackValue), timeoutMs)),
+  ]);
+}
+
 async function getAllIntegratedMatches(force = false, liveOnly = false) {
   const [espnRes, smRes, rapidRes] = await Promise.allSettled([
     fetchEspnScoreboardMatches(force),
-    fetchSportMonksMatches(force),
-    fetchRapidApiMatches(force),
+    raceWithCacheFallback(fetchSportMonksMatches(force), sportMonksCache.data, 1800),
+    raceWithCacheFallback(fetchRapidApiMatches(force), rapidApiCache.data, 1800),
   ]);
 
   const espnList = espnRes.status === "fulfilled" ? espnRes.value.matches : [];
@@ -1936,6 +2003,7 @@ function findMatchById(matchId) {
     espnMatchesCache.data.find((m) => m.id === matchId) ||
     sportMonksCache.data.find((m) => m.id === matchId) ||
     rapidApiCache.data.find((m) => m.id === matchId) ||
+    serverMatches.find((m) => m.id === matchId) ||
     null
   );
 }
@@ -1978,7 +2046,7 @@ app.get("/api/matches/:id", async (req, res) => {
   res.json(match);
 });
 
-app.post("/api/matches/:id/reset", (req, res) => {
+app.post("/api/matches/:id/reset", requireAdminAuth, (req, res) => {
   const matchIndex = serverMatches.findIndex((m) => m.id === req.params.id);
   const srcMatch = initialMatches.find((m) => m.id === req.params.id);
   if (matchIndex === -1 || !srcMatch) {
@@ -1989,7 +2057,7 @@ app.post("/api/matches/:id/reset", (req, res) => {
   res.json({ success: true, match: serverMatches[matchIndex] });
 });
 
-app.post("/api/matches/:id/goal", (req, res) => {
+app.post("/api/matches/:id/goal", requireAdminAuth, (req, res) => {
   const match = serverMatches.find((m) => m.id === req.params.id);
   if (!match) return res.status(404).json({ error: "Match not found" });
 
@@ -2088,16 +2156,17 @@ app.get("/api/streams/validate", async (req, res) => {
 });
 
 // --- SLEEPMOOD ROUTES ---
-app.get("/api/sleepmood/status", (_req, res) => {
-  res.json(computeSleepMoodStatus(serverUser.id, serverUser.subscriptionPlan));
+app.get("/api/sleepmood/status", (req, res) => {
+  const viewer = resolveViewerContext(req, res);
+  res.json(computeSleepMoodStatus(viewer.id, viewer.subscriptionPlan));
 });
 
-app.post("/api/sleepmood/track-view", (_req, res) => {
-  const uid = serverUser.id || "guest-id";
-  if (serverUser.subscriptionPlan === "Free") {
-    userStreamViews[uid] = (userStreamViews[uid] || 0) + 1;
+app.post("/api/sleepmood/track-view", (req, res) => {
+  const viewer = resolveViewerContext(req, res);
+  if (viewer.subscriptionPlan === "Free") {
+    userStreamViews[viewer.id] = (userStreamViews[viewer.id] || 0) + 1;
   }
-  res.json(computeSleepMoodStatus(uid, serverUser.subscriptionPlan));
+  res.json(computeSleepMoodStatus(viewer.id, viewer.subscriptionPlan));
 });
 
 app.post("/api/admin/sleepmood/toggle", requireAdminAuth, (req, res) => {
@@ -2128,7 +2197,8 @@ app.post("/api/admin/sleepmood/toggle", requireAdminAuth, (req, res) => {
 
 // --- REFERRAL ROUTES ---
 app.get("/api/referrals/my-stats", (req, res) => {
-  const uid = serverUser.id || "guest-id";
+  const viewer = resolveViewerContext(req, res);
+  const uid = viewer.id;
   const rec = getOrCreateReferralRecord(uid);
   const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
   res.json({
@@ -2146,11 +2216,13 @@ app.get("/api/referrals/my-stats", (req, res) => {
 });
 
 app.post("/api/referrals/claim", (req, res) => {
+  const viewer = resolveViewerContext(req, res);
   const { friendName, upgradedPlan, referrerId } = req.body || {};
-  const uid = referrerId || serverUser.id || "guest-id";
-  const rec = getOrCreateReferralRecord(uid);
+  const targetUid = sanitizeGuestId(referrerId) || viewer.id;
+  const rec = getOrCreateReferralRecord(targetUid);
+  const cleanFriend = String(friendName || "").trim();
 
-  if (friendName) {
+  if (cleanFriend) {
     const planLabel = upgradedPlan === "VIP" || upgradedPlan === "Premium" ? upgradedPlan : "Free";
     rec.referralsCount += 1;
     rec.points += planLabel === "Free" ? sleepMoodConfig.bonusPointsPerReferral : sleepMoodConfig.bonusPointsPerReferral * 2;
@@ -2165,7 +2237,7 @@ app.post("/api/referrals/claim", (req, res) => {
       }
     }
     rec.referredUsers.unshift({
-      name: String(friendName).slice(0, 40),
+      name: cleanFriend.slice(0, 40),
       plan: planLabel,
       date: "Just now",
     });
@@ -2173,7 +2245,7 @@ app.post("/api/referrals/claim", (req, res) => {
 
   if (rec.referralsCount >= sleepMoodConfig.referralThreshold) {
     rec.unlockedFreeAccess = true;
-    userStreamViews[uid] = 0;
+    userStreamViews[targetUid] = 0;
   }
 
   res.json({
@@ -2186,7 +2258,7 @@ app.post("/api/referrals/claim", (req, res) => {
     bonusVipDays: rec.bonusVipDays,
     rewardCoupons: rec.rewardCoupons,
     referredUsers: rec.referredUsers,
-    sleepMood: computeSleepMoodStatus(serverUser.id, serverUser.subscriptionPlan),
+    sleepMood: computeSleepMoodStatus(viewer.id, viewer.subscriptionPlan),
   });
 });
 
@@ -2255,6 +2327,7 @@ app.post("/api/admin/coupons/:code/toggle-seal", requireAdminAuth, (req, res) =>
 });
 
 app.post("/api/payments/create-checkout", (req, res) => {
+  const viewer = resolveViewerContext(req, res);
   const { plan, paymentMethod, couponCode } = req.body || {};
   if (plan !== "Premium" && plan !== "VIP") {
     return res.status(400).json({ error: "Invalid subscription plan selected." });
@@ -2275,28 +2348,39 @@ app.post("/api/payments/create-checkout", (req, res) => {
   }
 
   const finalPrice = Number((originalPrice * (1 - discountPercent / 100)).toFixed(2));
-  serverUser.subscriptionPlan = plan;
-  if (serverUser.role === "Guest" || serverUser.role === "Registered User") {
-    serverUser.role = "Premium User";
-  }
-  serverUser.cardLast4 = paymentMethod === "paypal" ? "PPAL" : paymentMethod === "crypto" ? "USDT" : "4242";
-  serverUser.renewalDate = "2027-06-15";
-  userStreamViews[serverUser.id] = 0;
+  const cardLast4 = paymentMethod === "paypal" ? "PPAL" : paymentMethod === "crypto" ? "USDT" : "4242";
+  const renewalDate = "2027-06-15";
+  userStreamViews[viewer.id] = 0;
 
-  const session = getAuthenticatedUser(req);
-  const adsgUser = session?.user || adsgamonStore.users[DEFAULT_USER_ID];
-  if (adsgUser) {
-    adsgUser.subscriptionPlan = plan;
-    adsgUser.vipTier = plan;
+  let responseUser;
+  if (viewer.isAuthenticated && viewer.user) {
+    viewer.user.subscriptionPlan = plan;
+    viewer.user.vipTier = plan;
     if (plan === "VIP") {
-      adsgUser.isProMode = true;
-      adsgUser.isSeller = true;
-      if (!adsgUser.sellerTier) adsgUser.sellerTier = "VIP PRO";
+      viewer.user.isProMode = true;
+      viewer.user.isSeller = true;
+      if (!viewer.user.sellerTier) viewer.user.sellerTier = "VIP PRO";
     }
     persistNow();
+    responseUser = {
+      ...sanitizeClientUser(viewer.user),
+      cardLast4,
+      renewalDate,
+    };
+  } else if (viewer.guest) {
+    viewer.guest.subscriptionPlan = plan;
+    viewer.guest.role = "Premium User";
+    viewer.guest.cardLast4 = cardLast4;
+    viewer.guest.renewalDate = renewalDate;
+    responseUser = {
+      ...viewer.guest,
+      vipTier: plan,
+      isProMode: plan === "VIP",
+      governanceRole: "PLAYER",
+    };
   }
 
-  logAdminAction("Checkout Engine", `Processed ${paymentMethod || "stripe"} checkout for ${plan} ($${finalPrice})`, "SUCCESS");
+  logAdminAction("Checkout Engine", `Processed ${paymentMethod || "stripe"} checkout for ${plan} ($${finalPrice}) [${viewer.id}]`, "SUCCESS");
   res.json({
     success: true,
     sessionId: "chk_" + crypto.randomBytes(6).toString("hex"),
@@ -2306,19 +2390,8 @@ app.post("/api/payments/create-checkout", (req, res) => {
     discountPercent,
     appliedCoupon,
     finalPrice,
-    user: session
-      ? {
-          ...sanitizeClientUser(adsgUser),
-          cardLast4: serverUser.cardLast4,
-          renewalDate: serverUser.renewalDate,
-        }
-      : {
-          ...serverUser,
-          vipTier: adsgUser?.vipTier || plan,
-          isProMode: Boolean(adsgUser?.isProMode),
-          governanceRole: adsgUser?.governanceRole || "PLAYER",
-        },
-    sleepMood: computeSleepMoodStatus(serverUser.id, serverUser.subscriptionPlan),
+    user: responseUser,
+    sleepMood: computeSleepMoodStatus(viewer.id, plan),
   });
 });
 
@@ -2338,7 +2411,7 @@ async function fetchEspnLiveNews() {
       title: a.headline || "Global Football Headline",
       description: a.description || "Breaking live coverage from ESPN FC.",
       content: `${a.description || ""}\n\nPublished by ESPN FC (${a.links?.web?.href || "espn.com/soccer"}).`.trim(),
-      image: a.images?.[0]?.url || "https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800&fit=crop",
+      image: a.images?.[0]?.url || "",
       source: "ESPN FC Live",
       date: (a.published || "").split("T")[0] || new Date().toISOString().split("T")[0],
       category: a.categories?.[0]?.description || "Breaking",
@@ -2373,26 +2446,46 @@ app.post("/api/affiliates/:id/click", (req, res) => {
   res.json({ success: true, clicks: aff.clicks });
 });
 
+const articleSummariesCache = new Map();
+
 app.post("/api/news/:id/summarize", async (req, res) => {
-  const article = serverNews.find((n) => n.id === req.params.id);
+  const cachedSummary = articleSummariesCache.get(req.params.id);
+  if (cachedSummary) return res.json({ summary: cachedSummary });
+
+  const combinedNews = [...espnNewsCache.data, ...serverNews];
+  let article = combinedNews.find((n) => n.id === req.params.id);
+  if (!article && (req.body?.title || req.body?.description || req.body?.content)) {
+    article = {
+      id: req.params.id,
+      title: String(req.body.title || "Football Update"),
+      description: String(req.body.description || ""),
+      content: String(req.body.content || req.body.description || req.body.title || ""),
+    };
+  }
   if (!article) return res.status(404).json({ error: "Article not found" });
   if (article.summary) return res.json({ summary: article.summary });
 
   if (!ai) {
-    article.summary = `[Local AI Summary]: ${article.description}`;
-    return res.json({ summary: article.summary, fallback: true });
+    const fallbackText = `[AI News Digest]: ${article.description || article.title}`;
+    article.summary = fallbackText;
+    articleSummariesCache.set(article.id, fallbackText);
+    return res.json({ summary: fallbackText, fallback: true });
   }
 
   try {
     const response = await ai.models.generateContent({
       model: GEMINI_MODEL,
-      contents: `Summarize this sports news into two punchy sentences focusing on football strategy and results:\n\n${article.content}`,
+      contents: `Summarize this sports news into two punchy sentences focusing on football strategy and results:\n\n${article.title}\n${article.content || article.description}`,
     });
-    article.summary = response.text || article.description;
-    res.json({ summary: article.summary });
+    const text = response.text || article.description;
+    article.summary = text;
+    articleSummariesCache.set(article.id, text);
+    res.json({ summary: text });
   } catch (err) {
-    article.summary = `[AI Fallback]: ${article.title} — ${article.description}`;
-    res.json({ summary: article.summary, error: err?.message });
+    const fallbackText = `[AI Fallback]: ${article.title} — ${article.description}`;
+    article.summary = fallbackText;
+    articleSummariesCache.set(article.id, fallbackText);
+    res.json({ summary: fallbackText, error: err?.message });
   }
 });
 
@@ -2421,19 +2514,25 @@ app.post("/api/polls/:matchId/vote", (req, res) => {
 // --- ADMIN PANEL API ROUTES ---
 app.post("/api/admin/login", (req, res) => {
   const { email, password } = req.body || {};
-  if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
-    logAdminAction("System Auth", `Successful admin login for ${email}`, "SUCCESS");
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanPass = String(password || "");
+  if (
+    cleanEmail &&
+    timingSafeEqualStrings(cleanEmail, ADMIN_EMAIL.toLowerCase()) &&
+    timingSafeEqualStrings(cleanPass, ADMIN_PASSWORD)
+  ) {
+    logAdminAction("System Auth", `Successful admin login for ${cleanEmail}`, "SUCCESS");
     return res.json({
       success: true,
       token: ADMIN_SESSION_TOKEN,
-      user: { email, role: "Administrator", name: "Adedolapo Sims" },
+      user: { email: cleanEmail, role: "Administrator", name: "Adedolapo Sims" },
     });
   }
-  logAdminAction("System Auth", `Failed admin login attempt: ${email || "unspecified"}`, "FAILED");
+  logAdminAction("System Auth", `Failed admin login attempt: ${cleanEmail || "unspecified"}`, "FAILED");
   res.status(401).json({ error: "Invalid secured administrator email or password." });
 });
 
-app.get("/api/admin/metrics", (_req, res) => {
+app.get("/api/admin/metrics", requireAdminAuth, (_req, res) => {
   const randomShift = () => Math.floor(Math.random() * 80) - 40;
   const activeSessions = 5420 + randomShift();
   const streamConcurrency = 3840 + randomShift();
@@ -2449,9 +2548,9 @@ app.get("/api/admin/metrics", (_req, res) => {
   });
 });
 
-app.get("/api/admin/users", (_req, res) => res.json(serverUsersList));
+app.get("/api/admin/users", requireAdminAuth, (_req, res) => res.json(serverUsersList));
 
-app.post("/api/admin/users/:id/update", (req, res) => {
+app.post("/api/admin/users/:id/update", requireAdminAuth, (req, res) => {
   const { plan, status } = req.body || {};
   const user = serverUsersList.find((u) => u.id === req.params.id);
   if (!user) return res.status(404).json({ error: "User sub-account not found" });
@@ -2466,7 +2565,7 @@ app.post("/api/admin/users/:id/update", (req, res) => {
   res.json({ success: true, user, users: serverUsersList });
 });
 
-app.post("/api/admin/users/bulk-update", (req, res) => {
+app.post("/api/admin/users/bulk-update", requireAdminAuth, (req, res) => {
   const { userIds, plan, status } = req.body || {};
   if (!Array.isArray(userIds) || userIds.length === 0) {
     return res.status(400).json({ error: "No user IDs provided for bulk operation." });
@@ -2488,7 +2587,7 @@ app.post("/api/admin/users/bulk-update", (req, res) => {
   res.json({ success: true, updatedCount, users: serverUsersList });
 });
 
-app.post("/api/admin/broadcast", (req, res) => {
+app.post("/api/admin/broadcast", requireAdminAuth, (req, res) => {
   const { title, message, type, topic } = req.body || {};
   activeBroadcastAlert = {
     id: "alert-" + Date.now(),
@@ -2501,16 +2600,16 @@ app.post("/api/admin/broadcast", (req, res) => {
   res.json({ success: true, alert: activeBroadcastAlert });
 });
 
-app.post("/api/admin/broadcast/dismiss", (_req, res) => {
+app.post("/api/admin/broadcast/dismiss", requireAdminAuth, (_req, res) => {
   activeBroadcastAlert = null;
   logAdminAction("Administrator", "Dismissed central broadcast alert", "SUCCESS");
   res.json({ success: true });
 });
 
 app.get("/api/broadcast/active", (_req, res) => res.json({ alert: activeBroadcastAlert }));
-app.get("/api/admin/audit-logs", (_req, res) => res.json(adminAuditLogs));
+app.get("/api/admin/audit-logs", requireAdminAuth, (_req, res) => res.json(adminAuditLogs));
 
-app.get("/api/admin/services-health", (_req, res) => {
+app.get("/api/admin/services-health", requireAdminAuth, (_req, res) => {
   const scoreBase = 90;
   const ftbActive = Boolean(serverApiConfig.apiFootballKey);
   const muxActive = Boolean(serverApiConfig.muxKey);
@@ -2537,7 +2636,7 @@ app.get("/api/admin/config", requireAdminAuth, (_req, res) => {
   res.json({ masked, geminiConfigured: Boolean(ai) });
 });
 
-app.post("/api/admin/config", (req, res) => {
+app.post("/api/admin/config", requireAdminAuth, (req, res) => {
   const body = req.body || {};
   const allowedKeys = [
     "apiFootballKey",
@@ -2557,7 +2656,7 @@ app.post("/api/admin/config", (req, res) => {
   res.json({ success: true, message: "API Configuration saved successfully!", config: serverApiConfig });
 });
 
-app.post("/api/admin/test-connection", (req, res) => {
+app.post("/api/admin/test-connection", requireAdminAuth, (req, res) => {
   const { provider, key } = req.body || {};
   if (!key || String(key).includes("****")) {
     return res.json({ success: true, status: "ACTIVE", latency: "42ms", details: "Using existing credential parameters. Channel online." });
@@ -2799,7 +2898,7 @@ app.get("/api/external/features", async (req, res) => {
       id: "feat-1",
       title: provider === "espn" ? "ESPN Champions League Analytics Board" : "RapidAPI Champions League Analytics Board",
       description: "Live tactical setups, expected goals telemetry, and matchday updates.",
-      thumbnail: "https://images.unsplash.com/photo-1540747737956-378724044432?w=600&h=400&fit=crop&q=80",
+      thumbnail: "",
       url: "https://www.espn.com/soccer",
       category: "Live Telemetry",
     },
@@ -3130,22 +3229,48 @@ async function startServer() {
     console.log("Serving static production assets from /dist.");
   }
 
-  const server = app.listen(PORT, HOST, () => {
-    console.log(`AdSLiveTv listening on http://${HOST}:${PORT}`);
+  let activeHost = HOST;
+  let retriedFallbackHost = false;
+  const server = app.listen(PORT, activeHost, () => {
+    console.log(`AdSLiveTv listening on http://${activeHost}:${PORT}`);
   });
 
-  attachMultiplayerWebSocket(server);
-  attachCasinoWebSocket(server);
-  attachVirtualSportsWebSocket(server);
+  const mpWss = attachMultiplayerWebSocket(server);
+  const casinoWss = attachCasinoWebSocket(server);
+  const virtualWss = attachVirtualSportsWebSocket(server);
+
+  server.on("upgrade", (req, socket) => {
+    const url = req.url || "";
+    if (
+      url.startsWith("/ws/adsgamon-") &&
+      !url.startsWith("/ws/adsgamon-multiplayer") &&
+      !url.startsWith("/ws/adsgamon-casino") &&
+      !url.startsWith("/ws/adsgamon-virtuals")
+    ) {
+      socket.destroy();
+    }
+  });
 
   server.on("error", (err) => {
-    console.error(`Failed to bind server on ${HOST}:${PORT}:`, err.message);
+    if (err.code === "EADDRNOTAVAIL" && activeHost !== "0.0.0.0" && !retriedFallbackHost) {
+      retriedFallbackHost = true;
+      console.warn(
+        `[Server] Failed to bind ${activeHost}:${PORT} (${err.code}); retrying on 0.0.0.0:${PORT}...`
+      );
+      activeHost = "0.0.0.0";
+      server.listen(PORT, activeHost);
+      return;
+    }
+    console.error(`Failed to bind server on ${activeHost}:${PORT}:`, err.message);
     process.exit(1);
   });
 
   const shutdown = (signal) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
     clearInterval(tickerInterval);
+    try { mpWss?.close(); } catch { /* ignore */ }
+    try { casinoWss?.close(); } catch { /* ignore */ }
+    try { virtualWss?.close(); } catch { /* ignore */ }
     server.close(() => process.exit(0));
   };
 

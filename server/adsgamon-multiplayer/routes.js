@@ -3,10 +3,13 @@ import crypto from "crypto";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
+  extractBearerOrAdminToken,
   getWallet,
+  isAuthorizedAdminToken,
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveVerifiedActorUser,
 } from "../adsgamon/store.js";
 import {
   MP_ROOM_MODES,
@@ -44,15 +47,8 @@ function sha256(val) {
   return crypto.createHash("sha256").update(String(val)).digest("hex");
 }
 
-function resolveUserFromReq(req) {
-  const authHeader = req.headers.authorization || "";
-  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (bearer && adsgamonStore.authSessions?.[bearer]) {
-    const uid = adsgamonStore.authSessions[bearer];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-  return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+function resolveUserFromReq(req, res = null) {
+  return resolveVerifiedActorUser(req, res);
 }
 
 export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
@@ -61,13 +57,12 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   seedInitialMultiplayerTables();
 
   function requireAdmin(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : String(req.headers["x-admin-token"] || "").trim();
-    if (!token || token !== adminSessionToken) {
+    const token = extractBearerOrAdminToken(req);
+    const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
+    if (!authorized) {
       return res.status(401).json({ error: "Multiplayer Administrator authorization required." });
     }
+    req.adminActor = authorized.actor;
     next();
   }
 
@@ -94,7 +89,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   // 1. PLAYER LOBBY & BOOTSTRAP
   // ------------------------------------------------------------------
   router.get("/bootstrap", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
     const ctrl = getMpPlayerControl(user.id);
 
@@ -130,7 +126,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   // 2. CREATE, JOIN, START, CHAT & LEAVE MULTIPLAYER TABLES
   // ------------------------------------------------------------------
   router.post("/tables/create", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const {
       gameType = "LUDO",
       title,
@@ -232,7 +229,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   });
 
   router.post("/tables/:tableId/join", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Multiplayer table not found." });
     if (table.status !== "WAITING") {
@@ -298,7 +296,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   });
 
   router.post("/tables/:tableId/start-ai", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Table not found." });
     if (table.status !== "WAITING") {
@@ -317,7 +316,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   // 3. REAL-TIME LUDO GAMEPLAY ACTIONS
   // ------------------------------------------------------------------
   router.post("/tables/:tableId/ludo/roll", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table || table.gameType !== "LUDO") return res.status(404).json({ error: "Ludo table not found." });
     if (table.status !== "IN_PROGRESS" || !table.state) return res.status(400).json({ error: "Match is not active." });
@@ -339,7 +339,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   });
 
   router.post("/tables/:tableId/ludo/move", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table || table.gameType !== "LUDO") return res.status(404).json({ error: "Ludo table not found." });
     if (table.status !== "IN_PROGRESS" || !table.state) return res.status(400).json({ error: "Match is not active." });
@@ -378,7 +379,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   // 4. REAL-TIME NINJA WHOT GAMEPLAY ACTIONS
   // ------------------------------------------------------------------
   router.post("/tables/:tableId/whot/play", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table || table.gameType !== "NINJA_WHOT") {
       return res.status(404).json({ error: "Ninja Whot table not found." });
@@ -416,7 +418,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   });
 
   router.post("/tables/:tableId/whot/draw", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table || table.gameType !== "NINJA_WHOT") {
       return res.status(404).json({ error: "Ninja Whot table not found." });
@@ -447,7 +450,8 @@ export function createAdSGamOnMultiplayerRouter({ adminSessionToken }) {
   // 5. LIVE SPECTATOR / FRONTEND TABLE BETTING
   // ------------------------------------------------------------------
   router.post("/tables/:tableId/spectator-bet", (req, res) => {
-    const user = resolveUserFromReq(req);
+    const user = resolveUserFromReq(req, res);
+    if (!user) return;
     const table = multiplayerStore.tables.find((t) => t.id === req.params.tableId);
     if (!table) return res.status(404).json({ error: "Table not found." });
     if (table.status !== "WAITING" && table.status !== "IN_PROGRESS") {

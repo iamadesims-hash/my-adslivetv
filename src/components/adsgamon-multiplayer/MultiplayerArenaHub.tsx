@@ -157,12 +157,15 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
     loadBootstrap();
   }, [loadBootstrap]);
 
-  // Real-time WebSocket subscription with auto-reconnect
+  // Real-time WebSocket subscription with exponential backoff auto-reconnect & heartbeat
   useEffect(() => {
     let closedByCleanup = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let retryDelayMs = 1500;
 
     const connect = () => {
+      if (closedByCleanup) return;
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       const params = new URLSearchParams();
       if (authToken) params.set("token", authToken);
@@ -172,12 +175,24 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
       wsRef.current = ws;
 
       ws.onopen = () => {
+        retryDelayMs = 1500;
         setWsConnected(true);
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: "PING" }));
+            } catch {
+              // ignore
+            }
+          }
+        }, 25000);
       };
 
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(String(evt.data));
+          if (msg.type === "PONG") return;
           if (msg.type === "CONNECTED" || msg.type === "LOBBY_UPDATE") {
             setPayload((prev) =>
               prev
@@ -211,8 +226,14 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
 
       ws.onclose = () => {
         setWsConnected(false);
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
         if (!closedByCleanup) {
-          reconnectTimer = setTimeout(connect, 2500);
+          const delay = retryDelayMs;
+          retryDelayMs = Math.min(12000, Math.round(retryDelayMs * 1.6));
+          reconnectTimer = setTimeout(connect, delay);
         }
       };
 
@@ -226,11 +247,13 @@ export const MultiplayerArenaHub: React.FC<MultiplayerArenaHubProps> = ({
     return () => {
       closedByCleanup = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (pingTimer) clearInterval(pingTimer);
       try {
         wsRef.current?.close();
       } catch {
         // ignore
       }
+      wsRef.current = null;
     };
   }, [authToken, muted, onWalletUpdated, loadBootstrap]);
 

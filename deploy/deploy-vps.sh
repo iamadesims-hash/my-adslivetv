@@ -27,6 +27,8 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
   rsync -av --delete \
     --exclude 'node_modules' \
     --exclude 'dist' \
+    --exclude '.git' \
+    --exclude '.aistudio' \
     --exclude '.env' \
     --exclude '.env.*' \
     --exclude 'server/adsgamon/data' \
@@ -34,6 +36,7 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adsgamon-multiplayer/data' \
     --exclude 'server/adsgamon-casino/data' \
     --exclude 'server/adsmoviehub/data' \
+    --exclude 'server/vip-governance/data' \
     . "${APP_DIR}/"
 fi
 
@@ -43,6 +46,7 @@ if [ ! -f ".env" ]; then
   cp .env.example .env
   echo "Created ${APP_DIR}/.env from .env.example — fill in your live API keys & admin credentials."
 fi
+chmod 600 "${APP_DIR}/.env" || true
 
 echo "==> [5/7] Clean install & production frontend build..."
 rm -rf dist node_modules/.vite

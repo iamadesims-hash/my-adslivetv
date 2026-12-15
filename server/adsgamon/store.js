@@ -100,6 +100,7 @@ export const adsgamonStore = {
     },
   },
   authSessions: {},
+  authSessionMeta: {},
   wallets: {
     [DEFAULT_USER_ID]: {
       id: "wal_01",
@@ -860,4 +861,105 @@ export function recordWalletTransaction({
   }
   persistNow();
   return { wallet, tx };
+}
+
+export const AUTH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function timingSafeEqualSecret(a, b) {
+  const sA = String(a ?? "");
+  const sB = String(b ?? "");
+  if (!sA || !sB) return false;
+  const hA = crypto.createHash("sha256").update(sA).digest();
+  const hB = crypto.createHash("sha256").update(sB).digest();
+  return crypto.timingSafeEqual(hA, hB);
+}
+
+export function issueAuthSession(userId) {
+  const token = `ads_usr_${crypto.randomBytes(24).toString("hex")}`;
+  adsgamonStore.authSessions = adsgamonStore.authSessions || {};
+  adsgamonStore.authSessionMeta = adsgamonStore.authSessionMeta || {};
+  const now = Date.now();
+  adsgamonStore.authSessions[token] = userId;
+  adsgamonStore.authSessionMeta[token] = {
+    userId,
+    createdAt: now,
+    expiresAt: now + AUTH_SESSION_TTL_MS,
+  };
+  return token;
+}
+
+export function revokeAuthSession(token) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return;
+  if (adsgamonStore.authSessions) delete adsgamonStore.authSessions[cleanToken];
+  if (adsgamonStore.authSessionMeta) delete adsgamonStore.authSessionMeta[cleanToken];
+}
+
+export function resolveAuthSession(token) {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return null;
+  const userId = adsgamonStore.authSessions?.[cleanToken];
+  if (!userId) return null;
+  const meta = adsgamonStore.authSessionMeta?.[cleanToken];
+  if (meta && Number.isFinite(meta.expiresAt) && Date.now() > meta.expiresAt) {
+    revokeAuthSession(cleanToken);
+    persistNow();
+    return null;
+  }
+  const user = adsgamonStore.users?.[userId];
+  if (!user || user.status === "SUSPENDED") return null;
+  return { user, userId, token: cleanToken };
+}
+
+export function extractBearerOrAdminToken(req) {
+  const authHeader = req.headers.authorization || "";
+  if (authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim();
+  }
+  return String(req.headers["x-admin-token"] || "").trim();
+}
+
+export function isAuthorizedAdminToken(token, expectedAdminToken, allowedRoles = ["ADMINISTRATOR", "ADMIN"]) {
+  if (!token) return null;
+  if (expectedAdminToken && timingSafeEqualSecret(token, expectedAdminToken)) {
+    return { actor: "MASTER_ADMIN", role: "ADMINISTRATOR", userId: DEFAULT_USER_ID };
+  }
+  const session = resolveAuthSession(token);
+  if (session) {
+    const gRole = String(session.user.governanceRole || session.user.role || "").toUpperCase();
+    if (allowedRoles.includes(gRole)) {
+      return {
+        actor: `${session.user.fullName} (${gRole})`,
+        role: gRole,
+        userId: session.user.id,
+        user: session.user,
+      };
+    }
+  }
+  return null;
+}
+
+export function resolveVerifiedActorUser(req, res = null) {
+  const authHeader = req.headers.authorization || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (bearer) {
+    const session = resolveAuthSession(bearer);
+    if (session) return session.user;
+    // Allow GET bootstrap/read endpoints to degrade cleanly to guest demo if client holds an expired localStorage token,
+    // while rejecting stale tokens on mutating actions so players never unknowingly spend guest demo funds.
+    if (req.method !== "GET") {
+      if (res) {
+        res.status(401).json({ error: "Session expired or invalid. Please sign in again." });
+      }
+      return null;
+    }
+  }
+  const candidateId = String(req.query?.userId || req.body?.userId || "").trim();
+  if (candidateId && candidateId !== DEFAULT_USER_ID && adsgamonStore.users?.[candidateId]) {
+    if (res) {
+      res.status(401).json({ error: "Sign in required to access or transact on another user account." });
+    }
+    return null;
+  }
+  return adsgamonStore.users[DEFAULT_USER_ID];
 }

@@ -7,6 +7,9 @@ import {
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveAuthSession,
+  resolveVerifiedActorUser,
+  timingSafeEqualSecret,
 } from "../adsgamon/store.js";
 import { dispatchSocialAlerts } from "../adsgamon/socialNotifier.js";
 
@@ -97,15 +100,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
     return safe;
   }
 
-  function resolveUser(req) {
-    const authHeader = req.headers.authorization || "";
-    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (bearer && adsgamonStore.authSessions?.[bearer]) {
-      const uid = adsgamonStore.authSessions[bearer];
-      if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-    }
-    const candidateId = String(req.query.userId || req.body?.userId || DEFAULT_USER_ID);
-    return adsgamonStore.users[candidateId] || adsgamonStore.users[DEFAULT_USER_ID];
+  function resolveUser(req, res = null) {
+    return resolveVerifiedActorUser(req, res);
   }
 
   function resolveAuthorizedActor(req, allowedRoles) {
@@ -116,8 +112,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
 
     if (!token) return null;
 
-    // 1. Master server admin token
-    if (token === adminSessionToken) {
+    // 1. Master server admin token (timing-safe)
+    if (adminSessionToken && timingSafeEqualSecret(token, adminSessionToken)) {
       return { userId: DEFAULT_USER_ID, name: "Executive Administrator", role: "ADMINISTRATOR" };
     }
 
@@ -130,11 +126,11 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
     }
 
     // 3. Authenticated user session whose server-verified governanceRole is authorized
-    if (adsgamonStore.authSessions?.[token]) {
-      const uid = adsgamonStore.authSessions[token];
-      const u = adsgamonStore.users[uid];
-      const gRole = String(u?.governanceRole || u?.role || "").toUpperCase();
-      if (u && allowedRoles.includes(gRole)) {
+    const session = resolveAuthSession(token);
+    if (session) {
+      const u = session.user;
+      const gRole = String(u.governanceRole || u.role || "").toUpperCase();
+      if (allowedRoles.includes(gRole)) {
         return { userId: u.id, name: u.fullName, role: gRole };
       }
     }
@@ -222,7 +218,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
   // 1. BOOTSTRAP VIP PLAN GOVERNANCE & ROLE PROGRESSION STATE
   // ------------------------------------------------------------------
   router.get("/bootstrap", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const wallet = getWallet(user.id);
     const gConfig = adsgamonStore.governanceConfig || {};
     const myApps = (adsgamonStore.roleApplications || []).filter((a) => a.userId === user.id);
@@ -244,11 +241,12 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
   // ------------------------------------------------------------------
   router.post("/panel-unlock", (req, res) => {
     const { passcode = "", panelType = "ADMINISTRATOR" } = req.body || {};
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const targetPanel = String(panelType || "ADMINISTRATOR").toUpperCase();
 
-    // Option A: Valid server Administrator passcode
-    if (passcode && passcode === adminPassword) {
+    // Option A: Valid server Administrator passcode (timing-safe)
+    if (passcode && timingSafeEqualSecret(passcode, adminPassword)) {
       const token = `gov_tok_${crypto.randomBytes(20).toString("hex")}`;
       const grantedRole =
         targetPanel === "MANAGER" ? "MANAGER" : targetPanel === "ADMIN" ? "ADMIN" : "ADMINISTRATOR";
@@ -271,9 +269,9 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
     // Option B: Authenticated Bearer session whose server-verified governanceRole qualifies
     const authHeader = req.headers.authorization || "";
     const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (bearer && adsgamonStore.authSessions?.[bearer]) {
-      const uid = adsgamonStore.authSessions[bearer];
-      const authUser = adsgamonStore.users[uid];
+    const session = bearer ? resolveAuthSession(bearer) : null;
+    if (session) {
+      const authUser = session.user;
       const gRole = String(authUser?.governanceRole || authUser?.role || "").toUpperCase();
       const allowed =
         targetPanel === "MANAGER"
@@ -309,7 +307,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
   // 3. ACTIVATE PRO MODE & VIP DEALS ACCESS
   // ------------------------------------------------------------------
   router.post("/pro-mode/activate", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const gConfig = adsgamonStore.governanceConfig || {};
     const fee = Number(gConfig.vipProActivationFeeNgn ?? 5000);
     const alreadyVip =
@@ -367,7 +366,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
   // 4. VIP ROLE APPLICATIONS: ADMIN, AGENT, CREATE AGENCY, ADMINISTRATOR, MANAGER
   // ------------------------------------------------------------------
   router.post("/apply-role", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const {
       targetRole = "AGENT",
       businessName = "",
@@ -399,7 +399,7 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
 
     const hasExecAuth =
       Boolean(resolveAuthorizedActor(req, ["ADMINISTRATOR", "ADMIN"])) ||
-      (Boolean(passcode) && passcode === adminPassword);
+      (Boolean(passcode) && timingSafeEqualSecret(passcode, adminPassword));
 
     // VIP & Pro members automatically provision Agent / Create Agency; Admin/Manager/Administrator require Executive authorization or approval queue
     const autoApproveAgentOrAgency =
@@ -491,7 +491,8 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
   // 5. PRO MODE DIRECT DEAL PUBLISHING INSIDE DEALS & SELLERS
   // ------------------------------------------------------------------
   router.post("/marketplace/publish-pro-deal", (req, res) => {
-    const user = resolveUser(req);
+    const user = resolveUser(req, res);
+    if (!user) return;
     const gConfig = adsgamonStore.governanceConfig || {};
     if (!gConfig.proModeMarketplaceEnabled) {
       return res.status(403).json({ error: "Pro Mode Marketplace publishing is temporarily paused by Administrator." });

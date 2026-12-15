@@ -1136,7 +1136,7 @@
     // Initial config fetching and inputs mapping
     async function fetchAdminConfig() {
       try {
-        const res = await fetch("/api/admin/config");
+        const res = await fetch("/api/admin/config", { headers: getAdminAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
           appendLog("Fetched central system credentials.");
@@ -1375,7 +1375,7 @@
       try {
         const res = await fetch("/api/admin/test-connection", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify({ provider, key: val })
         });
         if (res.ok) {
@@ -1415,7 +1415,7 @@
       try {
         const res = await fetch("/api/admin/config", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify(payload)
         });
         if (res.ok) {
@@ -1440,7 +1440,7 @@
       if (!localStorage.getItem("admin_session_token")) return;
 
       try {
-        const res = await fetch("/api/admin/users");
+        const res = await fetch("/api/admin/users", { headers: getAdminAuthHeaders() });
         if (res.ok) {
           usersList = await res.json();
           renderActiveSubscriptionsTable(usersList);
@@ -1584,7 +1584,7 @@
       try {
         const res = await fetch("/api/admin/users/bulk-update", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify({ userIds, plan, status })
         });
         
@@ -1624,7 +1624,7 @@
       try {
         const res = await fetch(`/api/admin/users/${id}/update`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify({ plan, status })
         });
         if (res.ok) {
@@ -1720,7 +1720,7 @@
       try {
         const res = await fetch(`/api/matches/${selectedMatchId}/goal`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify({ team, player: scorer, detail })
         });
         if (res.ok) {
@@ -1749,7 +1749,8 @@
       
       try {
         const res = await fetch(`/api/matches/${selectedMatchId}/reset`, {
-          method: "POST"
+          method: "POST",
+          headers: getAdminAuthHeaders()
         });
         if (res.ok) {
           appendLog("Reset endpoint complete. Broadcast state restored to original settings.", "success");
@@ -1775,7 +1776,7 @@
       try {
         const res = await fetch("/api/admin/broadcast", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAdminAuthHeaders(),
           body: JSON.stringify({ title, topic, type, message })
         });
         if (res.ok) {
@@ -1821,7 +1822,8 @@
       appendLog("Requesting decommissioning of current active platform banner alerts...");
       try {
         const res = await fetch("/api/admin/broadcast/dismiss", {
-          method: "POST"
+          method: "POST",
+          headers: getAdminAuthHeaders()
         });
         if (res.ok) {
           appendLog("Dismissed active broadcast warning telemetry.", "success");
@@ -1882,7 +1884,7 @@
       if (!localStorage.getItem("admin_session_token")) return;
 
       try {
-        const res = await fetch("/api/admin/metrics");
+        const res = await fetch("/api/admin/metrics", { headers: getAdminAuthHeaders() });
         if (res.ok) {
           const metrics = await res.json();
           
@@ -1908,7 +1910,7 @@
       if (!localStorage.getItem("admin_session_token")) return;
       
       try {
-        const res = await fetch("/api/admin/services-health");
+        const res = await fetch("/api/admin/services-health", { headers: getAdminAuthHeaders() });
         if (res.ok) {
           const data = await res.json();
           renderServicesHealth(data.services);
@@ -1967,7 +1969,7 @@
       if (!localStorage.getItem("admin_session_token")) return;
       
       try {
-        const res = await fetch("/api/admin/audit-logs");
+        const res = await fetch("/api/admin/audit-logs", { headers: getAdminAuthHeaders() });
         if (res.ok) {
           const logs = await res.json();
           renderAuditLogs(logs);

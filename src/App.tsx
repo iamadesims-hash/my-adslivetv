@@ -126,6 +126,23 @@ const DEFAULT_ESPN_MATCH: Match = {
   commentary: [],
 };
 
+const VIEWER_STORAGE_KEY = "adslivetv_viewer_id";
+
+function getOrCreateViewerId(): string {
+  try {
+    const existing = window.localStorage.getItem(VIEWER_STORAGE_KEY);
+    if (existing && existing.trim()) return existing.trim();
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `vw_${crypto.randomUUID()}`
+        : `vw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(VIEWER_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return "vw_session_guest";
+  }
+}
+
 export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: AppProps = {}) {
   // STATE MANAGEMENT
   const [matches, setMatches] = useState<Match[]>([]);
@@ -176,10 +193,23 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
   const [localAuthToken, setLocalAuthToken] = useState<string | null>(null);
   const activeAuthToken = sharedAuthToken !== undefined ? sharedAuthToken : localAuthToken;
+  const activeAuthTokenRef = useRef<string | null>(activeAuthToken);
+  activeAuthTokenRef.current = activeAuthToken;
+  const viewerIdRef = useRef<string>(getOrCreateViewerId());
   const updateAuthToken = (tok: string | null) => {
     setLocalAuthToken(tok);
     if (onAuthTokenChange) onAuthTokenChange(tok);
   };
+  const getViewerHeaders = useCallback((includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "X-Viewer-Id": viewerIdRef.current,
+    };
+    if (includeJson) headers["Content-Type"] = "application/json";
+    if (activeAuthTokenRef.current) {
+      headers.Authorization = `Bearer ${activeAuthTokenRef.current}`;
+    }
+    return headers;
+  }, []);
 
   // Subscription Checkout Simulation State
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
@@ -342,9 +372,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
   const fetchSleepMoodAndReferrals = async () => {
     try {
+      const headers = getViewerHeaders(false);
       const [smRes, refRes] = await Promise.all([
-        fetch("/api/sleepmood/status"),
-        fetch("/api/referrals/my-stats")
+        fetch("/api/sleepmood/status", { headers }),
+        fetch("/api/referrals/my-stats", { headers })
       ]);
       if (smRes.ok) {
         setSleepMood(await smRes.json());
@@ -359,7 +390,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
   const trackStreamView = async () => {
     try {
-      const res = await fetch("/api/sleepmood/track-view", { method: "POST" });
+      const res = await fetch("/api/sleepmood/track-view", {
+        method: "POST",
+        headers: getViewerHeaders(false),
+      });
       if (res.ok) {
         setSleepMood(await res.json());
       }
@@ -376,7 +410,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       if (refParam) {
         fetch("/api/referrals/claim", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getViewerHeaders(true),
           body: JSON.stringify({
             friendName: "Invited Fan",
             upgradedPlan: "Free",
@@ -389,7 +423,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       }
 
       const [userRes, trRes, newsRes, affiliatesRes] = await Promise.allSettled([
-        fetch("/api/user"),
+        fetch("/api/user", { headers: getViewerHeaders(false) }),
         fetch("/api/streams/transponders"),
         fetch("/api/news"),
         fetch("/api/affiliates")
@@ -491,12 +525,11 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         fetchEspnLiveEvents(false);
       }
 
+      const viewerHeaders = getViewerHeaders(false);
       const [alertRes, userRes, smRes, matchesRes] = await Promise.allSettled([
         fetch("/api/broadcast/active"),
-        fetch("/api/user", {
-          headers: activeAuthToken ? { Authorization: `Bearer ${activeAuthToken}` } : undefined,
-        }),
-        fetch("/api/sleepmood/status"),
+        fetch("/api/user", { headers: viewerHeaders }),
+        fetch("/api/sleepmood/status", { headers: viewerHeaders }),
         fetch(matchesUrl)
       ]);
 
@@ -896,8 +929,21 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const handleSummarizeNews = async (articleId: string) => {
     setLoadingSummaryId(articleId);
     try {
-      const res = await fetch(`/api/news/${articleId}/summarize`, {
-        method: "POST"
+      const targetArticle =
+        news.find((n) => n.id === articleId) ||
+        (selectedNews?.id === articleId ? selectedNews : null);
+      const res = await fetch(`/api/news/${encodeURIComponent(articleId)}/summarize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          targetArticle
+            ? {
+                title: targetArticle.title,
+                description: targetArticle.description,
+                content: targetArticle.content,
+              }
+            : {}
+        ),
       });
       if (res.ok) {
         const data = await res.json();
@@ -992,7 +1038,13 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     } catch (err) {
       console.error(err);
     }
-    window.open(url, "_blank");
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // REAL USER LOGIN / REGISTRATION + LOGIN-ONLY KYC POPUP
@@ -1049,7 +1101,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           headers: { Authorization: `Bearer ${activeAuthToken}` },
         });
       }
-      const res = await fetch("/api/user/logout", { method: "POST" });
+      const res = await fetch("/api/user/logout", {
+        method: "POST",
+        headers: getViewerHeaders(false),
+      });
       updateAuthToken(null);
       setKycPopupOpen(false);
       if (res.ok) {
@@ -1097,10 +1152,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     try {
       const res = await fetch("/api/payments/create-checkout", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(activeAuthToken ? { Authorization: `Bearer ${activeAuthToken}` } : {}),
-        },
+        headers: getViewerHeaders(true),
         body: JSON.stringify({
           plan: checkoutPlan,
           paymentMethod,
@@ -1131,7 +1183,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     try {
       const res = await fetch("/api/referrals/claim", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getViewerHeaders(true),
         body: JSON.stringify({
           friendName: refFriendName.trim(),
           upgradedPlan: refFriendPlan
@@ -1511,6 +1563,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                               <img
                                 src={displayMatch.homeLogo}
                                 alt={displayMatch.homeTeam}
+                                referrerPolicy="no-referrer"
                                 className="w-8 h-8 object-contain rounded-full"
                                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                               />
@@ -1524,11 +1577,11 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                         </div>
                         
                         <div className="bg-black/60 px-4 py-1.5 rounded-xl border border-white/10 text-center font-mono">
-                          <span className="text-xl font-bold tracking-wider text-white">
+                          <span className="text-xl font-bold tracking-wider text-white tabular-nums">
                             {displayMatch.homeScore} - {displayMatch.awayScore}
                           </span>
                           {displayMatch.status === MatchStatus.LIVE ? (
-                            <div className="text-[10px] font-bold text-emerald-400 uppercase animate-pulse">
+                            <div className="text-[10px] font-bold text-emerald-400 uppercase animate-pulse tabular-nums">
                               {displayMatch.minute}' MIN
                             </div>
                           ) : (
@@ -1545,6 +1598,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                               <img
                                 src={displayMatch.awayLogo}
                                 alt={displayMatch.awayTeam}
+                                referrerPolicy="no-referrer"
                                 className="w-8 h-8 object-contain rounded-full"
                                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                               />
@@ -2364,7 +2418,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                             {m.homeLogo ? (
                               <img
                                 src={m.homeLogo}
-                                alt=""
+                                alt={m.homeTeam}
+                                referrerPolicy="no-referrer"
                                 className="w-5 h-5 object-contain rounded-full"
                                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                               />
@@ -2374,7 +2429,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                           </div>
                           <span className="font-semibold text-sm">{m.homeTeam}</span>
                         </div>
-                        <span className="font-mono text-base font-bold">{m.homeScore}</span>
+                        <span className="font-mono text-base font-bold tabular-nums">{m.homeScore}</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
@@ -2382,7 +2437,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                             {m.awayLogo ? (
                               <img
                                 src={m.awayLogo}
-                                alt=""
+                                alt={m.awayTeam}
+                                referrerPolicy="no-referrer"
                                 className="w-5 h-5 object-contain rounded-full"
                                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                               />
@@ -2392,7 +2448,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                           </div>
                           <span className="font-semibold text-sm">{m.awayTeam}</span>
                         </div>
-                        <span className="font-mono text-base font-bold">{m.awayScore}</span>
+                        <span className="font-mono text-base font-bold tabular-nums">{m.awayScore}</span>
                       </div>
                     </div>
                   </div>
@@ -2571,11 +2627,24 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                     }`}
                     onClick={() => setSelectedNews(art)}
                   >
-                    <img src={art.image} alt="" className="w-full md:w-44 h-28 object-cover rounded-xl shrink-0" />
+                    {art.image ? (
+                      <img
+                        src={art.image}
+                        alt={art.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                        className="w-full md:w-44 h-28 object-cover rounded-xl shrink-0 bg-slate-900"
+                      />
+                    ) : (
+                      <div className="w-full md:w-44 h-28 rounded-xl shrink-0 bg-gradient-to-br from-[#0F172A] to-[#1E293B] border border-white/10 flex flex-col justify-between p-3">
+                        <span className="text-[10px] font-mono font-bold uppercase text-primary-blue truncate">{art.category}</span>
+                        <span className="text-[11px] font-bold text-slate-300 truncate">{art.source}</span>
+                      </div>
+                    )}
                     <div className="flex-1 space-y-1.5">
                       <div className="flex justify-between items-center text-[10px] font-mono">
-                        <span className="bg-primary-blue/15 text-primary-blue px-2 py-0.5 rounded-full uppercase font-bold">{art.category}</span>
-                        <span className="text-zinc-500">{art.date}</span>
+                        <span className="text-primary-blue uppercase font-bold">{art.category}</span>
+                        <span className="text-zinc-500 tabular-nums">{art.date}</span>
                       </div>
                       <h4 className="font-bold text-sm tracking-wide text-white">{art.title}</h4>
                       <p className="text-xs text-zinc-400 line-clamp-2">{art.description}</p>
@@ -2604,11 +2673,24 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
               <div className="lg:col-span-4 select-none">
                 {selectedNews ? (
                   <div className="bg-brand-dark p-5 rounded-2xl border border-white/5 space-y-4 shadow-xl">
-                    <img src={selectedNews.image} alt="" className="w-full h-44 object-cover rounded-xl" />
+                    {selectedNews.image ? (
+                      <img
+                        src={selectedNews.image}
+                        alt={selectedNews.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                        className="w-full h-44 object-cover rounded-xl bg-slate-900"
+                      />
+                    ) : (
+                      <div className="w-full h-28 rounded-xl bg-gradient-to-br from-[#0F172A] via-[#172554]/50 to-[#020617] border border-white/10 flex flex-col justify-between p-4">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-primary-blue">{selectedNews.category}</span>
+                        <span className="text-xs font-semibold text-slate-300">{selectedNews.source}</span>
+                      </div>
+                    )}
                     <div className="space-y-2">
                       <div className="flex justify-between items-center text-[10px] font-mono text-zinc-400">
                         <span>Source: <b>{selectedNews.source}</b></span>
-                        <span>{selectedNews.date}</span>
+                        <span className="tabular-nums">{selectedNews.date}</span>
                       </div>
                       <h3 className="font-bold text-base tracking-wide text-white font-display">{selectedNews.title}</h3>
                       <p className="text-xs text-zinc-300 leading-relaxed pt-2" style={{ whiteSpace: "pre-line" }}>

@@ -80,6 +80,7 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
   const [selectedQuality, setSelectedQuality] = useState<string>("Auto");
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [failoverStage, setFailoverStage] = useState<0 | 1 | 2>(0);
+  const [streamUnavailable, setStreamUnavailable] = useState<boolean>(false);
   const [resetNonce, setResetNonce] = useState<number>(0);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
@@ -181,6 +182,7 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
 
   useEffect(() => {
     setFailoverStage(0);
+    setStreamUnavailable(false);
     setCurrentTime(0);
     setDuration((currentTitle?.runtimeMinutes || 90) * 60);
     setSelectedQuality("Auto");
@@ -226,6 +228,7 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
       });
     } else {
       video.src = activeMediaUrl;
+      video.load();
       video.addEventListener("loadedmetadata", startPlayback, { once: true });
       startPlayback();
     }
@@ -369,6 +372,7 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
             type="button"
             onClick={() => {
               setFailoverStage(0);
+              setStreamUnavailable(false);
               setResetNonce((n) => n + 1);
             }}
             className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white cursor-pointer"
@@ -470,10 +474,14 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
             autoPlay
             muted={isMuted}
             controls
-            onPlay={() => setIsPlaying(true)}
+            onPlay={() => {
+              setIsPlaying(true);
+              setStreamUnavailable(false);
+            }}
             onPause={() => setIsPlaying(false)}
             onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
             onLoadedMetadata={(e) => {
+              setStreamUnavailable(false);
               if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
                 setDuration(e.currentTarget.duration);
               }
@@ -481,6 +489,8 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
             onError={() => {
               setFailoverStage((prev) => {
                 if (prev === 0 && activeMediaUrl !== SAFE_HLS_STREAM) return 1;
+                if (prev < 2) return 2;
+                setStreamUnavailable(true);
                 return 2;
               });
             }}
@@ -489,6 +499,37 @@ export const MovieDirectStreamPlayer: React.FC<MovieDirectStreamPlayerProps> = (
             }}
             className="w-full h-full object-contain bg-black"
           />
+        )}
+
+        {!showYoutubePlayer && streamUnavailable && (
+          <div className="absolute inset-0 z-10 bg-[#050814]/90 flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <p className="text-sm font-bold text-white">
+              Direct stream source interrupted for {currentTitle.title}
+            </p>
+            <p className="text-xs text-zinc-400 max-w-md">
+              Retry the adaptive stream or advance to the next live release in this channel.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFailoverStage(0);
+                  setStreamUnavailable(false);
+                  setResetNonce((n) => n + 1);
+                }}
+                className="px-3.5 py-2 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs cursor-pointer"
+              >
+                Retry Stream
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAdvance(1)}
+                className="px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs cursor-pointer"
+              >
+                Next Title
+              </button>
+            </div>
+          </div>
         )}
 
         {/* TOP-RIGHT MUTE / FULLSCREEN QUICK ACCESS */}

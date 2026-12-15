@@ -7,6 +7,7 @@ import {
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveAuthSession,
 } from "../adsgamon/store.js";
 import {
   CASINO_GAMES_MAP,
@@ -25,16 +26,12 @@ import {
 
 let casinoWss = null;
 let casinoPumpTimer = null;
+let casinoHeartbeatTimer = null;
 const aiBetCooldown = new Map();
 
 export function resolveCasinoUserFromToken(tokenOrId) {
-  if (tokenOrId && adsgamonStore.authSessions?.[tokenOrId]) {
-    const uid = adsgamonStore.authSessions[tokenOrId];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  if (tokenOrId && adsgamonStore.users[tokenOrId]) {
-    return adsgamonStore.users[tokenOrId];
-  }
+  const session = resolveAuthSession(tokenOrId);
+  if (session?.user) return session.user;
   return adsgamonStore.users[DEFAULT_USER_ID];
 }
 
@@ -128,7 +125,16 @@ export function sanitizeCasinoTableForViewer(table, viewerUserId = DEFAULT_USER_
 }
 
 export function broadcastCasinoLobbyAndRoom(table, eventType = "ROOM_STATE", extra = {}) {
-  if (!casinoWss) return;
+  if (!casinoWss || casinoWss.clients.size === 0) return;
+  let hasOpenClient = false;
+  for (const client of casinoWss.clients) {
+    if (client.readyState === 1) {
+      hasOpenClient = true;
+      break;
+    }
+  }
+  if (!hasOpenClient) return;
+
   const lobbyTables = casinoStore.tables.map(sanitizeCasinoTableSummary);
 
   for (const client of casinoWss.clients) {
@@ -664,11 +670,19 @@ export function attachCasinoWebSocket(httpServer) {
 
     casinoWss.on("connection", (ws, req) => {
       const parsed = new URL(req.url || "/ws/adsgamon-casino", "http://localhost");
-      const token = parsed.searchParams.get("token") || parsed.searchParams.get("userId") || DEFAULT_USER_ID;
+      const token = parsed.searchParams.get("token") || "";
       const user = resolveCasinoUserFromToken(token);
       ws.userId = user.id;
       ws.subscribedLobby = true;
       ws.subscribedTableId = parsed.searchParams.get("tableId") || null;
+      ws.isAlive = true;
+
+      ws.on("pong", () => {
+        ws.isAlive = true;
+      });
+      ws.on("error", () => {
+        // Prevent uncaught socket errors
+      });
 
       ws.send(
         JSON.stringify({
@@ -695,6 +709,10 @@ export function attachCasinoWebSocket(httpServer) {
           const msg = JSON.parse(rawBuf.toString());
           if (msg.type === "SUBSCRIBE_TABLE") {
             ws.subscribedTableId = msg.tableId || null;
+            if (msg.token) {
+              const u = resolveCasinoUserFromToken(msg.token);
+              ws.userId = u?.id || ws.userId;
+            }
             const tbl = casinoStore.tables.find((t) => t.id === ws.subscribedTableId);
             if (tbl) {
               ws.send(
@@ -727,12 +745,48 @@ export function attachCasinoWebSocket(httpServer) {
               if (tbl.chat.length > 40) tbl.chat = tbl.chat.slice(-40);
               broadcastCasinoLobbyAndRoom(tbl, "CHAT_MESSAGE");
             }
+          } else if (msg.type === "PING") {
+            ws.isAlive = true;
+            ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
           }
         } catch {
           // Ignore malformed client WS frames
         }
       });
     });
+
+    casinoWss.on("close", () => {
+      if (casinoHeartbeatTimer) {
+        clearInterval(casinoHeartbeatTimer);
+        casinoHeartbeatTimer = null;
+      }
+      if (casinoPumpTimer) {
+        clearInterval(casinoPumpTimer);
+        casinoPumpTimer = null;
+      }
+    });
+  }
+
+  if (!casinoHeartbeatTimer) {
+    casinoHeartbeatTimer = setInterval(() => {
+      if (!casinoWss) return;
+      for (const client of casinoWss.clients) {
+        if (client.isAlive === false) {
+          try {
+            client.terminate();
+          } catch {
+            // ignore
+          }
+          continue;
+        }
+        client.isAlive = false;
+        try {
+          client.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30000);
   }
 
   if (!casinoPumpTimer) {

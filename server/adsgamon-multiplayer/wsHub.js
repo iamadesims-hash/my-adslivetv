@@ -7,6 +7,7 @@ import {
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveAuthSession,
 } from "../adsgamon/store.js";
 import {
   appendMpAdminLog,
@@ -43,16 +44,12 @@ const AI_PLAYER_NAMES = [
 
 let wssInstance = null;
 let pumpInterval = null;
+let heartbeatInterval = null;
 const aiLastStepAt = new Map();
 
 export function resolveMpUserFromToken(tokenOrId) {
-  if (tokenOrId && adsgamonStore.authSessions?.[tokenOrId]) {
-    const uid = adsgamonStore.authSessions[tokenOrId];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  if (tokenOrId && adsgamonStore.users[tokenOrId]) {
-    return adsgamonStore.users[tokenOrId];
-  }
+  const session = resolveAuthSession(tokenOrId);
+  if (session?.user) return session.user;
   return adsgamonStore.users[DEFAULT_USER_ID];
 }
 
@@ -192,7 +189,16 @@ export function sanitizeTableForViewer(table, viewerUserId = DEFAULT_USER_ID) {
 }
 
 export function broadcastLobbyAndRoom(table) {
-  if (!wssInstance) return;
+  if (!wssInstance || wssInstance.clients.size === 0) return;
+  let hasOpenClient = false;
+  for (const client of wssInstance.clients) {
+    if (client.readyState === 1) {
+      hasOpenClient = true;
+      break;
+    }
+  }
+  if (!hasOpenClient) return;
+
   const payloadSummary = multiplayerStore.tables
     .slice(0, 24)
     .map((t) => sanitizeTableForViewer(t, null));
@@ -625,6 +631,14 @@ export function attachMultiplayerWebSocket(httpServer) {
     const user = resolveMpUserFromToken(tokenParam);
     ws.userId = user?.id || DEFAULT_USER_ID;
     ws.subscribedTableId = urlObj.searchParams.get("tableId") || null;
+    ws.isAlive = true;
+
+    ws.on("pong", () => {
+      ws.isAlive = true;
+    });
+    ws.on("error", () => {
+      // Prevent uncaught socket errors
+    });
 
     ws.send(
       JSON.stringify({
@@ -683,6 +697,7 @@ export function attachMultiplayerWebSocket(httpServer) {
           schedulePersistMultiplayer();
           broadcastLobbyAndRoom(tbl);
         } else if (msg.type === "PING") {
+          ws.isAlive = true;
           ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
         }
       } catch {
@@ -690,6 +705,39 @@ export function attachMultiplayerWebSocket(httpServer) {
       }
     });
   });
+
+  wssInstance.on("close", () => {
+    if (heartbeatInterval) {
+      clearInterval(heartbeatInterval);
+      heartbeatInterval = null;
+    }
+    if (pumpInterval) {
+      clearInterval(pumpInterval);
+      pumpInterval = null;
+    }
+  });
+
+  if (!heartbeatInterval) {
+    heartbeatInterval = setInterval(() => {
+      if (!wssInstance) return;
+      for (const client of wssInstance.clients) {
+        if (client.isAlive === false) {
+          try {
+            client.terminate();
+          } catch {
+            // ignore
+          }
+          continue;
+        }
+        client.isAlive = false;
+        try {
+          client.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30000);
+  }
 
   seedInitialMultiplayerTables();
 

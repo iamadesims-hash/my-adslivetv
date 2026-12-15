@@ -106,10 +106,16 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
         autoSyncedOnceRef.current = true;
         fetch("/api/moviehub/sync", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: apiHeaders(),
           body: JSON.stringify({ force: true }),
         })
-          .then((r) => (r.ok ? fetch(`/api/moviehub/bootstrap${qs}`) : null))
+          .then((r) =>
+            r.ok
+              ? fetch(`/api/moviehub/bootstrap${qs}`, {
+                  headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+                })
+              : null
+          )
           .then((r) => (r && r.ok ? r.json() : null))
           .then((fresh: MovieHubBootstrap | null) => {
             if (fresh) setData(fresh);
@@ -121,7 +127,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [authToken, userId, notify]);
+  }, [apiHeaders, authToken, userId, notify]);
 
   useEffect(() => {
     fetchBootstrap();
@@ -422,6 +428,31 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
     if (res.ok) {
       notify("ok", "Offline package removed from device storage.");
       await fetchBootstrap();
+    }
+  };
+
+  const handleSaveDownloadManifest = async (dl: { id: string; titleName: string }) => {
+    try {
+      const qs = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+      const res = await fetch(`/api/moviehub/download/${dl.id}/manifest${qs}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Unable to export offline package");
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const safeName = dl.titleName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "moviehub_package";
+      const anchor = document.createElement("a");
+      anchor.href = objUrl;
+      anchor.download = `${safeName}.adsmoviehub.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Offline package export failed");
     }
   };
 
@@ -1239,14 +1270,14 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={dlUrl}
-                        download
-                        className="px-3 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap"
+                      <button
+                        type="button"
+                        onClick={() => handleSaveDownloadManifest(dl)}
+                        className="px-3 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Save File
-                      </a>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteDownload(dl.id)}

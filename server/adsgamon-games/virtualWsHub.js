@@ -7,6 +7,7 @@ import {
   persistNow,
   pushNotification,
   recordWalletTransaction,
+  resolveAuthSession,
 } from "../adsgamon/store.js";
 import {
   appendAdminGameLog,
@@ -23,6 +24,7 @@ import {
 
 let virtualWss = null;
 let virtualPumpTimer = null;
+let virtualHeartbeatTimer = null;
 
 function getVirtualPhaseDurations() {
   const vCfg = gamesStore.virtualConfig || {};
@@ -122,13 +124,8 @@ function getTeamPalette(kit, shortCode, fallbackPrimary, fallbackSecondary) {
 }
 
 function resolveUserFromToken(tokenOrId) {
-  if (tokenOrId && adsgamonStore.authSessions?.[tokenOrId]) {
-    const uid = adsgamonStore.authSessions[tokenOrId];
-    if (adsgamonStore.users[uid]) return adsgamonStore.users[uid];
-  }
-  if (tokenOrId && adsgamonStore.users[tokenOrId]) {
-    return adsgamonStore.users[tokenOrId];
-  }
+  const session = resolveAuthSession(tokenOrId);
+  if (session?.user) return session.user;
   return adsgamonStore.users[DEFAULT_USER_ID];
 }
 
@@ -1139,11 +1136,16 @@ function settleCurrentMatchday() {
 }
 
 function broadcastVirtual(payload) {
-  if (!virtualWss) return;
-  const serialized = JSON.stringify(payload);
+  if (!virtualWss || virtualWss.clients.size === 0) return;
+  let serialized = null;
   for (const client of virtualWss.clients) {
     if (client.readyState === 1) {
-      client.send(serialized);
+      if (!serialized) serialized = JSON.stringify(payload);
+      try {
+        client.send(serialized);
+      } catch {
+        // Ignore dead client sockets cleanly
+      }
     }
   }
 }
@@ -1635,9 +1637,17 @@ export function attachVirtualSportsWebSocket(httpServer) {
 
     virtualWss.on("connection", (ws, req) => {
       const parsed = new URL(req.url || "/ws/adsgamon-virtuals", "http://localhost");
-      const token = parsed.searchParams.get("token") || parsed.searchParams.get("userId") || DEFAULT_USER_ID;
+      const token = parsed.searchParams.get("token") || "";
       const user = resolveUserFromToken(token);
       ws.userId = user.id;
+      ws.isAlive = true;
+
+      ws.on("pong", () => {
+        ws.isAlive = true;
+      });
+      ws.on("error", () => {
+        // Prevent uncaught socket errors from crashing the hub
+      });
 
       ws.send(
         JSON.stringify({
@@ -1659,12 +1669,48 @@ export function attachVirtualSportsWebSocket(httpServer) {
                 snapshot: getVirtualLiveArenaSnapshot(ws.userId),
               })
             );
+          } else if (msg.type === "PING") {
+            ws.isAlive = true;
+            ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
           }
         } catch {
           // Ignore malformed WS payloads cleanly
         }
       });
     });
+
+    virtualWss.on("close", () => {
+      if (virtualHeartbeatTimer) {
+        clearInterval(virtualHeartbeatTimer);
+        virtualHeartbeatTimer = null;
+      }
+      if (virtualPumpTimer) {
+        clearInterval(virtualPumpTimer);
+        virtualPumpTimer = null;
+      }
+    });
+  }
+
+  if (!virtualHeartbeatTimer) {
+    virtualHeartbeatTimer = setInterval(() => {
+      if (!virtualWss) return;
+      for (const client of virtualWss.clients) {
+        if (client.isAlive === false) {
+          try {
+            client.terminate();
+          } catch {
+            // ignore
+          }
+          continue;
+        }
+        client.isAlive = false;
+        try {
+          client.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30000);
   }
 
   if (!virtualPumpTimer) {
