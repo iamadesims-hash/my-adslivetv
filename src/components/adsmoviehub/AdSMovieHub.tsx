@@ -20,9 +20,10 @@ import {
   ArrowLeft,
   SlidersHorizontal,
 } from "lucide-react";
-import { MovieHubBootstrap, MovieTitle, MovieTitleType } from "./types";
+import { MovieDirectStreamChannel, MovieHubBootstrap, MovieTitle, MovieTitleType } from "./types";
 import { MovieCinemaPlayer } from "./MovieCinemaPlayer";
-import { CINEMA_POSTER_ASSETS, resolveBackdropSrc, resolvePosterSrc } from "./posterAssets";
+import { MovieDirectStreamPlayer } from "./MovieDirectStreamPlayer";
+import { CINEMA_POSTER_ASSETS, resolvePosterSrc } from "./posterAssets";
 
 interface AdSMovieHubProps {
   authToken?: string | null;
@@ -60,7 +61,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   const [priceFilter, setPriceFilter] = useState<"ALL" | "FREE" | "PREMIUM">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchingExternal, setSearchingExternal] = useState<boolean>(false);
-  const [heroIndex, setHeroIndex] = useState<number>(0);
+  const [activeChannelId, setActiveChannelId] = useState<string>("ALL");
+  const [directStreamTitleId, setDirectStreamTitleId] = useState<string | null>(null);
   const [activePlayerTitle, setActivePlayerTitle] = useState<MovieTitle | null>(null);
   const [playerInitPos, setPlayerInitPos] = useState<number>(0);
   const [playerInitEpId, setPlayerInitEpId] = useState<string | null>(null);
@@ -125,36 +127,36 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
     fetchBootstrap();
   }, [fetchBootstrap]);
 
-  const featuredList = useMemo(() => {
+  const directChannels = useMemo<MovieDirectStreamChannel[]>(() => {
     if (!data) return [];
-    const fullMovieHeroes = data.catalog.filter(
-      (t) =>
-        (t.isFullMovie || t.sourceProvider === "ARCHIVE_ORG" || t.sourceProvider === "YOUTUBE_FULL") &&
-        Boolean(t.backdropUrl || t.posterUrl)
-    );
-    const apiHeroes = data.catalog.filter(
-      (t) =>
-        t.sourceProvider !== "STUDIO_ORIGINAL" &&
-        !t.isFullMovie &&
-        (t.isFeaturedHero || Boolean(t.backdropUrl || t.posterUrl))
-    );
-    const originalHeroes = data.catalog.filter(
-      (t) => t.isFeaturedHero && t.sourceProvider === "STUDIO_ORIGINAL"
-    );
-    const combined = [...fullMovieHeroes.slice(0, 3), ...apiHeroes.slice(0, 3), ...originalHeroes.slice(0, 2)];
-    if (combined.length > 0) return combined;
-    return data.catalog.slice(0, 5);
+    if (Array.isArray(data.directChannels) && data.directChannels.length > 0) {
+      return data.directChannels;
+    }
+    const defs = [
+      { id: "ALL", apiCode: "ALL_LIVE_APIS", name: "All Live Cinema APIs", shortName: "All Channels", description: "Continuous 24/7 Multi-API Cinema Stream", quality: "4K / 1080p" },
+      { id: "ARCHIVE_ORG", apiCode: "ARCHIVE_ORG_FULL_MOVIES", name: "Archive Full Movies", shortName: "Full Movies", description: "Complete feature films streaming end-to-end", quality: "1080p Full Film" },
+      { id: "TMDB", apiCode: "TMDB", name: "TMDB Box Office Live", shortName: "TMDB Premieres", description: "Now playing premieres & series", quality: "4K UHD" },
+      { id: "ITUNES", apiCode: "ITUNES_TOP_CHARTS", name: "iTunes Top Charts", shortName: "iTunes Charts", description: "Apple Top Movies chart releases", quality: "1080p Direct" },
+      { id: "TVMAZE", apiCode: "TVMAZE_LIVE", name: "TVMaze Live TV", shortName: "TVMaze Live", description: "Live airing television broadcasts", quality: "1080p HD" },
+      { id: "OMDB", apiCode: "OMDB", name: "OMDb Verified Cinema", shortName: "OMDb Classics", description: "IMDb-verified cinema classics", quality: "4K / HD" },
+    ];
+    return defs.map((ch) => {
+      const list = data.catalog.filter((t) => {
+        const p = String(t.sourceProvider || "").toUpperCase();
+        if (ch.id === "ALL") return p !== "STUDIO_ORIGINAL";
+        if (ch.id === "ARCHIVE_ORG") return Boolean(t.isFullMovie || p.includes("ARCHIVE_ORG") || p.includes("YOUTUBE_FULL"));
+        return p.includes(ch.id);
+      });
+      const fallback = list.length > 0 ? list : data.catalog.slice(0, 8);
+      return {
+        ...ch,
+        status: list.length > 0 ? "ON AIR" : "STANDBY",
+        count: list.length,
+        titleIds: fallback.slice(0, 18).map((item) => item.id),
+        nowPlayingTitleId: fallback[0]?.id || null,
+      };
+    });
   }, [data]);
-
-  useEffect(() => {
-    if (featuredList.length < 2) return;
-    const t = setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % featuredList.length);
-    }, 7000);
-    return () => clearInterval(t);
-  }, [featuredList.length]);
-
-  const activeHero = featuredList[heroIndex % Math.max(1, featuredList.length)] || null;
 
   const allGenres = useMemo(() => {
     if (!data) return [];
@@ -326,10 +328,49 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   };
 
   const handleOpenPlayer = (title: MovieTitle, posSec = 0, epId: string | null = null) => {
+    setDirectStreamTitleId(title.id);
     setPlayerInitPos(posSec);
     setPlayerInitEpId(epId);
     setActivePlayerTitle(title);
   };
+
+  const handlePlayInDirectStream = useCallback((title: MovieTitle) => {
+    setDirectStreamTitleId(title.id);
+    const prov = String(title.sourceProvider || "").toUpperCase();
+    if (title.isFullMovie || prov.includes("ARCHIVE_ORG") || prov.includes("YOUTUBE_FULL")) {
+      setActiveChannelId("ARCHIVE_ORG");
+    } else if (prov.includes("TVMAZE")) {
+      setActiveChannelId("TVMAZE");
+    } else if (prov.includes("ITUNES")) {
+      setActiveChannelId("ITUNES");
+    } else if (prov.includes("OMDB")) {
+      setActiveChannelId("OMDB");
+    } else if (prov.includes("TMDB")) {
+      setActiveChannelId("TMDB");
+    } else {
+      setActiveChannelId("ALL");
+    }
+    const el = document.getElementById("adsmoviehub-direct-stream");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const handleSelectDirectChannel = useCallback(
+    (channelId: string) => {
+      setActiveChannelId(channelId);
+      const ch = directChannels.find((c) => c.id === channelId);
+      if (ch?.nowPlayingTitleId) {
+        setDirectStreamTitleId(ch.nowPlayingTitleId);
+      }
+      if (channelId === "ALL") {
+        setSourceFilter("ALL");
+      } else if (channelId === "ARCHIVE_ORG") {
+        setSourceFilter("FULL_MOVIES");
+      } else if (channelId === "TMDB" || channelId === "ITUNES" || channelId === "TVMAZE" || channelId === "OMDB") {
+        setSourceFilter(channelId);
+      }
+    },
+    [directChannels]
+  );
 
   const handlePurchase = async (
     titleId: string,
@@ -590,94 +631,21 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
       ============================================================ */}
       {section === "DISCOVER" && (
         <div className="space-y-6">
-          {/* HERO PREMIERE SPOTLIGHT */}
-          {activeHero && (
-            <div className="relative rounded-2xl overflow-hidden border border-yellow-400/30 bg-[#0F172A] min-h-[340px] sm:min-h-[410px] flex items-end">
-              <img
-                src={resolveBackdropSrc(
-                  activeHero.backdropUrl,
-                  activeHero.backdropAsset,
-                  activeHero.posterAsset,
-                  activeHero.posterUrl
-                )}
-                alt={activeHero.title}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = CINEMA_POSTER_ASSETS.orbital;
-                }}
-                className="absolute inset-0 w-full h-full object-cover opacity-55"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0A1128] via-[#0A1128]/70 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0A1128]/95 via-[#0A1128]/55 to-transparent" />
-
-              <div className="relative z-10 p-5 sm:p-8 max-w-2xl space-y-3">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                  <span className="text-yellow-400 uppercase tracking-wider font-black">
-                    {activeHero.sourceProvider === "STUDIO_ORIGINAL"
-                      ? "Featured Premiere"
-                      : `${activeHero.sourceProvider} Live Premiere`}
-                  </span>
-                  <span className="text-slate-500">·</span>
-                  <span className="text-slate-200 tabular-nums">
-                    {activeHero.releaseYear} · {activeHero.genre.slice(0, 2).join(" / ")} · {activeHero.qualityBadge} · IMDb {activeHero.imdbScore.toFixed(1)}
-                  </span>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-                  {activeHero.title}
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-200 line-clamp-2 max-w-xl">
-                  {activeHero.synopsis}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenPlayer(activeHero)}
-                    className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs sm:text-sm flex items-center gap-2 shadow-lg whitespace-nowrap"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    {activeHero.isFullMovie
-                      ? `Watch Full Movie (${activeHero.runtimeMinutes}m)`
-                      : activeHero.unlocked
-                        ? "Stream Now"
-                        : activeHero.priceTier === "VIP_ONLY"
-                          ? `Watch Preview · VIP or Rent ₦${activeHero.effectiveRentNgn.toLocaleString()}`
-                          : `Trailer & Unlock · ₦${activeHero.effectiveRentNgn.toLocaleString()}`}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleToggleWatchlist(activeHero.id)}
-                    className="px-4 py-2.5 rounded-xl bg-[#0F172A]/90 hover:bg-[#1E3A8A] border border-white/20 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    {data.watchlist.includes(activeHero.id) ? (
-                      <BookmarkCheck className="w-4 h-4 text-yellow-400" />
-                    ) : (
-                      <Bookmark className="w-4 h-4 text-yellow-400" />
-                    )}
-                    {data.watchlist.includes(activeHero.id) ? "Saved to My List" : "My List"}
-                  </button>
-
-                  {featuredList.length > 1 && (
-                    <div className="flex items-center gap-1.5 ml-auto">
-                      {featuredList.map((f, idx) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setHeroIndex(idx)}
-                          className={`h-1.5 rounded-full transition-all ${
-                            idx === heroIndex ? "w-6 bg-yellow-400" : "w-2 bg-white/30 hover:bg-white/60"
-                          }`}
-                          aria-label={`Spotlight ${idx + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* FIXED FULL-TIME DIRECT STREAM PLAYER (5-API CINEMA BROADCAST) */}
+          <MovieDirectStreamPlayer
+            catalog={data.catalog}
+            channels={directChannels}
+            activeChannelId={activeChannelId}
+            onSelectChannel={handleSelectDirectChannel}
+            selectedTitleId={directStreamTitleId}
+            onSelectTitle={(title) => setDirectStreamTitleId(title.id)}
+            watchlistIds={data.watchlist}
+            onToggleWatchlist={handleToggleWatchlist}
+            onOpenFullTheater={(title) => handleOpenPlayer(title)}
+            onSaveProgress={handleSaveProgress}
+            onSyncApis={handleSyncRealtime}
+            syncing={syncing}
+          />
 
           {/* CONTINUE WATCHING ROW */}
           {continueWatchingItems.length > 0 && (
@@ -829,8 +797,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                 </button>
               ))}
             </div>
-            <span className="text-[11px] font-mono text-emerald-300">
-              Synced live via APIs · {data.syncStatus.lastProvider}
+            <span className="text-[11px] font-mono text-emerald-300 tabular-nums">
+              Direct Stream Ready · {directChannels.filter((c) => c.id !== "ALL" && c.count > 0).length} Live Channels
             </span>
           </div>
 
@@ -839,12 +807,11 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
             <div className="bg-[#0F172A] border border-yellow-400/25 rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <h2 className="text-sm font-black text-white uppercase tracking-wider">
                     Real-Time Cinema Releases &amp; TV Airing Events ({filteredLiveEvents.length})
                   </h2>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Synced live via APIs · {data.syncStatus.lastProvider}
+                    Click any live release to stream immediately in AdSMovieHub Direct Stream.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -879,9 +846,9 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                     <button
                       key={evt.id}
                       type="button"
-                      onClick={() => matched && handleOpenPlayer(matched)}
+                      onClick={() => matched && handlePlayInDirectStream(matched)}
                       disabled={!matched}
-                      className="w-64 shrink-0 bg-[#0A1128] hover:bg-[#1E3A8A]/40 border border-white/10 hover:border-yellow-400/60 rounded-xl p-2.5 flex items-center gap-3 text-left transition-all"
+                      className="w-64 shrink-0 bg-[#0A1128] hover:bg-[#1E3A8A]/40 border border-white/10 hover:border-yellow-400/60 rounded-xl p-2.5 flex items-center gap-3 text-left transition-all cursor-pointer"
                     >
                       <img
                         src={resolvePosterSrc(evt.posterUrl, matched?.posterAsset)}
@@ -940,8 +907,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                           <button
                             key={`shelf-full-${item.id}`}
                             type="button"
-                            onClick={() => handleOpenPlayer(item)}
-                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-emerald-400/25 hover:border-emerald-400 rounded-xl overflow-hidden text-left transition-all group"
+                            onClick={() => handlePlayInDirectStream(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-emerald-400/25 hover:border-emerald-400 rounded-xl overflow-hidden text-left transition-all group cursor-pointer"
                           >
                             <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
                               <img
@@ -998,8 +965,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                           <button
                             key={`shelf-m-${item.id}`}
                             type="button"
-                            onClick={() => handleOpenPlayer(item)}
-                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-yellow-400/60 rounded-xl overflow-hidden text-left transition-all group"
+                            onClick={() => handlePlayInDirectStream(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-yellow-400/60 rounded-xl overflow-hidden text-left transition-all group cursor-pointer"
                           >
                             <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
                               <img
@@ -1056,8 +1023,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                           <button
                             key={`shelf-s-${item.id}`}
                             type="button"
-                            onClick={() => handleOpenPlayer(item)}
-                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-sky-400/60 rounded-xl overflow-hidden text-left transition-all group"
+                            onClick={() => handlePlayInDirectStream(item)}
+                            className="w-40 sm:w-44 shrink-0 bg-[#0F172A] border border-white/10 hover:border-sky-400/60 rounded-xl overflow-hidden text-left transition-all group cursor-pointer"
                           >
                             <div className="relative aspect-[3/4] bg-[#0A1128] overflow-hidden">
                               <img
@@ -1112,8 +1079,8 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => handleOpenPlayer(item)}
-                    className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A1128] text-left"
+                    onClick={() => handlePlayInDirectStream(item)}
+                    className="relative aspect-[3/4] w-full overflow-hidden bg-[#0A1128] text-left cursor-pointer"
                   >
                     <img
                       src={resolvePosterSrc(item.posterUrl, item.posterAsset)}
@@ -1194,9 +1161,9 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenPlayer(item)}
-                          className="px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] whitespace-nowrap"
+                          className="px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-[11px] whitespace-nowrap cursor-pointer"
                         >
-                          {item.isFullMovie ? "Watch Full" : item.unlocked ? "Watch" : "Unlock"}
+                          {item.isFullMovie ? "Theater" : item.unlocked ? "Theater" : "Unlock"}
                         </button>
                       </div>
                     </div>

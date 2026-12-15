@@ -7,7 +7,11 @@ import {
   sanitizeSafeUrl,
   sortCatalogOriginalsFirst,
 } from "./store.js";
-import { searchExternalMoviesAndSeries, syncRealtimeMoviesAndSeries } from "./realtimeSync.js";
+import {
+  buildDirectStreamChannels,
+  searchExternalMoviesAndSeries,
+  syncRealtimeMoviesAndSeries,
+} from "./realtimeSync.js";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
@@ -246,6 +250,7 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
       },
       wallet,
       catalog: serialized,
+      directChannels: buildDirectStreamChannels(serialized),
       liveEvents: movieHubStore.liveEvents || [],
       purchases: userPurchases,
       downloads: userDownloads,
@@ -260,6 +265,25 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
         maxConcurrentStreams: movieHubStore.mediaRiskConfig.maxConcurrentStreams,
         maxDownloadsPerUser: movieHubStore.mediaRiskConfig.maxDownloadsPerUser,
       },
+    });
+  });
+
+  // 1B. FULL-TIME DIRECT STREAM CHANNELS (TMDB + iTunes Top Charts + TVMaze Live + Archive Full Movies + OMDb)
+  router.get("/direct-streams", async (req, res) => {
+    const force = req.query.force === "true";
+    if (force) {
+      await syncRealtimeMoviesAndSeries({ force: true }).catch(() => {});
+    }
+    const user = resolveUser(req);
+    const published = sortCatalogOriginalsFirst(
+      movieHubStore.catalog.filter((t) => t.status === "PUBLISHED")
+    );
+    const serialized = published.map((t) => serializeTitleForUser(t, user, true));
+    const channels = buildDirectStreamChannels(serialized);
+    res.json({
+      provider: movieHubStore.syncStatus.lastProvider,
+      updatedAt: movieHubStore.syncStatus.lastSyncAt || new Date().toISOString(),
+      channels,
     });
   });
 

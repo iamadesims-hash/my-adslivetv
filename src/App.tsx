@@ -49,6 +49,11 @@ import {
   StreamTransponder
 } from "./types";
 import { HlsVideoPlayer } from "./components/HlsVideoPlayer";
+import {
+  EspnLiveEventsBoard,
+  EspnLeagueSummary,
+  EspnLiveEventsCounts,
+} from "./components/EspnLiveEventsBoard";
 import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
 import { VipGovernanceHub } from "./components/vip/VipGovernanceHub";
@@ -74,7 +79,7 @@ const LiveSpectatorCount: React.FC<{ initialCount?: number }> = ({ initialCount 
 
 const DEFAULT_ESPN_TRANSPONDER: StreamTransponder = {
   id: "espn-direct",
-  name: "ESPN Direct Player",
+  name: "ESPN Direct Stream",
   quality: "1080p Low-Latency",
   streamUrl: "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8",
   playbackId: "v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM",
@@ -84,14 +89,15 @@ const DEFAULT_ESPN_TRANSPONDER: StreamTransponder = {
 
 const DEFAULT_ESPN_MATCH: Match = {
   id: "espn-direct-hub",
-  league: "ESPN Direct Live Broadcast",
+  league: "ESPN Direct Stream • Live Hub",
   homeTeam: "ESPN Direct",
   homeLogo: "",
-  awayTeam: "Live Sports Hub",
+  awayTeam: "Live Stream",
   awayLogo: "",
   homeScore: 0,
   awayScore: 0,
   status: MatchStatus.LIVE,
+  statusDetail: "LIVE 24/7",
   minute: 1,
   date: "LIVE NOW",
   time: "24/7",
@@ -226,6 +232,11 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [apiFeatures, setApiFeatures] = useState<any[]>([]);
   const [providersStatus, setProvidersStatus] = useState<Record<string, { active: boolean; mode: string }>>({});
   const [apiLoading, setApiLoading] = useState<boolean>(false);
+  const [espnEvents, setEspnEvents] = useState<Match[]>([]);
+  const [espnCounts, setEspnCounts] = useState<EspnLiveEventsCounts | undefined>(undefined);
+  const [espnLeagues, setEspnLeagues] = useState<EspnLeagueSummary[]>([]);
+  const [espnUpdatedAt, setEspnUpdatedAt] = useState<string>("");
+  const [espnLoading, setEspnLoading] = useState<boolean>(false);
   const selectedApiFeedRef = useRef(selectedApiFeed);
   const liveOnlyFeedRef = useRef(liveOnlyFeed);
   const activeMatchRef = useRef<Match | null>(activeMatch);
@@ -413,6 +424,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       await Promise.allSettled([
         fetchSleepMoodAndReferrals(),
         refreshMatches(false),
+        fetchEspnLiveEvents(false),
         fetch("/api/external/leagues?provider=espn")
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => { if (Array.isArray(d)) setApiLeagues(d); }),
@@ -428,6 +440,31 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     }
   };
 
+  const fetchEspnLiveEvents = useCallback(async (force = false) => {
+    if (force) setEspnLoading(true);
+    try {
+      const res = await fetch(`/api/espn/live-events${force ? "?force=true" : ""}`);
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (Array.isArray(payload.events)) {
+        setEspnEvents(payload.events);
+      }
+      if (payload.counts) {
+        setEspnCounts(payload.counts);
+      }
+      if (Array.isArray(payload.leagues)) {
+        setEspnLeagues(payload.leagues);
+      }
+      if (payload.updatedAt) {
+        setEspnUpdatedAt(payload.updatedAt);
+      }
+    } catch (err) {
+      console.warn("ESPN live events sync skipped:", err);
+    } finally {
+      if (force) setEspnLoading(false);
+    }
+  }, []);
+
   const hydrateMatchDetails = useCallback(async (matchId: string, forceHydrate = false) => {
     if (!matchId) return;
     if (!forceHydrate && hydratedMatchIdsRef.current.has(matchId)) return;
@@ -437,6 +474,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       if (!res.ok) return;
       const detailed: Match = await res.json();
       setMatches((prev) => prev.map((m) => (m.id === detailed.id ? { ...m, ...detailed } : m)));
+      setEspnEvents((prev) => prev.map((m) => (m.id === detailed.id ? { ...m, ...detailed } : m)));
       setActiveMatch((prev) => (prev && prev.id === detailed.id ? { ...prev, ...detailed } : prev));
     } catch (err) {
       console.warn("Match detail hydration skipped:", err);
@@ -448,6 +486,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       const feed = selectedApiFeedRef.current;
       const liveOnly = liveOnlyFeedRef.current;
       const matchesUrl = `/api/external/matches?provider=${feed}&liveOnly=${liveOnly ? "true" : "false"}${force ? "&force=true" : ""}`;
+
+      if (!force) {
+        fetchEspnLiveEvents(false);
+      }
 
       const [alertRes, userRes, smRes, matchesRes] = await Promise.allSettled([
         fetch("/api/broadcast/active"),
@@ -635,7 +677,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const handleManualRefetch = async () => {
     setApiLoading(true);
     try {
-      await refreshMatches(true);
+      await Promise.allSettled([refreshMatches(true), fetchEspnLiveEvents(true)]);
       const feed = selectedApiFeedRef.current;
       if (feed !== "local") {
         const [leaguesRes, featuresRes] = await Promise.allSettled([
@@ -1367,29 +1409,32 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
         {/* ---------------- 1. TAB: LIVE STREAMING HUB ---------------- */}
         {activeTab === "stream" && (
+          <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             
-            {/* MATCH LIVE BROADCAST PLAYER SCREEN (ESPN DIRECT PLAYER ALWAYS FIRST & FIXED) */}
+            {/* MATCH LIVE BROADCAST PLAYER SCREEN (ESPN DIRECT STREAM ALWAYS FIRST & FIXED) */}
             <div className="lg:col-span-8 flex flex-col gap-4">
               {(() => {
                 const displayMatch = activeMatch || DEFAULT_ESPN_MATCH;
                 return (
-                  <div className="bg-zinc-950/80 rounded-2xl border border-white/5 overflow-hidden shadow-2xl relative">
-                    {/* PLAYER HEADER STATS BAR Overlay */}
-                    <div className="bg-brand-dark/90 px-4 py-3 flex items-center justify-between border-b border-white/5 text-sm">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${displayMatch.status === MatchStatus.LIVE ? "bg-red-500 animate-ping" : "bg-emerald-400"}`}></span>
-                        <span className={`font-bold text-xs uppercase tracking-wider ${displayMatch.status === MatchStatus.LIVE ? "text-red-400" : "text-emerald-400"}`}>
-                          {displayMatch.status === MatchStatus.LIVE ? "ESPN DIRECT LIVE" : displayMatch.status === MatchStatus.UPCOMING ? "ESPN DIRECT • PRE-MATCH" : "HIGHLIGHTS"}
+                  <div className="bg-zinc-950/90 rounded-2xl border border-white/10 overflow-hidden shadow-2xl relative">
+                    {/* PLAYER HEADER STATS BAR */}
+                    <div className="bg-[#070b17] px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs sm:text-sm">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className={`font-mono font-bold uppercase tracking-wider text-xs ${displayMatch.status === MatchStatus.LIVE ? "text-red-400" : "text-emerald-400"}`}>
+                          {displayMatch.status === MatchStatus.LIVE ? "ESPN DIRECT STREAM · LIVE" : displayMatch.status === MatchStatus.UPCOMING ? "ESPN DIRECT STREAM · PRE-MATCH" : "ESPN DIRECT STREAM · REPLAY"}
                         </span>
-                        <span className="text-white/50">|</span>
-                        <p className="text-xs font-mono bg-zinc-900 px-2 py-0.5 rounded text-zinc-300">
+                        <span className="text-white/25">·</span>
+                        <span className="text-xs font-mono text-zinc-300">
                           {displayMatch.league}
-                        </p>
+                        </span>
                         {displayMatch.broadcastChannels && displayMatch.broadcastChannels.length > 0 && (
-                          <span className="hidden md:inline-block text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 px-2 py-0.5 rounded">
-                            TV: {displayMatch.broadcastChannels.slice(0, 2).join(" / ")}
-                          </span>
+                          <>
+                            <span className="hidden md:inline text-white/25">·</span>
+                            <span className="hidden md:inline text-[11px] font-mono text-blue-300">
+                              TV: {displayMatch.broadcastChannels.slice(0, 2).join(" / ")}
+                            </span>
+                          </>
                         )}
                       </div>
                       <div className="flex items-center gap-2 sm:gap-3 text-xs text-zinc-400">
@@ -1401,15 +1446,15 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                             setIsPlayoutActive(!isPlayoutActive);
                             playSubtleBeep();
                           }}
-                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ${isPlayoutActive ? "bg-secondary-green/20 text-secondary-green border border-secondary-green/30 font-semibold" : "bg-white/5 text-zinc-400 border border-white/10 hover:text-white hover:bg-white/10"}`}
+                          className={`text-[10px] font-mono font-bold px-2.5 py-1 rounded-md border transition-colors cursor-pointer flex items-center gap-1 ${isPlayoutActive ? "bg-secondary-green/15 text-secondary-green border-secondary-green/35" : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"}`}
                           title={isPlayoutActive ? "PiP is active when you navigate away" : "PiP is disabled when you navigate away"}
                         >
-                          📱 {isPlayoutActive ? "PiP: Active" : "PiP: Disabled"}
+                          📱 {isPlayoutActive ? "PiP: Active" : "PiP: Off"}
                         </button>
                       </div>
                     </div>
 
-                    {/* FIXED FIRST DISPLAY: ESPN DIRECT PLAYER */}
+                    {/* FIXED FIRST DISPLAY: ESPN DIRECT STREAM */}
                     <div className="bg-black relative flex flex-col overflow-hidden">
                       {/* Floating Reaction Emojis HUD Display */}
                       <div className="absolute inset-0 pointer-events-none z-20">
@@ -2116,22 +2161,61 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             </div>
 
           </div>
+
+          {/* STRONG ESPN LIVE EVENTS & SCOREBOARD DISPLAY */}
+          <EspnLiveEventsBoard
+            events={espnEvents.length > 0 ? espnEvents : matches.filter((m) => m.dataSource === "ESPN" || m.id.startsWith("espn"))}
+            counts={espnCounts}
+            leagues={espnLeagues}
+            updatedAt={espnUpdatedAt}
+            loading={espnLoading}
+            activeMatchId={activeMatch?.id}
+            subscribedMatchIds={subscribedMatchIds}
+            onSelectEvent={(ev) => {
+              handleSelectMatch(ev);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onToggleSubscribe={handleToggleSubscribe}
+            onRefresh={() => fetchEspnLiveEvents(true)}
+            mode="compact"
+          />
+          </div>
         )}
 
         {/* ---------------- 2. TAB: SCORES & DATA TABLE ---------------- */}
         {activeTab === "scores" && (
           <div className="space-y-6">
-            <div className="bg-brand-dark/40 border border-white/5 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+            {/* STANDARD ESPN LIVE EVENTS BOARD ON SCORES HUB */}
+            <EspnLiveEventsBoard
+              events={espnEvents.length > 0 ? espnEvents : matches.filter((m) => m.dataSource === "ESPN" || m.id.startsWith("espn"))}
+              counts={espnCounts}
+              leagues={espnLeagues}
+              updatedAt={espnUpdatedAt}
+              loading={espnLoading}
+              activeMatchId={activeMatch?.id}
+              subscribedMatchIds={subscribedMatchIds}
+              onSelectEvent={(ev) => {
+                handleSelectMatch(ev);
+                setActiveTab("stream");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onToggleSubscribe={handleToggleSubscribe}
+              onRefresh={() => fetchEspnLiveEvents(true)}
+              mode="full"
+            />
+
+            <div className="bg-brand-dark/40 border border-white/10 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[9px] uppercase font-mono tracking-widest text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded font-extrabold animate-pulse">
-                    Live Feed Active
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono uppercase tracking-wider">
+                  <span className="text-[#10b981] font-bold">
+                    Multi-Provider Live Feed
                   </span>
-                  <span className="text-[9px] uppercase font-mono tracking-widest px-2 py-0.5 rounded font-bold bg-white/5 text-zinc-300">
+                  <span className="text-white/25">·</span>
+                  <span className="text-zinc-300">
                     Source: {activeDataSource}
                   </span>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-bold font-display text-white">AdSLiveTv Live Match Center</h3>
+                <h3 className="text-xl sm:text-2xl font-bold font-display text-white">Unified Broadcast Feeds (ESPN + SportMonks v3 + RapidAPI)</h3>
                 <p className="text-xs text-zinc-400">
                   Real-time live matches, scores, and direct broadcast streams exclusively from ESPN, SportMonks v3, and RapidAPI.
                 </p>

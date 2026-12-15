@@ -18,10 +18,12 @@ import {
   AlertTriangle,
   RefreshCw,
   Clock,
+  Tv,
+  RotateCcw,
 } from "lucide-react";
 import { Match, MatchStatus, StreamTransponder } from "../types";
 
-interface HlsVideoPlayerProps {
+export interface HlsVideoPlayerProps {
   match: Match;
   transponders: StreamTransponder[];
   activeTransponder: StreamTransponder | null;
@@ -101,16 +103,6 @@ const SleepMoodPlayerGuard: React.FC<{
   return null;
 };
 
-const WatchClockBadge: React.FC<{ seconds: number }> = ({ seconds }) => (
-  <span
-    className="hidden md:inline-flex items-center gap-1 bg-white/5 border border-white/10 text-zinc-300 text-[10px] font-mono px-2 py-1 rounded-md"
-    title="Active session playback duration"
-  >
-    <Clock className="w-3 h-3 text-blue-400" />
-    {formatWatchDuration(seconds)}
-  </span>
-);
-
 const SAFE_FALLBACK_HLS = "https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8";
 const SAFE_FALLBACK_MP4 = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
 
@@ -138,6 +130,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
   const [selectedQuality, setSelectedQuality] = useState<QualityOption>("Auto");
   const [failoverStage, setFailoverStage] = useState<0 | 1 | 2>(0);
   const [watchedSeconds, setWatchedSeconds] = useState(0);
+  const [streamResetNonce, setStreamResetNonce] = useState(0);
 
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState<{
@@ -158,6 +151,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
         match.streamUrl ||
         match.playbackId ||
         SAFE_FALLBACK_HLS);
+
   const rawFallbackMp4 = activeTransponder?.fallbackMp4;
   const fallbackMp4 =
     rawFallbackMp4 && !rawFallbackMp4.includes("commondatastorage.googleapis.com")
@@ -205,7 +199,6 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
   const isHlsUrl = activeUrl.toLowerCase().includes(".m3u8");
   const maxAutoResolution = selectedQuality === "Auto" ? undefined : selectedQuality;
 
-  // Reset failover, verification banner, and watch counter when primary stream URL or match changes
   useEffect(() => {
     setFailoverStage(0);
     setValidationResult(null);
@@ -215,6 +208,12 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
   const handleQualityChange = (q: QualityOption) => {
     setSelectedQuality(q);
     onResolutionChange(q === "1080p" || q === "Auto" ? "1080p Ultra HD" : `${q} HD`);
+  };
+
+  const handleResyncStream = () => {
+    setFailoverStage(0);
+    setValidationResult(null);
+    setStreamResetNonce((n) => n + 1);
   };
 
   const handleValidateManifest = async () => {
@@ -234,7 +233,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
     } catch {
       setValidationResult({
         valid: false,
-        message: "Unable to contact stream verification service",
+        message: "Unable to reach stream verification endpoint",
       });
     } finally {
       setValidating(false);
@@ -289,7 +288,6 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
     isVodMode,
   ]);
 
-  // Stabilized HLS source object reference — never re-created on watch clock or spectator re-renders
   const hlsSource = useMemo(
     () => ({
       src: activeUrl,
@@ -319,19 +317,20 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
     [match.id, matchTitle, isVodMode]
   );
 
-  const usingFallback = failoverStage > 0;
   const engineLabel =
     failoverStage === 2
-      ? "Safe MP4 Stream"
+      ? "ESPN Direct Stream · Safe MP4"
       : failoverStage === 1
-        ? "ESPN Direct Backup HLS"
+        ? "ESPN Direct Stream · Backup HLS"
         : muxSource
-          ? "ESPN Direct • Mux"
+          ? "ESPN Direct Stream · Mux"
           : isHlsUrl
-            ? "ESPN Direct • HLS"
-            : "ESPN Direct • HTML5";
+            ? "ESPN Direct Stream · HLS"
+            : "ESPN Direct Stream · HTML5";
 
-  const posterUrl = undefined;
+  const activeChannelName = usingDirectApiFeed
+    ? `${match.dataSource || "ESPN"} Official Video`
+    : activeTransponder?.name || "ESPN Direct Stream";
 
   const skinStyle = useMemo(
     () =>
@@ -350,6 +349,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
       return (
         <>
           <MuxVideo
+            key={`mux-${streamResetNonce}-${muxSource.playbackId}`}
             ref={mediaElRef}
             source={muxSource}
             playsInline
@@ -368,6 +368,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
       return (
         <>
           <HlsJsVideo
+            key={`hls-${streamResetNonce}-${activeUrl}`}
             ref={mediaElRef}
             source={hlsSource}
             playsInline
@@ -384,6 +385,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
     }
     return (
       <Video
+        key={`vid-${streamResetNonce}-${activeUrl}`}
         ref={mediaElRef}
         src={activeUrl}
         playsInline
@@ -398,6 +400,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
   }, [
     muxSource,
     failoverStage,
+    streamResetNonce,
     locked,
     isVodMode,
     handleTimeUpdate,
@@ -422,57 +425,87 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
 
   return (
     <div className="w-full flex flex-col bg-black select-none">
-      {/* TOP BROADCAST TELEMETRY & QUICK CONTROLS BAR */}
-      <div className="bg-[#080d1c] border-b border-white/10 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* ESPN DIRECT STREAM BROADCAST CONSOLE HEADER */}
+      <div className="bg-[#070b17] border-b border-white/10 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono">
           <span
-            className={`text-white text-[10px] font-mono font-bold px-2.5 py-1 rounded-md flex items-center gap-1.5 shadow-lg ${
-              isVodMode ? "bg-indigo-600/90" : "bg-red-600/90"
+            className={`inline-flex items-center gap-1.5 font-bold uppercase tracking-wider ${
+              isVodMode ? "text-indigo-300" : "text-red-400"
             }`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-            {isVodMode ? `REPLAY ${streamResolution}` : `LIVE ${streamResolution}`}
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isVodMode ? "bg-indigo-400" : "bg-red-500 animate-pulse"
+              }`}
+            />
+            {isVodMode ? "REPLAY" : "ON AIR"}
           </span>
-          <span className="bg-black/70 border border-white/10 text-zinc-200 text-[10px] font-mono px-2.5 py-1 rounded-md flex items-center gap-1.5">
-            <Radio className="w-3 h-3 text-emerald-400" />
-            {usingDirectApiFeed
-              ? `${match.dataSource || "ESPN"} Direct Player`
-              : activeTransponder?.name || "ESPN Direct Player"}
+
+          <span className="text-white/20">/</span>
+
+          <span className="inline-flex items-center gap-1.5 font-display font-bold text-white tracking-tight text-xs sm:text-sm">
+            <Tv className="w-3.5 h-3.5 text-red-500 shrink-0" />
+            ESPN Direct Stream
           </span>
+
+          <span className="text-white/20 hidden sm:inline">·</span>
+
+          <span className="text-zinc-400 hidden sm:inline truncate max-w-[240px]">
+            {activeChannelName}
+          </span>
+
+          <span className="text-white/20 hidden md:inline">·</span>
+
           <span
-            className={`text-[10px] font-mono px-2 py-1 rounded-md border ${
-              usingFallback
-                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-                : "bg-blue-500/10 border-blue-500/30 text-blue-300"
+            className={`hidden md:inline tabular-nums ${
+              failoverStage > 0 ? "text-emerald-300" : "text-zinc-400"
             }`}
           >
             {engineLabel}
           </span>
+
+          <span className="text-white/20 hidden lg:inline">·</span>
+
+          <span className="hidden lg:inline text-zinc-400 tabular-nums">
+            {streamResolution}
+          </span>
+
           {(activeTransponder?.signedToken || muxSource?.playback?.token) && (
-            <span
-              className="hidden sm:inline-flex items-center gap-1 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono px-2 py-1 rounded-md"
-              title="Signed playback policy active"
-            >
-              <ShieldCheck className="w-3 h-3" />
-              Signed Stream
-            </span>
+            <>
+              <span className="text-white/20 hidden xl:inline">·</span>
+              <span
+                className="hidden xl:inline-flex items-center gap-1 text-emerald-400"
+                title="HMAC signed stream token active"
+              >
+                <ShieldCheck className="w-3 h-3" />
+                Signed
+              </span>
+            </>
           )}
-          <WatchClockBadge seconds={watchedSeconds} />
+
+          <span className="text-white/20 hidden md:inline">·</span>
+          <span
+            className="hidden md:inline-flex items-center gap-1 text-zinc-300 tabular-nums"
+            title="Active session playback duration"
+          >
+            <Clock className="w-3 h-3 text-blue-400" />
+            {formatWatchDuration(watchedSeconds)}
+          </span>
         </div>
 
+        {/* STREAM CONTROLS */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Resolution Cap Selector (live adaptive switching via Video.js HLS/Mux) */}
           <div
-            className="flex items-center bg-black/70 border border-white/10 rounded-lg p-0.5 text-[10px] font-mono"
+            className="flex items-center bg-black/60 border border-white/10 rounded-lg p-0.5 text-[10px] font-mono tabular-nums"
             role="group"
-            aria-label="Stream quality cap"
+            aria-label="Stream quality selector"
           >
             {(["Auto", "1080p", "720p", "480p"] as const).map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => handleQualityChange(q)}
-                className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
                   selectedQuality === q
                     ? "bg-primary-blue text-white font-bold"
                     : "text-zinc-400 hover:text-white"
@@ -485,11 +518,21 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
 
           <button
             type="button"
+            onClick={handleResyncStream}
+            className="p-1.5 sm:px-2 sm:py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white text-[10px] font-mono transition-colors cursor-pointer flex items-center gap-1"
+            title="Re-sync ESPN Direct Stream"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span className="hidden lg:inline">Re-sync</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleFloatingPip}
-            className={`p-1.5 sm:px-2.5 sm:py-1 rounded-lg border text-[10px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`p-1.5 sm:px-2.5 sm:py-1 rounded-lg border text-[10px] font-mono font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
               isFloatingPipActive
-                ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                : "bg-white/10 border-white/10 text-zinc-200 hover:bg-white/20"
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white"
             }`}
             title="Toggle Floating Mini-Player"
           >
@@ -499,17 +542,17 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
         </div>
       </div>
 
-      {/* VIDEO VIEWPORT (Video.js v10 LiveVideoPlayer / VideoPlayer) */}
+      {/* VIDEO STAGE (Video.js v10 LiveVideoPlayer / VideoPlayer) */}
       <div className="aspect-video w-full relative bg-black overflow-hidden">
         {isVodMode ? (
-          <VideoPlayer title={matchTitle} poster={posterUrl}>
+          <VideoPlayer title={matchTitle}>
             <VideoSkin style={skinStyle}>
               {mediaContent}
               {castExtension}
             </VideoSkin>
           </VideoPlayer>
         ) : (
-          <LiveVideoPlayer title={matchTitle} poster={posterUrl}>
+          <LiveVideoPlayer title={matchTitle}>
             <SleepMoodPlayerGuard locked={locked} mediaRef={mediaElRef} />
             <LiveVideoSkin style={skinStyle}>
               {mediaContent}
@@ -518,25 +561,25 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
           </LiveVideoPlayer>
         )}
 
-        {/* SLEEPMOOD LOCK OVERLAY MODAL */}
+        {/* SLEEPMOOD LOCK OVERLAY */}
         {locked && (
           <div
             id="sleepmood-lock-overlay"
             className="absolute inset-0 bg-[#070b18]/95 backdrop-blur-md flex flex-col items-center justify-center text-center p-5 sm:p-8 z-30"
           >
             <div className="max-w-md space-y-4">
-              <div className="mx-auto w-fit flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold">
+              <div className="mx-auto w-fit flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold tabular-nums">
                 <Lock className="w-3.5 h-3.5" />
-                SleepMood Active ({viewsUsed}/{viewsLimit} Free Views)
+                SleepMood Active · {viewsUsed}/{viewsLimit} Free Views
               </div>
 
               <h3 className="text-lg sm:text-2xl font-black font-display text-white leading-tight">
-                SleepMood Active - Upgrade Account or Unlock via Referrals
+                SleepMood Active — Upgrade Account or Unlock via Referrals
               </h3>
 
               <p className="text-xs text-zinc-300 leading-relaxed">
                 {lockReason ||
-                  "Free account viewing limit reached during active broadcast window. Upgrade to Premium/VIP (with coupon support) or invite friends to unlock uninterrupted streaming."}
+                  "Free account viewing limit reached during peak broadcast hours. Upgrade to Premium or VIP, or invite friends to unlock uninterrupted ESPN Direct Stream access."}
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
@@ -564,18 +607,19 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
         )}
       </div>
 
-      {/* CHANNEL TRANSPONDER SWITCHER & MANIFEST VERIFIER */}
-      <div className="bg-[#080d1c] border-t border-white/10 px-4 py-3 flex flex-col gap-2.5">
+      {/* BROADCAST TRANSPONDER & MANIFEST BAR */}
+      <div className="bg-[#070b17] border-t border-white/10 px-4 py-3 flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400">
-            <span className="font-bold text-white uppercase tracking-wider">📡 Channel Transponders:</span>
-            <span className="text-zinc-500 hidden sm:inline">Switch feeds & verify live .m3u8 manifest</span>
+            <Radio className="w-3.5 h-3.5 text-red-500 shrink-0" />
+            <span className="font-bold text-white uppercase tracking-wider">ESPN Direct Stream Feeds</span>
+            <span className="text-zinc-500 hidden sm:inline">· Select active transponder or official API video</span>
           </div>
 
           <div className="flex items-center gap-2">
             {validationResult && (
               <span
-                className={`text-[10px] font-mono px-2.5 py-1 rounded-lg flex items-center gap-1 border ${
+                className={`text-[10px] font-mono px-2.5 py-1 rounded-md flex items-center gap-1 border ${
                   validationResult.valid
                     ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                     : "bg-rose-500/10 border-rose-500/30 text-rose-300"
@@ -594,23 +638,23 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
               type="button"
               onClick={handleValidateManifest}
               disabled={validating}
-              className="px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-mono font-bold text-blue-300 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+              className="px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-mono font-bold text-blue-300 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3 h-3 ${validating ? "animate-spin" : ""}`} />
-              {validating ? "Verifying .m3u8..." : "Verify .m3u8"}
+              {validating ? "Verifying..." : "Verify Stream"}
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {match.hasDirectApiStream && match.streamUrl && (
             <button
               type="button"
               onClick={() => onUseDirectApiStream?.()}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer ${
                 usingDirectApiFeed
-                  ? "bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-500/25"
-                  : "bg-black/40 text-emerald-300 border-emerald-500/30 hover:border-emerald-400"
+                  ? "bg-emerald-600 text-white border-emerald-500"
+                  : "bg-black/50 text-emerald-300 border-emerald-500/30 hover:border-emerald-400"
               }`}
             >
               <span
@@ -618,7 +662,7 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
                   usingDirectApiFeed ? "bg-white animate-pulse" : "bg-emerald-400"
                 }`}
               />
-              <span>{match.dataSource || "API"} Direct Stream</span>
+              <span>ESPN Direct Stream · API Video</span>
             </button>
           )}
           {transponders.map((t) => {
@@ -628,19 +672,19 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTransponder(t)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer ${
                   isSelected
-                    ? "bg-primary-blue text-white border-primary-blue shadow-md shadow-primary-blue/25"
-                    : "bg-black/40 text-zinc-300 border-white/10 hover:border-white/25 hover:text-white"
+                    ? "bg-primary-blue text-white border-primary-blue"
+                    : "bg-black/50 text-zinc-300 border-white/10 hover:border-white/25 hover:text-white"
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    isSelected ? "bg-emerald-300 animate-pulse" : "bg-zinc-500"
+                    isSelected ? "bg-emerald-300" : "bg-zinc-600"
                   }`}
                 />
                 <span>{t.name}</span>
-                <span className="text-[9px] font-mono opacity-75 uppercase">({t.protocol})</span>
+                <span className="text-[9px] font-mono opacity-75 uppercase">{t.protocol}</span>
               </button>
             );
           })}
@@ -651,3 +695,4 @@ const HlsVideoPlayerInner: React.FC<HlsVideoPlayerProps> = ({
 };
 
 export const HlsVideoPlayer = React.memo(HlsVideoPlayerInner);
+export const EspnDirectStreamPlayer = HlsVideoPlayer;

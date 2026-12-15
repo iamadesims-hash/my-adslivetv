@@ -125,10 +125,12 @@ curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Master Admin          =>
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Administrator Panel   => HTTP %{http_code}\n" http://127.0.0.1/administrator-panel
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Manager Panel         => HTTP %{http_code}\n" http://127.0.0.1/manager-panel
 curl -fsS -o /dev/null -w "ESPN Direct Streams   => HTTP %{http_code}\n" http://127.0.0.1:3000/api/streams/transponders
+curl -fsS -o /dev/null -w "ESPN Live Events      => HTTP %{http_code}\n" http://127.0.0.1:3000/api/espn/live-events
 curl -fsS -o /dev/null -w "AdSGamOn API          => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon/bootstrap
 curl -fsS -o /dev/null -w "VIP Governance API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/vip-governance/bootstrap
 curl -fsS -o /dev/null -w "AdSGamOn Games API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-games/bootstrap
 curl -fsS -o /dev/null -w "Multiplayer API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-multiplayer/bootstrap
 curl -fsS -o /dev/null -w "Casino (36) API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-casino/bootstrap
 curl -fsS -o /dev/null -w "AdSMovieHub API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/moviehub/bootstrap
+curl -fsS -o /dev/null -w "MovieHub DirectStream => HTTP %{http_code}\n" http://127.0.0.1:3000/api/moviehub/direct-streams
 echo "Clean update & upgrade complete on ${SERVER_IP} (app.adslivetv.xyz / adslivetv.xyz). Backup: ${BACKUP_DIR}"

@@ -83,6 +83,12 @@ export interface Match {
   broadcastChannels?: string[];
   espnEventId?: string;
   espnSportPath?: string;
+  espnLeagueSlug?: string;
+  sportCategory?: string;
+  statusDetail?: string;
+  homeRecord?: string;
+  awayRecord?: string;
+  headline?: string;
 }
 
 export interface GroupStandingTeam {

@@ -192,6 +192,19 @@ export interface MediaRiskFlag {
   resolvedAt: string | null;
 }
 
+export interface MovieDirectStreamChannel {
+  id: string;
+  apiCode: string;
+  name: string;
+  shortName: string;
+  description: string;
+  quality: string;
+  status: "ON AIR" | "STANDBY";
+  count: number;
+  titleIds: string[];
+  nowPlayingTitleId: string | null;
+}
+
 export interface MovieHubBootstrap {
   user: {
     id: string;
@@ -207,6 +220,7 @@ export interface MovieHubBootstrap {
     adscoinPoints: number;
   };
   catalog: MovieTitle[];
+  directChannels?: MovieDirectStreamChannel[];
   liveEvents?: MovieLiveApiEvent[];
   purchases: MoviePurchase[];
   downloads: MovieDownload[];
