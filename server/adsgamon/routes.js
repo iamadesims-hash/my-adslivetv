@@ -1162,33 +1162,81 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     res.json({ success: true, pendingAdminApproval: false, verifiedMode, bonusGranted, wallet, tx, paystackDetails });
   });
 
-  router.get("/payments/paystack/banks", async (_req, res) => {
+  async function fetchAllPaystackNigerianBanks() {
+    const collected = [];
+    const seen = new Set();
+    let nextCursor = null;
+    let page = 0;
+
+    while (page < 15) {
+      page += 1;
+      const qs = `country=nigeria&use_cursor=true&perPage=100${
+        nextCursor ? `&next=${encodeURIComponent(nextCursor)}` : ""
+      }`;
+      const json = await paystackApiRequest(`/bank?${qs}`);
+      const rows = Array.isArray(json.data) ? json.data : [];
+      for (const b of rows) {
+        if (!b || !b.name || !b.code || b.active === false) continue;
+        const cleanName = String(b.name).trim();
+        const cleanCode = String(b.code).trim();
+        const dedupeKey = `${cleanCode}::${cleanName.toLowerCase()}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        collected.push({
+          name: cleanName,
+          code: cleanCode,
+          slug: String(b.slug || `${cleanCode}-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
+          type: String(b.type || "nuban"),
+        });
+      }
+      const cursorNext = json.meta?.next ? String(json.meta.next) : "";
+      if (!cursorNext || cursorNext === nextCursor || rows.length === 0) break;
+      nextCursor = cursorNext;
+    }
+
+    if (collected.length === 0) {
+      const fallbackJson = await paystackApiRequest("/bank?country=nigeria&perPage=500");
+      for (const b of Array.isArray(fallbackJson.data) ? fallbackJson.data : []) {
+        if (!b || !b.name || !b.code || b.active === false) continue;
+        const cleanName = String(b.name).trim();
+        const cleanCode = String(b.code).trim();
+        const dedupeKey = `${cleanCode}::${cleanName.toLowerCase()}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        collected.push({
+          name: cleanName,
+          code: cleanCode,
+          slug: String(b.slug || `${cleanCode}-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
+          type: String(b.type || "nuban"),
+        });
+      }
+    }
+
+    collected.sort((a, b) => a.name.localeCompare(b.name));
+    return collected;
+  }
+
+  router.get("/payments/paystack/banks", async (req, res) => {
     const { secretKey } = getPaystackCredentials();
     if (!secretKey) {
       return res.status(400).json({ error: "Paystack secret key is not configured.", banks: [] });
     }
+    const forceRefresh = req.query.force === "true";
     const now = Date.now();
-    if (paystackBanksCache.banks.length > 0 && now - paystackBanksCache.fetchedAt < 15 * 60 * 1000) {
+    if (!forceRefresh && paystackBanksCache.banks.length > 0 && now - paystackBanksCache.fetchedAt < 15 * 60 * 1000) {
       return res.json({
         banks: paystackBanksCache.banks,
+        totalCount: paystackBanksCache.banks.length,
         source: "PAYSTACK_LIVE_CACHE",
         fetchedAt: new Date(paystackBanksCache.fetchedAt).toISOString(),
       });
     }
     try {
-      const json = await paystackApiRequest("/bank?country=nigeria&perPage=100");
-      const banks = (Array.isArray(json.data) ? json.data : [])
-        .filter((b) => b && b.name && b.code && b.active !== false)
-        .map((b) => ({
-          name: String(b.name),
-          code: String(b.code),
-          slug: String(b.slug || ""),
-          type: String(b.type || "nuban"),
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const banks = await fetchAllPaystackNigerianBanks();
       paystackBanksCache = { banks, fetchedAt: now };
       return res.json({
         banks,
+        totalCount: banks.length,
         source: "PAYSTACK_LIVE",
         fetchedAt: new Date(now).toISOString(),
       });
@@ -1196,6 +1244,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(err.statusCode || 502).json({
         error: err?.message || "Failed to fetch Paystack banks.",
         banks: paystackBanksCache.banks,
+        totalCount: paystackBanksCache.banks.length,
       });
     }
   });
@@ -1206,7 +1255,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     if (!/^\d{10}$/.test(accountNumber)) {
       return res.status(400).json({ error: "Account number must be exactly 10 digits." });
     }
-    if (!/^[0-9A-Za-z_-]{2,15}$/.test(bankCode)) {
+    if (!/^[0-9A-Za-z_-]{2,20}$/.test(bankCode)) {
       return res.status(400).json({ error: "Select a valid Nigerian bank." });
     }
     try {
@@ -1218,10 +1267,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         accountNumber: json.data?.account_number || accountNumber,
         accountName: json.data?.account_name || "",
         bankId: json.data?.bank_id ?? null,
+        bankCode,
       });
     } catch (err) {
       return res.status(err.statusCode || 400).json({
-        error: err?.message || "Could not resolve bank account name on Paystack.",
+        error:
+          err?.message ||
+          "Could not resolve account name on Paystack. Verify the 10-digit NUBAN and selected bank.",
       });
     }
   });
@@ -2924,7 +2976,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       paystackApiRequest("/transaction?perPage=15"),
       paystackApiRequest("/transaction/totals"),
       paystackApiRequest("/settlement?perPage=5"),
-      paystackApiRequest("/bank?country=nigeria&perPage=100"),
+      fetchAllPaystackNigerianBanks(),
     ]);
 
     const balances =
@@ -2961,9 +3013,12 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
           }))
         : [];
 
+    if (bankRes.status === "fulfilled" && Array.isArray(bankRes.value) && bankRes.value.length > 0) {
+      paystackBanksCache = { banks: bankRes.value, fetchedAt: Date.now() };
+    }
     const banksCount =
-      bankRes.status === "fulfilled" && Array.isArray(bankRes.value.data)
-        ? bankRes.value.data.length
+      bankRes.status === "fulfilled" && Array.isArray(bankRes.value)
+        ? bankRes.value.length
         : paystackBanksCache.banks.length;
 
     const firstRejected = [balRes, txRes, totRes, setRes, bankRes].find((r) => r.status === "rejected");
