@@ -190,6 +190,7 @@ export const adsgamonStore = {
       reviewedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
     },
   ],
+  depositRequests: [],
   withdrawalRequests: [
     {
       id: "wd_pending_01",
@@ -478,7 +479,7 @@ export const adsgamonStore = {
     cut1MinLegs: 10,
     cut1MinOdds: 1.2,
     autoSuspendOnGoal: true,
-    sandboxMode: true,
+    sandboxMode: false,
     leagueLimits: {
       "Premier League": 25000000,
       "UEFA Champions League": 30000000,

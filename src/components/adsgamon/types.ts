@@ -316,6 +316,30 @@ export interface RiskAlertItem {
   acknowledged: boolean;
 }
 
+export interface DepositRequestItem {
+  id: string;
+  reference: string;
+  accessCode?: string;
+  authorizationUrl?: string;
+  userId: string;
+  userName: string;
+  email: string;
+  amount: number;
+  gateway: string;
+  couponCode?: string;
+  mode?: string;
+  paystackStatus: string;
+  paystackDetails?: PaystackTransactionDetail | null;
+  submittedForApproval: boolean;
+  status: "AWAITING_CHECKOUT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+  credited: boolean;
+  adminNote?: string;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface WithdrawalRequestItem {
   id: string;
   reference: string;
@@ -642,6 +666,7 @@ export interface AdSGamOnBootstrapPayload {
   agent: AgentState;
   riskConfig: RiskConfigState;
   riskAlerts: RiskAlertItem[];
+  depositRequests?: DepositRequestItem[];
   withdrawalRequests: WithdrawalRequestItem[];
   gateways: GatewayMaskedStatus;
   featuredBookingCodes: BookingCodeRecord[];

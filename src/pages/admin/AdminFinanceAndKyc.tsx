@@ -6,10 +6,13 @@ import {
   XCircle,
   Webhook,
   Sliders,
+  CreditCard,
+  RefreshCw,
 } from "lucide-react";
 import {
   AdSGamOnUserProfile,
   AdSGamOnWallet,
+  DepositRequestItem,
   KycSubmission,
   WebhookLogItem,
   WithdrawalRequestItem,
@@ -23,6 +26,7 @@ export interface AdminUserWithWallet extends AdSGamOnUserProfile {
 interface AdminFinanceAndKycProps {
   users: AdminUserWithWallet[];
   kycSubmissions: KycSubmission[];
+  depositRequests: DepositRequestItem[];
   withdrawalRequests: WithdrawalRequestItem[];
   webhookLogs: WebhookLogItem[];
   onAdjustUserBalance: (payload: {
@@ -36,16 +40,25 @@ interface AdminFinanceAndKycProps {
     note?: string;
   }) => Promise<void>;
   onDecideKyc: (id: string, decision: "APPROVE" | "REJECT", adminNote: string) => Promise<void>;
+  onCheckDepositPaystack: (id: string) => Promise<void>;
+  onDecideDeposit: (
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    confirmManualOverride?: boolean
+  ) => Promise<{ ok: boolean; requiresManualOverride?: boolean; error?: string } | void>;
   onDecideWithdrawal: (id: string, decision: "APPROVE" | "REJECT") => Promise<void>;
 }
 
 export const AdminFinanceAndKyc: React.FC<AdminFinanceAndKycProps> = ({
   users,
   kycSubmissions,
+  depositRequests,
   withdrawalRequests,
   webhookLogs,
   onAdjustUserBalance,
   onDecideKyc,
+  onCheckDepositPaystack,
+  onDecideDeposit,
   onDecideWithdrawal,
 }) => {
   const [selectedUserId, setSelectedUserId] = useState(users[0]?.id || "");
@@ -57,6 +70,9 @@ export const AdminFinanceAndKyc: React.FC<AdminFinanceAndKycProps> = ({
   const [kycOverride, setKycOverride] = useState("");
   const [note, setNote] = useState("Admin Free Controller Adjustment");
   const [kycNotes, setKycNotes] = useState<Record<string, string>>({});
+  const [checkingDepId, setCheckingDepId] = useState<string | null>(null);
+  const [decidingDepId, setDecidingDepId] = useState<string | null>(null);
+  const [manualOverrideDepId, setManualOverrideDepId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const activeUser = users.find((u) => u.id === selectedUserId) || users[0];
@@ -300,7 +316,191 @@ export const AdminFinanceAndKyc: React.FC<AdminFinanceAndKycProps> = ({
         </div>
       </div>
 
-      {/* ROW 2: KYC APPROVAL DESK + WITHDRAWAL APPROVALS + GATEWAY WEBHOOK LOGS */}
+      {/* ROW 2: MAIN WALLET FUNDING APPROVAL QUEUE (PAYSTACK CHECKOUT -> ADMIN ACCEPT) */}
+      <div className="bg-[#0F172A] border border-emerald-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs sm:text-sm font-black text-emerald-300 flex items-center gap-2">
+            <CreditCard className="w-4 h-4" />
+            Main Wallet Funding &amp; Paystack Checkout Approval Queue (
+            {depositRequests.filter((d) => d.status === "PENDING_APPROVAL" || d.status === "AWAITING_CHECKOUT").length} active / {depositRequests.length} total)
+          </h3>
+          <span className="text-[11px] text-slate-400">
+            Accepting a funding request verifies Paystack status &amp; credits the player&apos;s Main Wallet (+ eligible bonus).
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[380px] overflow-y-auto">
+          {depositRequests.length === 0 ? (
+            <p className="col-span-full text-xs text-slate-400 py-6 text-center">
+              No Paystack / wallet funding requests submitted yet. Players must initialize Paystack checkout and submit Fund Main Wallet.
+            </p>
+          ) : (
+            depositRequests.map((dep) => {
+              const isActionable = dep.status === "PENDING_APPROVAL" || dep.status === "AWAITING_CHECKOUT";
+              const paidOnPaystack = dep.paystackStatus === "success";
+              return (
+                <div
+                  key={dep.id}
+                  className={`bg-[#0A1128] border rounded-xl p-3.5 text-xs space-y-2 ${
+                    dep.status === "PENDING_APPROVAL"
+                      ? "border-yellow-400/45"
+                      : dep.status === "APPROVED"
+                        ? "border-emerald-500/30"
+                        : "border-white/10"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{dep.userName}</p>
+                      <p className="text-[10px] text-slate-400 truncate">{dep.email}</p>
+                    </div>
+                    <span className="font-mono font-black text-sm text-emerald-400 tabular-nums shrink-0">
+                      {formatNaira(dep.amount)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                    <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold">
+                      {dep.gateway}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold ${
+                        paidOnPaystack
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : "bg-amber-500/20 text-amber-300"
+                      }`}
+                    >
+                      Paystack: {dep.paystackStatus.toUpperCase()}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold ${
+                        dep.status === "APPROVED"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : dep.status === "REJECTED"
+                            ? "bg-red-500/20 text-red-300"
+                            : dep.status === "PENDING_APPROVAL"
+                              ? "bg-yellow-400/20 text-yellow-300"
+                              : "bg-slate-700 text-slate-300"
+                      }`}
+                    >
+                      {dep.status}
+                    </span>
+                    {dep.couponCode && (
+                      <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">
+                        {dep.couponCode}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between gap-2">
+                    <span className="truncate">Ref: {dep.reference}</span>
+                    <span className="shrink-0">{new Date(dep.createdAt).toLocaleTimeString()}</span>
+                  </div>
+
+                  {dep.gateway === "PAYSTACK" && isActionable && (
+                    <button
+                      type="button"
+                      disabled={checkingDepId === dep.id}
+                      onClick={async () => {
+                        setCheckingDepId(dep.id);
+                        try {
+                          await onCheckDepositPaystack(dep.id);
+                        } finally {
+                          setCheckingDepId(null);
+                        }
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/30 text-blue-200 font-bold text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${checkingDepId === dep.id ? "animate-spin" : ""}`} />
+                      {checkingDepId === dep.id ? "Checking Paystack..." : "Verify Live Status on Paystack"}
+                    </button>
+                  )}
+
+                  {isActionable ? (
+                    <div className="space-y-2 pt-1">
+                      {manualOverrideDepId === dep.id && (
+                        <div className="bg-amber-500/15 border border-amber-400/40 rounded-lg p-2 space-y-1.5 text-[11px] text-amber-200">
+                          <p className="font-bold">
+                            Paystack status is &quot;{dep.paystackStatus}&quot; (not yet &quot;success&quot;). Accept &amp; credit anyway?
+                          </p>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={decidingDepId === dep.id}
+                              onClick={async () => {
+                                setDecidingDepId(dep.id);
+                                try {
+                                  await onDecideDeposit(dep.id, "APPROVE", true);
+                                  setManualOverrideDepId(null);
+                                } finally {
+                                  setDecidingDepId(null);
+                                }
+                              }}
+                              className="flex-1 py-1 rounded bg-amber-400 text-[#0A1128] font-black text-[10px]"
+                            >
+                              Confirm Manual Credit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setManualOverrideDepId(null)}
+                              className="px-2.5 py-1 rounded bg-white/10 text-slate-200 font-bold text-[10px]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={decidingDepId === dep.id}
+                          onClick={async () => {
+                            setDecidingDepId(dep.id);
+                            try {
+                              const res = await onDecideDeposit(dep.id, "APPROVE", false);
+                              if (res && res.requiresManualOverride) {
+                                setManualOverrideDepId(dep.id);
+                              }
+                            } finally {
+                              setDecidingDepId(null);
+                            }
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] font-black text-[11px] flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Accept &amp; Credit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={decidingDepId === dep.id}
+                          onClick={async () => {
+                            setDecidingDepId(dep.id);
+                            try {
+                              await onDecideDeposit(dep.id, "REJECT", false);
+                              setManualOverrideDepId(null);
+                            } finally {
+                              setDecidingDepId(null);
+                            }
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 font-bold text-[11px] flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 italic">
+                      {dep.reviewedBy ? `Reviewed by ${dep.reviewedBy}` : dep.adminNote}
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* ROW 3: KYC APPROVAL DESK + WITHDRAWAL APPROVALS + GATEWAY WEBHOOK LOGS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* REAL-LIFE KYC COMPLIANCE DESK */}
         <div className="bg-[#0F172A] border border-white/10 rounded-2xl p-4 space-y-3">

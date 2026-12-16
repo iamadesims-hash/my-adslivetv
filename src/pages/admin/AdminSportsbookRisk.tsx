@@ -131,7 +131,7 @@ export const AdminSportsbookRisk: React.FC<AdminSportsbookRiskProps> = ({
                 riskConfig.sandboxMode ? "bg-yellow-400 text-[#0A1128]" : "bg-emerald-500 text-[#0A1128]"
               }`}
             >
-              {riskConfig.sandboxMode ? "Sandbox" : "Production"}
+              {riskConfig.sandboxMode ? "Sandbox (Test)" : "Real-Life (Production)"}
             </button>
           </div>
           <button

@@ -230,6 +230,38 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     };
   }
 
+  function resolveSafeCallbackBase(req) {
+    const fallbackBase = (process.env.APP_URL || "https://app.adslivetv.xyz").replace(/\/+$/, "");
+    const rawOrigin = String(req.headers.origin || "").trim().replace(/\/+$/, "");
+    let candidate = rawOrigin;
+    if (!candidate && req.headers.referer) {
+      try {
+        const parsedRef = new URL(String(req.headers.referer));
+        candidate = `${parsedRef.protocol}//${parsedRef.host}`;
+      } catch {
+        candidate = "";
+      }
+    }
+    if (candidate) {
+      try {
+        const parsed = new URL(candidate);
+        const host = parsed.hostname.toLowerCase();
+        const isTrustedHost =
+          host === "adslivetv.xyz" ||
+          host.endsWith(".adslivetv.xyz") ||
+          host.endsWith(".run.app") ||
+          host === "localhost" ||
+          host === "127.0.0.1";
+        if ((parsed.protocol === "https:" || host === "localhost" || host === "127.0.0.1") && isTrustedHost) {
+          return `${parsed.protocol}//${parsed.host}`;
+        }
+      } catch {
+        // Fallback safely
+      }
+    }
+    return fallbackBase;
+  }
+
   function requireAdSGamOnAdmin(req, res, next) {
     const token = extractBearerOrAdminToken(req);
     const authorized = isAuthorizedAdminToken(token, adminSessionToken, ["ADMINISTRATOR", "ADMIN"]);
@@ -328,6 +360,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       agent: adsgamonStore.agent,
       riskConfig: adsgamonStore.riskConfig,
       riskAlerts: adsgamonStore.riskAlerts,
+      depositRequests: (adsgamonStore.depositRequests || [])
+        .filter((d) => d.userId === user.id || user.id === DEFAULT_USER_ID)
+        .slice(0, 30),
       withdrawalRequests: adsgamonStore.withdrawalRequests.filter((w) => w.userId === user.id || user.id === DEFAULT_USER_ID),
       gateways: buildMaskedGatewayState(),
       featuredBookingCodes: Object.values(adsgamonStore.bookingCodes).slice(0, 6),
@@ -747,45 +782,170 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     return { wallet, tx, bonusGranted };
   }
 
-  router.post("/wallet/deposit", (req, res) => {
+  router.post("/wallet/deposit", async (req, res) => {
     const reqUser = resolveRequestUser(req, res);
     if (!reqUser) return;
-    const isAdminCaller = Boolean(
-      isAuthorizedAdminToken(extractBearerOrAdminToken(req), adminSessionToken, ["ADMINISTRATOR", "ADMIN"])
-    );
-    if (!adsgamonStore.riskConfig.sandboxMode && !isAdminCaller) {
-      return res.status(403).json({
-        error: "Direct wallet deposit is disabled in Live mode. Complete Paystack or Flutterwave checkout verification.",
-      });
-    }
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
+
     const userId = reqUser.id;
-    const { amount = 0, gateway = "PAYSTACK", couponCode = "" } = req.body || {};
+    const {
+      amount = 0,
+      gateway = "PAYSTACK",
+      couponCode = "",
+      reference = "",
+    } = req.body || {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 100) {
       return res.status(400).json({ error: "Minimum deposit is ₦100." });
     }
 
-    const { wallet, tx, bonusGranted } = applyDepositAndBonus({
-      userId,
-      amount: numAmount,
-      gateway,
-      couponCode,
-    });
+    const cleanGateway = String(gateway || "PAYSTACK").trim().toUpperCase();
+    const cleanCoupon = String(couponCode || "").trim().toUpperCase();
+    const cleanRef = String(reference || "").trim();
+
+    if (adsgamonStore.riskConfig.sandboxMode) {
+      const { wallet, tx, bonusGranted } = applyDepositAndBonus({
+        userId,
+        amount: numAmount,
+        gateway: cleanGateway,
+        couponCode: cleanCoupon,
+      });
+
+      pushNotification({
+        category: "WALLET",
+        title: `Deposit Credited: ₦${numAmount.toLocaleString()}`,
+        message: `${cleanGateway} payment confirmed${bonusGranted > 0 ? ` + ₦${bonusGranted.toLocaleString()} bonus` : ""}.`,
+        severity: "success",
+      });
+      persistNow();
+
+      return res.json({ success: true, pendingAdminApproval: false, bonusGranted, wallet, tx });
+    }
+
+    // Real-Life Mode: Paystack requires Initialize Checkout first, then Admin accepts the funding request
+    const nowIso = new Date().toISOString();
+    let dep = null;
+
+    if (cleanGateway === "PAYSTACK") {
+      if (!cleanRef) {
+        return res.status(400).json({
+          error: "Initialize Paystack Checkout first before submitting Fund Main Wallet for Admin acceptance.",
+          requiresCheckoutInit: true,
+        });
+      }
+      dep = adsgamonStore.depositRequests.find((d) => d.reference === cleanRef);
+      if (!dep) {
+        return res.status(400).json({
+          error: "Paystack checkout reference not found. Click Initialize Paystack Checkout first.",
+          requiresCheckoutInit: true,
+        });
+      }
+      if (dep.userId !== userId) {
+        return res.status(403).json({ error: "You can only submit your own initialized Paystack checkout." });
+      }
+      if (dep.status === "APPROVED" || dep.credited) {
+        return res.status(400).json({ error: "This Paystack funding request has already been accepted and credited." });
+      }
+      if (dep.status === "REJECTED") {
+        return res.status(400).json({ error: "This funding request was rejected by Admin. Initialize a new Paystack checkout." });
+      }
+
+      const { secretKey } = getPaystackCredentials();
+      if (secretKey) {
+        try {
+          const verifyJson = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(cleanRef)}`);
+          const txData = verifyJson?.data;
+          if (txData) {
+            dep.paystackStatus = String(txData.status || dep.paystackStatus || "initialized");
+            dep.paystackDetails = formatPaystackTxDetail(txData);
+            if (txData.status === "success" && Number(txData.amount || 0) > 0) {
+              dep.amount = Number((Number(txData.amount) / 100).toFixed(2));
+            }
+          }
+        } catch {
+          // Checkout may still be initialized awaiting customer payment completion
+        }
+      }
+
+      if (cleanCoupon) dep.couponCode = cleanCoupon;
+      dep.submittedForApproval = true;
+      dep.status = "PENDING_APPROVAL";
+      dep.updatedAt = nowIso;
+    } else {
+      const manualRef =
+        cleanRef || `${cleanGateway.slice(0, 3)}_${Date.now()}_${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const existingDep = adsgamonStore.depositRequests.find((d) => d.reference === manualRef);
+      if (existingDep) {
+        if (existingDep.userId !== userId) {
+          return res.status(403).json({ error: "Reference belongs to another account." });
+        }
+        if (existingDep.status === "APPROVED" || existingDep.credited) {
+          return res.status(400).json({ error: "This funding request was already accepted and credited." });
+        }
+        dep = existingDep;
+        if (cleanCoupon) dep.couponCode = cleanCoupon;
+        dep.submittedForApproval = true;
+        dep.status = "PENDING_APPROVAL";
+        dep.updatedAt = nowIso;
+      } else {
+        dep = {
+          id: `dep_${crypto.randomBytes(4).toString("hex")}`,
+          reference: manualRef,
+          accessCode: "",
+          authorizationUrl: "",
+          userId,
+          userName: reqUser.fullName || "AdSGamOn Player",
+          email: reqUser.email || "player@adsgamon.ng",
+          amount: numAmount,
+          gateway: cleanGateway,
+          couponCode: cleanCoupon,
+          mode: "LIVE",
+          paystackStatus: "manual_transfer",
+          paystackDetails: null,
+          submittedForApproval: true,
+          status: "PENDING_APPROVAL",
+          credited: false,
+          adminNote: "",
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        adsgamonStore.depositRequests.unshift(dep);
+      }
+    }
 
     pushNotification({
       category: "WALLET",
-      title: `Deposit Credited: ₦${numAmount.toLocaleString()}`,
-      message: `${gateway} payment confirmed${bonusGranted > 0 ? ` + ₦${bonusGranted.toLocaleString()} bonus` : ""}.`,
-      severity: "success",
+      title: `Main Wallet Funding Queued: ₦${dep.amount.toLocaleString()}`,
+      message: `${reqUser.fullName || "Player"} submitted ${dep.gateway} ref ${dep.reference} for Admin approval.`,
+      severity: "info",
+      metadata: { depositRequestId: dep.id, reference: dep.reference },
     });
     persistNow();
 
-    res.json({ success: true, bonusGranted, wallet, tx });
+    dispatchSocialAlerts({
+      eventType: "DEPOSIT_APPROVAL_REQUEST",
+      category: "WALLET",
+      title: `Main Wallet Funding Awaiting Admin: ₦${dep.amount.toLocaleString()}`,
+      message: `${dep.userName} initialized ${dep.gateway} checkout (${dep.reference}, Paystack status: ${dep.paystackStatus}). Accept in Admin Finance Desk.`,
+      metadata: { depositId: dep.id, reference: dep.reference, amount: dep.amount, userId },
+    }).catch(() => {});
+
+    return res.json({
+      success: true,
+      pendingAdminApproval: true,
+      depositRequest: dep,
+      paystackDetails: dep.paystackDetails,
+      wallet: getWallet(userId),
+      message: `Main wallet funding (${dep.reference}) queued for Admin acceptance.`,
+    });
   });
 
   router.post("/payments/verify", async (req, res) => {
     const reqUser = resolveRequestUser(req, res);
     if (!reqUser) return;
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
     const userId = reqUser.id;
     const {
       gateway = "PAYSTACK",
@@ -794,7 +954,9 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       couponCode = "",
     } = req.body || {};
 
+    const cleanGateway = String(gateway || "PAYSTACK").trim().toUpperCase();
     const cleanRef = String(reference || "").trim();
+    const cleanCoupon = String(couponCode || "").trim().toUpperCase();
     if (!cleanRef) {
       return res.status(400).json({ error: "Payment reference is required for verification." });
     }
@@ -802,7 +964,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     const isSandboxRef = cleanRef.startsWith("SANDBOX-");
     if (!adsgamonStore.riskConfig.sandboxMode && isSandboxRef) {
       return res.status(400).json({
-        error: "Sandbox payment references are disabled while Live gateway mode is active.",
+        error: "Sandbox payment references are disabled while Real-Life gateway mode is active.",
       });
     }
 
@@ -810,28 +972,38 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     let paystackDetails = null;
 
     const existing = adsgamonStore.transactions.find((t) => t.metadata?.gatewayRef === cleanRef);
-    if (existing) {
-      if (gateway === "PAYSTACK" && secretKey && !isSandboxRef) {
+    const existingDep = adsgamonStore.depositRequests.find((d) => d.reference === cleanRef);
+    if (existingDep && existingDep.userId !== userId) {
+      return res.status(403).json({ error: "You can only verify your own payment reference." });
+    }
+
+    if (existing || (existingDep && existingDep.credited)) {
+      if (cleanGateway === "PAYSTACK" && secretKey && !isSandboxRef) {
         try {
           const dupVerify = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(cleanRef)}`);
           paystackDetails = formatPaystackTxDetail(dupVerify.data);
         } catch {
-          paystackDetails = existing.metadata?.paystackDetails || null;
+          paystackDetails = existing?.metadata?.paystackDetails || existingDep?.paystackDetails || null;
         }
+      } else {
+        paystackDetails = existing?.metadata?.paystackDetails || existingDep?.paystackDetails || null;
       }
       return res.json({
         success: true,
         duplicate: true,
+        pendingAdminApproval: false,
+        verifiedMode: "ADMIN_APPROVED",
+        depositRequest: existingDep || null,
         wallet: getWallet(userId),
-        tx: existing,
+        tx: existing || null,
         paystackDetails,
       });
     }
 
-    let verifiedAmount = Number(amount || 0);
+    let verifiedAmount = Number(amount || existingDep?.amount || 0);
     let verifiedMode = "SANDBOX";
 
-    if (gateway === "PAYSTACK" && secretKey && !isSandboxRef) {
+    if (cleanGateway === "PAYSTACK" && secretKey && !isSandboxRef) {
       try {
         const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(cleanRef)}`, {
           headers: { Authorization: `Bearer ${secretKey}` },
@@ -839,10 +1011,17 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         });
         const verifyJson = await verifyRes.json().catch(() => ({}));
         paystackDetails = formatPaystackTxDetail(verifyJson?.data);
+        if (existingDep && verifyJson?.data) {
+          existingDep.paystackStatus = String(verifyJson.data.status || existingDep.paystackStatus);
+          existingDep.paystackDetails = paystackDetails;
+          existingDep.updatedAt = new Date().toISOString();
+          persistNow();
+        }
         if (!verifyRes.ok || verifyJson?.data?.status !== "success") {
           return res.status(400).json({
             error: verifyJson?.message || `Paystack status: ${verifyJson?.data?.status || "failed"}`,
             paystackDetails,
+            depositRequest: existingDep || null,
           });
         }
         verifiedAmount = Number((verifyJson.data.amount || 0) / 100);
@@ -851,7 +1030,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
         return res.status(502).json({ error: `Paystack verification error: ${err?.message || "timeout"}` });
       }
     } else if (
-      gateway === "FLUTTERWAVE" &&
+      cleanGateway === "FLUTTERWAVE" &&
       adsgamonStore.gatewayConfig.FLUTTERWAVE_SECRET_KEY &&
       !isSandboxRef
     ) {
@@ -874,7 +1053,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       }
     } else if (!adsgamonStore.riskConfig.sandboxMode) {
       return res.status(400).json({
-        error: `${gateway} verification key is not configured for Live mode. Configure ${gateway} secret key in Admin Gateways.`,
+        error: `${cleanGateway} verification key is not configured for Real-Life mode. Configure ${cleanGateway} secret key in Admin Gateways.`,
       });
     }
 
@@ -882,11 +1061,79 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
       return res.status(400).json({ error: "Verified deposit amount must be at least ₦100." });
     }
 
+    if (!adsgamonStore.riskConfig.sandboxMode) {
+      const nowIso = new Date().toISOString();
+      let dep = existingDep;
+      if (!dep) {
+        dep = {
+          id: `dep_${crypto.randomBytes(4).toString("hex")}`,
+          reference: cleanRef,
+          accessCode: "",
+          authorizationUrl: "",
+          userId,
+          userName: reqUser.fullName || "AdSGamOn Player",
+          email: paystackDetails?.customerEmail || reqUser.email || "player@adsgamon.ng",
+          amount: verifiedAmount,
+          gateway: cleanGateway,
+          couponCode: cleanCoupon,
+          mode: verifiedMode,
+          paystackStatus: "success",
+          paystackDetails,
+          submittedForApproval: true,
+          status: "PENDING_APPROVAL",
+          credited: false,
+          adminNote: "",
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        adsgamonStore.depositRequests.unshift(dep);
+      } else {
+        dep.amount = verifiedAmount;
+        dep.paystackStatus = "success";
+        dep.paystackDetails = paystackDetails;
+        if (cleanCoupon) dep.couponCode = cleanCoupon;
+        if (dep.status === "AWAITING_CHECKOUT") {
+          dep.status = "PENDING_APPROVAL";
+          dep.submittedForApproval = true;
+        }
+        dep.updatedAt = nowIso;
+      }
+
+      adsgamonStore.webhookLogs.unshift({
+        id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+        provider: cleanGateway,
+        event: "charge.verify",
+        reference: cleanRef,
+        amount: verifiedAmount,
+        status: "VERIFIED_AWAITING_ADMIN",
+        createdAt: nowIso,
+      });
+
+      pushNotification({
+        category: "WALLET",
+        title: `${cleanGateway} Payment Verified — Awaiting Admin`,
+        message: `₦${verifiedAmount.toLocaleString()} confirmed on ${verifiedMode} (${cleanRef}). Ready for Admin acceptance.`,
+        severity: "info",
+      });
+      persistNow();
+
+      return res.json({
+        success: true,
+        pendingAdminApproval: dep.status !== "APPROVED",
+        verifiedMode,
+        depositRequest: dep,
+        wallet: getWallet(userId),
+        paystackDetails,
+      });
+    }
+
     const { wallet, tx, bonusGranted } = applyDepositAndBonus({
       userId,
       amount: verifiedAmount,
-      gateway,
-      couponCode,
+      gateway: cleanGateway,
+      couponCode: cleanCoupon,
       metadata: {
         gatewayRef: cleanRef,
         verifiedMode,
@@ -896,7 +1143,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
     adsgamonStore.webhookLogs.unshift({
       id: `whk_${crypto.randomBytes(4).toString("hex")}`,
-      provider: gateway,
+      provider: cleanGateway,
       event: "charge.verify",
       reference: cleanRef,
       amount: verifiedAmount,
@@ -906,13 +1153,13 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
 
     pushNotification({
       category: "WALLET",
-      title: `${gateway} Deposit Verified`,
+      title: `${cleanGateway} Deposit Verified`,
       message: `₦${verifiedAmount.toLocaleString()} credited cleanly (${verifiedMode}).`,
       severity: "success",
     });
     persistNow();
 
-    res.json({ success: true, verifiedMode, bonusGranted, wallet, tx, paystackDetails });
+    res.json({ success: true, pendingAdminApproval: false, verifiedMode, bonusGranted, wallet, tx, paystackDetails });
   });
 
   router.get("/payments/paystack/banks", async (_req, res) => {
@@ -982,6 +1229,8 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
   router.post("/payments/paystack/initialize", async (req, res) => {
     const reqUser = resolveRequestUser(req, res);
     if (!reqUser) return;
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
+
     const { amount = 0, email = "", couponCode = "" } = req.body || {};
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 100) {
@@ -990,8 +1239,16 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     const rawEmail = String(email || reqUser.email || "").trim();
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "player@adsgamon.ng";
     const cleanCoupon = String(couponCode || "").trim().toUpperCase();
-    const { publicKey, mode } = getPaystackCredentials();
+    const { secretKey, publicKey, mode } = getPaystackCredentials();
+    if (!secretKey) {
+      return res.status(400).json({
+        error: "PAYSTACK_SECRET_KEY is not configured. Configure your live Paystack key in Admin Gateways.",
+      });
+    }
+
     const reference = `PSK_${Date.now()}_${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const callbackBase = resolveSafeCallbackBase(req);
+    const callbackUrl = `${callbackBase}/adsgamon?paystack_ref=${encodeURIComponent(reference)}`;
 
     try {
       const json = await paystackApiRequest("/transaction/initialize", {
@@ -1001,40 +1258,161 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
           amount: Math.round(numAmount * 100),
           reference,
           currency: "NGN",
+          callback_url: callbackUrl,
+          channels: ["card", "bank", "ussd", "qr", "mobile_money", "bank_transfer"],
           metadata: {
             userId: reqUser.id,
+            userName: reqUser.fullName || "AdSGamOn Player",
             couponCode: cleanCoupon || undefined,
             platform: "AdSLiveTv-AdSGamOn",
           },
         },
       });
       const resData = json.data || {};
+      const finalRef = resData.reference || reference;
+      const nowIso = new Date().toISOString();
+
+      const depReq = {
+        id: `dep_${crypto.randomBytes(4).toString("hex")}`,
+        reference: finalRef,
+        accessCode: resData.access_code || "",
+        authorizationUrl: resData.authorization_url || "",
+        userId: reqUser.id,
+        userName: reqUser.fullName || "AdSGamOn Player",
+        email: validEmail,
+        amount: numAmount,
+        gateway: "PAYSTACK",
+        couponCode: cleanCoupon,
+        mode,
+        paystackStatus: "initialized",
+        paystackDetails: null,
+        submittedForApproval: false,
+        status: "AWAITING_CHECKOUT",
+        credited: false,
+        adminNote: "",
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      adsgamonStore.depositRequests.unshift(depReq);
+      if (adsgamonStore.depositRequests.length > 150) {
+        adsgamonStore.depositRequests = adsgamonStore.depositRequests.slice(0, 150);
+      }
+
       adsgamonStore.webhookLogs.unshift({
         id: `whk_${crypto.randomBytes(4).toString("hex")}`,
         provider: "PAYSTACK",
         event: "charge.initialize",
-        reference: resData.reference || reference,
+        reference: finalRef,
         amount: numAmount,
         status: "INITIALIZED",
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       });
       persistNow();
       return res.json({
         success: true,
-        reference: resData.reference || reference,
+        reference: finalRef,
         accessCode: resData.access_code || "",
         authorizationUrl: resData.authorization_url || "",
+        callbackUrl,
         publicKey,
         amount: numAmount,
         currency: "NGN",
         mode,
         email: validEmail,
+        depositRequest: depReq,
       });
     } catch (err) {
       return res.status(err.statusCode || 502).json({
         error: err?.message || "Failed to initialize Paystack checkout.",
       });
     }
+  });
+
+  router.post("/webhooks/paystack", (req, res) => {
+    const { secretKey } = getPaystackCredentials();
+    const signature = String(req.headers["x-paystack-signature"] || "").trim();
+    if (!secretKey || !req.rawBody || !signature) {
+      return res.status(401).json({ error: "Invalid Paystack webhook signature." });
+    }
+    const expectedSig = crypto
+      .createHmac("sha512", secretKey)
+      .update(req.rawBody)
+      .digest("hex");
+    if (!timingSafeEqualSecret(signature, expectedSig)) {
+      return res.status(401).json({ error: "Paystack webhook signature mismatch." });
+    }
+
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
+    const event = String(req.body?.event || "");
+    const data = req.body?.data || {};
+    const ref = String(data.reference || "").trim();
+    const amountNgn = Number(((data.amount || 0) / 100).toFixed(2));
+    const nowIso = new Date().toISOString();
+
+    adsgamonStore.webhookLogs.unshift({
+      id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+      provider: "PAYSTACK",
+      event: event || "webhook.event",
+      reference: ref || "N/A",
+      amount: amountNgn,
+      status: event === "charge.success" ? "PAID_AWAITING_ADMIN" : String(data.status || "RECEIVED").toUpperCase(),
+      createdAt: nowIso,
+    });
+
+    if (event === "charge.success" && ref) {
+      let dep = adsgamonStore.depositRequests.find((d) => d.reference === ref);
+      const detail = formatPaystackTxDetail(data);
+      if (!dep) {
+        const metaUid = String(data.metadata?.userId || "");
+        const targetUid = adsgamonStore.users[metaUid] ? metaUid : DEFAULT_USER_ID;
+        const targetUser = adsgamonStore.users[targetUid];
+        dep = {
+          id: `dep_${crypto.randomBytes(4).toString("hex")}`,
+          reference: ref,
+          accessCode: "",
+          authorizationUrl: "",
+          userId: targetUid,
+          userName: targetUser?.fullName || "AdSGamOn Player",
+          email: detail?.customerEmail || targetUser?.email || "player@adsgamon.ng",
+          amount: amountNgn,
+          gateway: "PAYSTACK",
+          couponCode: String(data.metadata?.couponCode || "").trim().toUpperCase(),
+          mode: secretKey.startsWith("sk_live_") ? "LIVE" : "TEST",
+          paystackStatus: "success",
+          paystackDetails: detail,
+          submittedForApproval: true,
+          status: "PENDING_APPROVAL",
+          credited: false,
+          adminNote: "",
+          reviewedBy: null,
+          reviewedAt: null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        adsgamonStore.depositRequests.unshift(dep);
+      } else {
+        dep.paystackStatus = "success";
+        dep.paystackDetails = detail;
+        if (amountNgn > 0) dep.amount = amountNgn;
+        if (dep.status === "AWAITING_CHECKOUT") {
+          dep.status = "PENDING_APPROVAL";
+          dep.submittedForApproval = true;
+        }
+        dep.updatedAt = nowIso;
+      }
+
+      pushNotification({
+        category: "WALLET",
+        title: `Paystack Paid: ₦${amountNgn.toLocaleString()} (Ready for Admin)`,
+        message: `Webhook confirmed payment on ref ${ref}. Accept in Admin Finance Desk to credit Main Wallet.`,
+        severity: "success",
+      });
+    }
+
+    persistNow();
+    return res.json({ received: true });
   });
 
   router.post("/wallet/withdraw", async (req, res) => {
@@ -1984,6 +2362,7 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     res.json({
       users: usersWithWallets,
       kycSubmissions: adsgamonStore.kycSubmissions,
+      depositRequests: (adsgamonStore.depositRequests || []).slice(0, 100),
       withdrawalRequests: adsgamonStore.withdrawalRequests,
       agencyRequests: adsgamonStore.agencyRequests,
       sealedDeals: adsgamonStore.sealedDeals,
@@ -2345,6 +2724,181 @@ export function createAdSGamOnRouter({ adminSessionToken, adminPassword }) {
     }).catch(() => {});
 
     res.json({ success: true, withdrawal: wd, wallet: getWallet(wd.userId || DEFAULT_USER_ID) });
+  });
+
+  router.post("/admin/deposits/:id/check-paystack", requireAdSGamOnAdmin, async (req, res) => {
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
+    const dep = adsgamonStore.depositRequests.find((d) => d.id === req.params.id);
+    if (!dep) return res.status(404).json({ error: "Deposit funding request not found." });
+
+    if (dep.gateway !== "PAYSTACK") {
+      return res.json({ success: true, depositRequest: dep, paystackDetails: dep.paystackDetails || null });
+    }
+
+    try {
+      const json = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(dep.reference)}`);
+      const txData = json?.data;
+      if (txData) {
+        dep.paystackStatus = String(txData.status || dep.paystackStatus || "unknown");
+        dep.paystackDetails = formatPaystackTxDetail(txData);
+        if (txData.status === "success" && Number(txData.amount || 0) > 0 && !dep.credited) {
+          dep.amount = Number((Number(txData.amount) / 100).toFixed(2));
+        }
+        dep.updatedAt = new Date().toISOString();
+        persistNow();
+      }
+      return res.json({
+        success: true,
+        depositRequest: dep,
+        paystackDetails: dep.paystackDetails || null,
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err?.message || "Failed to query Paystack status for this reference.",
+        depositRequest: dep,
+      });
+    }
+  });
+
+  router.post("/admin/deposits/:id/decision", requireAdSGamOnAdmin, async (req, res) => {
+    adsgamonStore.depositRequests = adsgamonStore.depositRequests || [];
+    const dep = adsgamonStore.depositRequests.find((d) => d.id === req.params.id);
+    if (!dep) return res.status(404).json({ error: "Main wallet funding request not found." });
+
+    const decision = req.body?.decision === "REJECT" ? "REJECTED" : "APPROVED";
+    const adminNote = String(req.body?.adminNote || "").trim();
+    const confirmManualOverride = Boolean(req.body?.confirmManualOverride);
+
+    if (dep.status === "APPROVED" || dep.credited) {
+      return res.status(400).json({ error: "Funding request already approved and credited." });
+    }
+    if (dep.status === "REJECTED") {
+      return res.status(400).json({ error: "Funding request already rejected." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorLabel =
+      typeof req.adminActor === "string"
+        ? req.adminActor
+        : req.adminActor?.actor || "ADMIN";
+
+    if (decision === "REJECTED") {
+      dep.status = "REJECTED";
+      dep.adminNote = adminNote || "Rejected by Admin";
+      dep.reviewedBy = actorLabel;
+      dep.reviewedAt = nowIso;
+      dep.updatedAt = nowIso;
+
+      pushNotification({
+        category: "WALLET",
+        title: `Main Wallet Funding Rejected: ₦${dep.amount.toLocaleString()}`,
+        message: `${dep.userName} (${dep.reference}) marked REJECTED.`,
+        severity: "warning",
+      });
+      persistNow();
+
+      return res.json({
+        success: true,
+        depositRequest: dep,
+        wallet: getWallet(dep.userId || DEFAULT_USER_ID),
+      });
+    }
+
+    // APPROVE path: verify Paystack live status when in Real-Life mode
+    if (dep.gateway === "PAYSTACK" && !adsgamonStore.riskConfig.sandboxMode) {
+      const { secretKey } = getPaystackCredentials();
+      if (secretKey) {
+        try {
+          const json = await paystackApiRequest(`/transaction/verify/${encodeURIComponent(dep.reference)}`);
+          const txData = json?.data;
+          if (txData) {
+            dep.paystackStatus = String(txData.status || dep.paystackStatus || "unknown");
+            dep.paystackDetails = formatPaystackTxDetail(txData);
+            if (txData.status === "success" && Number(txData.amount || 0) > 0) {
+              dep.amount = Number((Number(txData.amount) / 100).toFixed(2));
+            }
+            dep.updatedAt = nowIso;
+            persistNow();
+          }
+        } catch (err) {
+          dep.paystackStatus = dep.paystackStatus || "unverified";
+          if (!confirmManualOverride) {
+            return res.status(409).json({
+              error: `Paystack verification returned: ${err?.message || "not completed"}. Confirm manual approval if payment was confirmed outside Paystack.`,
+              requiresManualOverride: true,
+              paystackStatus: dep.paystackStatus,
+              paystackDetails: dep.paystackDetails || null,
+              depositRequest: dep,
+            });
+          }
+        }
+
+        if (dep.paystackStatus !== "success" && !confirmManualOverride) {
+          return res.status(409).json({
+            error: `Paystack status is "${dep.paystackStatus}" (not yet "success"). Confirm manual approval only if payment was received.`,
+            requiresManualOverride: true,
+            paystackStatus: dep.paystackStatus,
+            paystackDetails: dep.paystackDetails || null,
+            depositRequest: dep,
+          });
+        }
+      }
+    }
+
+    const { wallet, tx, bonusGranted } = applyDepositAndBonus({
+      userId: dep.userId || DEFAULT_USER_ID,
+      amount: dep.amount,
+      gateway: dep.gateway,
+      couponCode: dep.couponCode,
+      metadata: {
+        gatewayRef: dep.reference,
+        depositRequestId: dep.id,
+        approvedBy: actorLabel,
+        paystackStatus: dep.paystackStatus,
+        ...(dep.paystackDetails ? { paystackDetails: dep.paystackDetails } : {}),
+      },
+    });
+
+    dep.status = "APPROVED";
+    dep.credited = true;
+    dep.adminNote = adminNote || "Accepted & credited by Admin";
+    dep.reviewedBy = actorLabel;
+    dep.reviewedAt = nowIso;
+    dep.updatedAt = nowIso;
+
+    adsgamonStore.webhookLogs.unshift({
+      id: `whk_${crypto.randomBytes(4).toString("hex")}`,
+      provider: dep.gateway,
+      event: "admin.deposit.approve",
+      reference: dep.reference,
+      amount: dep.amount,
+      status: "APPROVED_CREDITED",
+      createdAt: nowIso,
+    });
+
+    pushNotification({
+      category: "WALLET",
+      title: `Main Wallet Credited: ₦${dep.amount.toLocaleString()}`,
+      message: `Admin approved ${dep.gateway} ref ${dep.reference}${bonusGranted > 0 ? ` + ₦${bonusGranted.toLocaleString()} bonus` : ""}.`,
+      severity: "success",
+    });
+    persistNow();
+
+    dispatchSocialAlerts({
+      eventType: "DEPOSIT_APPROVED",
+      category: "WALLET",
+      title: `Deposit Approved: ₦${dep.amount.toLocaleString()}`,
+      message: `${dep.userName} (${dep.reference}) accepted by Admin.`,
+      metadata: { depositId: dep.id, reference: dep.reference, status: "APPROVED", amount: dep.amount },
+    }).catch(() => {});
+
+    return res.json({
+      success: true,
+      depositRequest: dep,
+      bonusGranted,
+      wallet,
+      tx,
+    });
   });
 
   router.get("/admin/paystack/info", requireAdSGamOnAdmin, async (_req, res) => {

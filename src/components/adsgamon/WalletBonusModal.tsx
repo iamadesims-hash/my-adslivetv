@@ -19,6 +19,7 @@ import {
   AdSGamOnCoupon,
   AdSGamOnTransaction,
   AdSGamOnWallet,
+  DepositRequestItem,
   PaystackBank,
   PaystackCheckoutSession,
   PaystackTransactionDetail,
@@ -30,11 +31,18 @@ interface WalletBonusModalProps {
   onClose: () => void;
   wallet: AdSGamOnWallet;
   transactions: AdSGamOnTransaction[];
+  depositRequests?: DepositRequestItem[];
+  sandboxMode?: boolean;
   coupons: AdSGamOnCoupon[];
   referralCode: string;
   checkInStreak: number;
   userEmail?: string;
-  onDeposit: (amount: number, gateway: string, couponCode?: string) => Promise<void>;
+  onDeposit: (
+    amount: number,
+    gateway: string,
+    couponCode?: string,
+    reference?: string
+  ) => Promise<{ ok?: boolean; pendingAdminApproval?: boolean; error?: string } | void>;
   onInitializePaystack?: (
     amount: number,
     email: string,
@@ -66,6 +74,8 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   onClose,
   wallet,
   transactions,
+  depositRequests = [],
+  sandboxMode = false,
   coupons,
   referralCode,
   checkInStreak,
@@ -89,6 +99,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   const [initializingPaystack, setInitializingPaystack] = useState(false);
   const [verifiedPaystackDetail, setVerifiedPaystackDetail] = useState<PaystackTransactionDetail | null>(null);
   const [paymentRefInput, setPaymentRefInput] = useState("");
+  const [depositNotice, setDepositNotice] = useState<{ type: "ok" | "warn"; text: string } | null>(null);
   const [paystackBanks, setPaystackBanks] = useState<PaystackBank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
   const [selectedBankCode, setSelectedBankCode] = useState("");
@@ -140,13 +151,33 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
       ? Math.min(100, Math.round((wallet.rolloverProgress / wallet.rolloverTarget) * 100))
       : 0;
 
+  const activeCheckoutRef = (paystackSession?.reference || paymentRefInput || "").trim();
+
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const num = Number(amountInput);
     if (!Number.isFinite(num) || num < 100) return;
+    setDepositNotice(null);
+
+    if (!sandboxMode && gateway === "PAYSTACK" && !activeCheckoutRef) {
+      setDepositNotice({
+        type: "warn",
+        text: "Initialize Paystack Checkout in Step 1 first so your Paystack reference is attached before requesting Admin approval.",
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await onDeposit(num, gateway, depositCoupon.trim());
+      const res = await onDeposit(num, gateway, depositCoupon.trim(), activeCheckoutRef);
+      if (res && res.ok === false) {
+        setDepositNotice({ type: "warn", text: res.error || "Could not submit funding request." });
+      } else if (res && res.pendingAdminApproval) {
+        setDepositNotice({
+          type: "ok",
+          text: `Funding request submitted (${activeCheckoutRef || gateway}). Admin will inspect Paystack checkout & accept to credit your Main Wallet.`,
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -348,22 +379,15 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-sm transition-all disabled:opacity-60"
-              >
-                {submitting ? "Processing Payment Rail..." : `Fund Main Wallet (${formatNaira(Number(amountInput || 0))})`}
-              </button>
-
               {gateway === "PAYSTACK" && onInitializePaystack && (
-                <div className="bg-[#0F172A] border border-emerald-500/30 rounded-xl p-3.5 space-y-2.5">
+                <div className="bg-[#0F172A] border border-emerald-500/35 rounded-xl p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5" /> Live Paystack Hosted Checkout (Card, Transfer &amp; Bank)
+                      <CreditCard className="w-3.5 h-3.5" />
+                      Step 1: Initialize Real-Life Paystack Checkout (Card, Transfer &amp; Bank)
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      Real-Time API Initialize &amp; Verify
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                      {sandboxMode ? "SANDBOX TEST" : "REAL-LIFE MODE"}
                     </span>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -378,6 +402,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                       type="button"
                       disabled={initializingPaystack || Number(amountInput) < 100}
                       onClick={async () => {
+                        setDepositNotice(null);
                         setInitializingPaystack(true);
                         try {
                           const sess = await onInitializePaystack(
@@ -411,7 +436,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-300">
-                          Checkout ready for <b>{formatNaira(paystackSession.amount)}</b> ({paystackSession.email})
+                          Pay on Paystack for <b>{formatNaira(paystackSession.amount)}</b> ({paystackSession.email}), then click <b>Fund Main Wallet</b> below.
                         </span>
                         <a
                           href={paystackSession.authorizationUrl}
@@ -427,6 +452,30 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 </div>
               )}
 
+              {depositNotice && (
+                <div
+                  className={`rounded-xl px-3.5 py-2.5 text-xs font-bold border ${
+                    depositNotice.type === "ok"
+                      ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                      : "bg-amber-500/15 border-amber-400/40 text-amber-200"
+                  }`}
+                >
+                  {depositNotice.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-sm transition-all disabled:opacity-60"
+              >
+                {submitting
+                  ? "Submitting Funding Request..."
+                  : !sandboxMode
+                    ? `Step 2: Fund Main Wallet (${formatNaira(Number(amountInput || 0))}) — Send to Admin`
+                    : `Fund Main Wallet (${formatNaira(Number(amountInput || 0))})`}
+              </button>
+
               {onVerifyPayment && (gateway === "PAYSTACK" || gateway === "FLUTTERWAVE") && (
                 <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2.5">
                   <label className="text-[11px] font-bold text-blue-300 block">
@@ -437,7 +486,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                       type="text"
                       value={paymentRefInput}
                       onChange={(e) => setPaymentRefInput(e.target.value)}
-                      placeholder="Paste Gateway Reference (e.g. PSK_99182 or SANDBOX-REF)"
+                      placeholder="Paste Gateway Reference (e.g. PSK_...)"
                       className="flex-1 bg-[#0A1128] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white outline-none focus:border-yellow-400"
                     />
                     <button
@@ -456,8 +505,8 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                           if (result && result.paystackDetails) {
                             setVerifiedPaystackDetail(result.paystackDetails);
                           }
-                          if (result && result.ok) {
-                            setPaymentRefInput("");
+                          if (result && result.message) {
+                            setDepositNotice({ type: result.ok ? "ok" : "warn", text: result.message });
                           }
                         } finally {
                           setSubmitting(false);
@@ -495,6 +544,67 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {depositRequests.length > 0 && (
+                <div className="bg-[#0F172A] border border-white/10 rounded-xl p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-200">
+                      Main Wallet Funding Requests ({depositRequests.length})
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      Admin acceptance required before balance credit
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {depositRequests.slice(0, 8).map((dep) => (
+                      <div
+                        key={dep.id}
+                        className="bg-[#0A1128] border border-white/10 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-white">{dep.reference}</span>
+                          <span className="ml-2 text-emerald-400 font-mono font-bold tabular-nums">
+                            {formatNaira(dep.amount)}
+                          </span>
+                          <span className="ml-2 text-[10px] text-slate-400">
+                            Paystack: {dep.paystackStatus}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                              dep.status === "APPROVED"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : dep.status === "REJECTED"
+                                  ? "bg-red-500/20 text-red-300"
+                                  : dep.status === "PENDING_APPROVAL"
+                                    ? "bg-yellow-400/20 text-yellow-300"
+                                    : "bg-slate-700 text-slate-300"
+                            }`}
+                          >
+                            {dep.status === "PENDING_APPROVAL" ? "AWAITING ADMIN" : dep.status}
+                          </span>
+                          {onVerifyPayment && dep.gateway === "PAYSTACK" && !dep.credited && dep.status !== "REJECTED" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setPaymentRefInput(dep.reference);
+                                const res = await onVerifyPayment("PAYSTACK", dep.reference, dep.amount, dep.couponCode);
+                                if (res && "paystackDetails" in res && res.paystackDetails) {
+                                  setVerifiedPaystackDetail(res.paystackDetails);
+                                }
+                              }}
+                              className="px-2 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 font-bold text-[10px]"
+                            >
+                              Check Paystack
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </form>

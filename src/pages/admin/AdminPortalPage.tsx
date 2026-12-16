@@ -17,6 +17,7 @@ import {
   AdSGamOnMatch,
   AgencyRequest,
   DealOrder,
+  DepositRequestItem,
   GatewayMaskedStatus,
   KycSubmission,
   LeaderboardEntry,
@@ -39,6 +40,7 @@ import { AdminMovieHubManager } from "../adsmoviehub-admin/AdminMovieHubManager"
 interface AdminOverviewPayload {
   users: AdminUserWithWallet[];
   kycSubmissions: KycSubmission[];
+  depositRequests: DepositRequestItem[];
   withdrawalRequests: WithdrawalRequestItem[];
   agencyRequests: AgencyRequest[];
   sealedDeals: SealedDeal[];
@@ -379,6 +381,7 @@ export const AdminPortalPage: React.FC = () => {
                   <AdminFinanceAndKyc
                     users={overview.users}
                     kycSubmissions={overview.kycSubmissions}
+                    depositRequests={overview.depositRequests || []}
                     withdrawalRequests={overview.withdrawalRequests}
                     webhookLogs={overview.webhookLogs}
                     onAdjustUserBalance={async (payload) => {
@@ -408,6 +411,50 @@ export const AdminPortalPage: React.FC = () => {
                       }
                       notify("ok", `KYC marked ${json.submission.status}`);
                       await fetchOverview();
+                    }}
+                    onCheckDepositPaystack={async (id) => {
+                      const res = await fetch(`/api/adsgamon/admin/deposits/${id}/check-paystack`, {
+                        method: "POST",
+                        headers: adminHeaders(),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        notify("err", json.error || "Paystack check failed");
+                        await fetchOverview();
+                        return;
+                      }
+                      notify(
+                        "ok",
+                        `Paystack status for ${json.depositRequest.reference}: ${String(
+                          json.depositRequest.paystackStatus || "checked"
+                        ).toUpperCase()}`
+                      );
+                      await fetchOverview();
+                    }}
+                    onDecideDeposit={async (id, decision, confirmManualOverride = false) => {
+                      const res = await fetch(`/api/adsgamon/admin/deposits/${id}/decision`, {
+                        method: "POST",
+                        headers: adminHeaders(),
+                        body: JSON.stringify({ decision, confirmManualOverride }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        notify("err", json.error || "Deposit decision failed");
+                        await fetchOverview();
+                        return {
+                          ok: false,
+                          requiresManualOverride: Boolean(json.requiresManualOverride),
+                          error: json.error || "Deposit decision failed",
+                        };
+                      }
+                      notify(
+                        "ok",
+                        decision === "APPROVE"
+                          ? `Approved ${json.depositRequest.reference}! Main Wallet credited.`
+                          : `Rejected funding request ${json.depositRequest.reference}.`
+                      );
+                      await fetchOverview();
+                      return { ok: true };
                     }}
                     onDecideWithdrawal={async (id, decision) => {
                       const res = await fetch(`/api/adsgamon/admin/withdrawals/${id}/decision`, {

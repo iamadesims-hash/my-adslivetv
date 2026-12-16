@@ -96,6 +96,47 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
     return () => clearInterval(timer);
   }, [fetchBootstrap]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const refParam = (params.get("paystack_ref") || params.get("trxref") || params.get("reference") || "").trim();
+    if (!refParam) return;
+
+    setWalletModalOpen(true);
+    let active = true;
+    fetch("/api/adsgamon/payments/verify", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ gateway: "PAYSTACK", reference: refParam }),
+    })
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!active) return;
+        if (ok) {
+          notify(
+            "ok",
+            j.pendingAdminApproval
+              ? `Paystack payment (${refParam}) confirmed! Queued for Admin acceptance.`
+              : `Paystack payment (${refParam}) verified!`
+          );
+          fetchBootstrap();
+        } else {
+          notify("err", j.error || `Paystack checkout (${refParam}) is not completed yet.`);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete("paystack_ref");
+        nextUrl.searchParams.delete("trxref");
+        nextUrl.searchParams.delete("reference");
+        window.history.replaceState({}, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authHeaders, fetchBootstrap, notify]);
+
   const openBets = useMemo(
     () => (data?.bets || []).filter((b) => b.status === "OPEN" || b.status === "PARTIAL_CASHOUT"),
     [data?.bets]
@@ -480,28 +521,39 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
         onClose={() => setWalletModalOpen(false)}
         wallet={data.wallet}
         transactions={data.transactions}
+        depositRequests={data.depositRequests || []}
+        sandboxMode={Boolean(data.riskConfig?.sandboxMode)}
         coupons={data.coupons}
         referralCode={data.user.referralCode}
         checkInStreak={data.user.checkInStreak}
         userEmail={data.user.email}
         kycRequiredNotice={kycWithdrawRequired}
         onOpenKycModal={onRequireKycPopup}
-        onDeposit={async (amount, gateway, couponCode) => {
+        onDeposit={async (amount, gateway, couponCode, reference) => {
           const res = await fetch("/api/adsgamon/wallet/deposit", {
             method: "POST",
             headers: authHeaders(),
-            body: JSON.stringify({ amount, gateway, couponCode }),
+            body: JSON.stringify({ amount, gateway, couponCode, reference }),
           });
           const json = await res.json();
           if (!res.ok) {
             notify("err", json.error || "Deposit failed");
-            return;
+            return { ok: false, error: json.error || "Deposit failed" };
           }
-          notify(
-            "ok",
-            `Deposited ${formatNaira(amount)}${json.bonusGranted > 0 ? ` + ${formatNaira(json.bonusGranted)} Welcome Bonus!` : ""}`
-          );
+          if (json.pendingAdminApproval) {
+            notify(
+              "ok",
+              json.message ||
+                `Main Wallet funding (${json.depositRequest?.reference || ""}) queued for Admin acceptance!`
+            );
+          } else {
+            notify(
+              "ok",
+              `Deposited ${formatNaira(amount)}${json.bonusGranted > 0 ? ` + ${formatNaira(json.bonusGranted)} Welcome Bonus!` : ""}`
+            );
+          }
           await fetchBootstrap();
+          return { ok: true, pendingAdminApproval: Boolean(json.pendingAdminApproval), depositRequest: json.depositRequest };
         }}
         onInitializePaystack={async (amount, email, couponCode) => {
           const res = await fetch("/api/adsgamon/payments/paystack/initialize", {
@@ -514,7 +566,8 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
             notify("err", json.error || "Failed to initialize Paystack checkout");
             return null;
           }
-          notify("ok", `Paystack checkout initialized (${json.reference})`);
+          notify("ok", `Paystack checkout initialized (${json.reference}). Complete checkout then click Fund Main Wallet.`);
+          await fetchBootstrap();
           return json;
         }}
         onVerifyPayment={async (gateway, reference, amount, couponCode) => {
@@ -526,6 +579,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
           const json = await res.json();
           if (!res.ok) {
             notify("err", json.error || "Gateway verification failed");
+            await fetchBootstrap();
             return {
               ok: false,
               paystackDetails: json.paystackDetails || null,
@@ -535,8 +589,10 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
           notify(
             "ok",
             json.duplicate
-              ? "Gateway reference already credited earlier."
-              : `${gateway} payment verified (${json.verifiedMode})!`
+              ? "Gateway reference already approved and credited."
+              : json.pendingAdminApproval
+                ? `${gateway} payment confirmed (${json.verifiedMode}) — awaiting Admin acceptance!`
+                : `${gateway} payment verified (${json.verifiedMode})!`
           );
           await fetchBootstrap();
           return {
@@ -544,7 +600,9 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
             paystackDetails: json.paystackDetails || null,
             message: json.duplicate
               ? "Reference already credited — live Paystack details loaded."
-              : `Verified via ${json.verifiedMode}`,
+              : json.pendingAdminApproval
+                ? "Payment confirmed — awaiting Admin acceptance."
+                : `Verified via ${json.verifiedMode}`,
           };
         }}
         onWithdraw={async (amount, gateway, destination) => {

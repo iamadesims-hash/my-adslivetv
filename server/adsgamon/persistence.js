@@ -15,6 +15,7 @@ const PERSISTED_KEYS = [
   "wallets",
   "transactions",
   "kycSubmissions",
+  "depositRequests",
   "withdrawalRequests",
   "coupons",
   "sealedDeals",
@@ -71,6 +72,14 @@ export function loadPersistedStore(store) {
           store[key] = parsed[key];
         }
       }
+    }
+    // One-time upgrade from legacy sandboxMode: true snapshots to Real-Life Mode
+    if (store.riskConfig && !store.riskConfig.realLifeCheckoutMigrationV1) {
+      store.riskConfig.sandboxMode = false;
+      store.riskConfig.realLifeCheckoutMigrationV1 = true;
+    }
+    if (!Array.isArray(store.depositRequests)) {
+      store.depositRequests = [];
     }
     // Prune expired (>7d) or orphaned auth sessions after loading users & sessions
     if (store.authSessions && typeof store.authSessions === "object") {
