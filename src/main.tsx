@@ -15,6 +15,7 @@ import { GamesAdminPortalPage } from "./pages/adsgamon-games-admin/GamesAdminPor
 import { MultiplayerAdminPortalPage } from "./pages/adsgamon-multiplayer-admin/MultiplayerAdminPortalPage.tsx";
 import { CasinoAdminPortalPage } from "./pages/adsgamon-casino-admin/CasinoAdminPortalPage.tsx";
 import { CasinoLobby } from "./pages/CasinoLobby.tsx";
+import { isPublicFrontendOnlyHost, isRestrictedBackendPath } from "./utils/hostMode.ts";
 import { goBackPage, navigateToPath } from "./utils/navigation.ts";
 import "./index.css";
 
@@ -65,6 +66,7 @@ function parseAppRoute(pathname: string): ParsedRoute {
     if (clean.includes("/admin") || clean.includes("/risk")) {
       return { view: "ADMIN", redirectFromLegacy: true };
     }
+    if (clean.includes("/vouchers")) return { view: "OPERATIONS", section: "VOUCHERS" };
     if (clean.includes("/agent")) return { view: "OPERATIONS", section: "AGENT" };
     return { view: "OPERATIONS", section: "SHOP" };
   }
@@ -126,14 +128,21 @@ function RootRouter() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const route = parseAppRoute(pathname);
+  const frontendOnlyHost = isPublicFrontendOnlyHost();
+  const isBlockedOnPublicHost = frontendOnlyHost && isRestrictedBackendPath(pathname);
+  const route: ParsedRoute = isBlockedOnPublicHost ? { view: "HOME" } : parseAppRoute(pathname);
 
   useEffect(() => {
+    if (isBlockedOnPublicHost) {
+      window.history.replaceState({}, "", "/");
+      setPathname("/");
+      return;
+    }
     if (route.view === "ADMIN" && route.redirectFromLegacy) {
       window.history.replaceState({}, "", "/admin");
       setPathname("/admin");
     }
-  }, [route]);
+  }, [isBlockedOnPublicHost, route]);
 
   if (route.view === "CASINO_ADMIN") {
     return <CasinoAdminPortalPage />;
@@ -188,6 +197,7 @@ function RootRouter() {
   if (route.view === "OPERATIONS") {
     return (
       <OperationsPortalPage
+        authToken={authToken}
         initialSection={route.section}
         onNavigateHome={() => navigateToPath("/")}
       />

@@ -35,7 +35,9 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adsgamon-games/data' \
     --exclude 'server/adsgamon-multiplayer/data' \
     --exclude 'server/adsgamon-casino/data' \
+    --exclude 'server/adshearmusic/data' \
     --exclude 'server/adsmoviehub/data' \
+    --exclude 'server/casino/data' \
     --exclude 'server/vip-governance/data' \
     . "${APP_DIR}/"
 fi
@@ -51,6 +53,7 @@ chmod 600 "${APP_DIR}/.env" || true
 echo "==> [5/7] Clean install & production frontend build..."
 rm -rf dist node_modules/.vite
 npm install --no-audit --no-fund
+node scripts/check-ip-assets.mjs
 npm run lint
 npm run build
 

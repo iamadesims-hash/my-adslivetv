@@ -1,0 +1,454 @@
+{
+  "globalBrandMode": "ORIGINAL",
+  "showOriginalEditionBadge": true,
+  "marqueeText": "Exclusive VIP Referral Bonus: Earn 0.8% commission on player casino turnover!  •  Instant Paystack, Flutterwave & Crypto deposits active 24/7  •  12 Provably Fair AdSGamOn Originals live now!",
+  "promoBanner": {
+    "title": "Welcome Bonus + Daily Cashback",
+    "subtitle": "Claim up to 100% deposit boost & 10% weekly slot cashback across all 12 AdSGamOn Originals.",
+    "ctaLabel": "Claim Promo",
+    "active": true
+  },
+  "jackpot": {
+    "currency": "NGN",
+    "currentAmount": 9155440978.5,
+    "seedAmount": 9000000000,
+    "contributionPct": 0.5,
+    "lastWinnerName": "Chidi_VIP",
+    "lastWinnerAmount": 4250000,
+    "lastTriggeredAt": "2026-12-16T02:21:26.237Z",
+    "updatedAt": "2026-12-19T04:39:44.385Z"
+  },
+  "gameSettings": {
+    "crazy_777": {
+      "internalId": "crazy_777",
+      "rtpPct": 96.8,
+      "volatility": "HIGH",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Crazy777",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_rabbit": {
+      "internalId": "fortune_rabbit",
+      "rtpPct": 96.75,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 200000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Fortune Rabbit",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_gems": {
+      "internalId": "fortune_gems",
+      "rtpPct": 97,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Fortune Gems",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "mahjong_ways": {
+      "internalId": "mahjong_ways",
+      "rtpPct": 96.92,
+      "volatility": "MEDIUM",
+      "minBet": 100,
+      "maxBet": 200000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Mahjong Ways",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_dragon": {
+      "internalId": "fortune_dragon",
+      "rtpPct": 96.74,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Fortune Dragon",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_mouse": {
+      "internalId": "fortune_mouse",
+      "rtpPct": 96.96,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 200000,
+      "isHot": false,
+      "isActive": true,
+      "displayTitle": "Fortune Mouse",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_ox": {
+      "internalId": "fortune_ox",
+      "rtpPct": 96.75,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 200000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Fortune Ox",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_horse": {
+      "internalId": "fortune_horse",
+      "rtpPct": 96.55,
+      "volatility": "HIGH",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": false,
+      "isActive": true,
+      "displayTitle": "Fortune Horse",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_tiger": {
+      "internalId": "fortune_tiger",
+      "rtpPct": 96.81,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Fortune Tiger",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "treasures_of_aztec": {
+      "internalId": "treasures_of_aztec",
+      "rtpPct": 96.71,
+      "volatility": "HIGH",
+      "minBet": 100,
+      "maxBet": 200000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Treasures of Aztec",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "fortune_snake": {
+      "internalId": "fortune_snake",
+      "rtpPct": 96.75,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 200000,
+      "isHot": false,
+      "isActive": true,
+      "displayTitle": "Fortune Snake",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    },
+    "money_coming": {
+      "internalId": "money_coming",
+      "rtpPct": 97,
+      "volatility": "MEDIUM",
+      "minBet": 50,
+      "maxBet": 250000,
+      "isHot": true,
+      "isActive": true,
+      "displayTitle": "Money Coming",
+      "studioBrand": "AdSGamOn Originals",
+      "providerBadge": "ADS"
+    }
+  },
+  "licenses": {
+    "crazy_777": {
+      "gameInternalId": "crazy_777",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-001",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_rabbit": {
+      "gameInternalId": "fortune_rabbit",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-002",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_gems": {
+      "gameInternalId": "fortune_gems",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-003",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "mahjong_ways": {
+      "gameInternalId": "mahjong_ways",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-004",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_dragon": {
+      "gameInternalId": "fortune_dragon",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-005",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_mouse": {
+      "gameInternalId": "fortune_mouse",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-006",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_ox": {
+      "gameInternalId": "fortune_ox",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-007",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_horse": {
+      "gameInternalId": "fortune_horse",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-008",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_tiger": {
+      "gameInternalId": "fortune_tiger",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-009",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "treasures_of_aztec": {
+      "gameInternalId": "treasures_of_aztec",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-010",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "fortune_snake": {
+      "gameInternalId": "fortune_snake",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-011",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    },
+    "money_coming": {
+      "gameInternalId": "money_coming",
+      "licensingMode": "ORIGINAL",
+      "aggregatorCode": "INHOUSE_PF_V2",
+      "contractId": "ADS-ORIG-012",
+      "licenseKeyMasked": "",
+      "licenseExpiresAt": null,
+      "jurisdictionAllowlist": [
+        "NG",
+        "GH",
+        "KE",
+        "ZA",
+        "GLOBAL_DEMO"
+      ],
+      "killSwitch": false,
+      "isActive": true,
+      "updatedBy": "SYSTEM",
+      "updatedAt": "2026-12-19T02:21:26.237Z"
+    }
+  },
+  "playerSeeds": {
+    "usr_player_adsgamon_01": {
+      "serverSeed": "c01a0c01ade93888520e92a28845cc0f6b711bda0115a5354fda8379ba40cc2f",
+      "clientSeed": "adsgamon_36564f88a000",
+      "nonce": 0,
+      "prevServerSeed": null,
+      "prevServerSeedHash": null
+    }
+  },
+  "favorites": {},
+  "spins": [],
+  "bigWinTicker": [
+    {
+      "id": "bw_seed_01",
+      "playerName": "Tunde***",
+      "gameTitle": "Treasures of Aztec",
+      "multiplier": 142.5,
+      "payout": 712500,
+      "currency": "NGN",
+      "createdAt": "2026-12-19T02:18:26.237Z"
+    },
+    {
+      "id": "bw_seed_02",
+      "playerName": "Amaka***",
+      "gameTitle": "Crazy777",
+      "multiplier": 88,
+      "payout": 440000,
+      "currency": "NGN",
+      "createdAt": "2026-12-19T02:14:26.237Z"
+    }
+  ],
+  "vouchers": [],
+  "riskAlerts": [],
+  "adminLogs": [
+    {
+      "id": "chub_log_boot",
+      "actor": "SYSTEM",
+      "action": "INIT_CASINO_HUB",
+      "target": "AdSGamOn Originals",
+      "detail": "Initialized 12 provably fair slot titles & strict licensing guard.",
+      "createdAt": "2026-12-19T02:21:26.237Z"
+    }
+  ],
+  "brandAuditLogs": [
+    {
+      "id": "brand_log_boot",
+      "actor": "SYSTEM",
+      "change": "TRADEMARK_SANITIZATION_VERIFIED",
+      "gameId": "ALL",
+      "previous": null,
+      "next": {
+        "studioBrand": "AdSGamOn Originals",
+        "providerBadge": "ADS"
+      },
+      "createdAt": "2026-12-19T02:21:26.237Z"
+    }
+  ]
+}

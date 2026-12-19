@@ -495,14 +495,6 @@ export const CreatorAuthAndStudioPanel: React.FC<CreatorAuthAndStudioPanelProps>
               Create an official account for Artists, Managers, Songwriters, or DJs to upload audio/video masters, sync lyrics, track plays, and earn royalties.
             </p>
           </div>
-          <a
-            href="/hearmusic-admin"
-            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            Admin & Studio Console
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
         </div>
 
         {/* Auth Mode Switch */}
@@ -717,13 +709,6 @@ export const CreatorAuthAndStudioPanel: React.FC<CreatorAuthAndStudioPanelProps>
         </div>
 
         <div className="flex items-center gap-2">
-          <a
-            href="/hearmusic-admin"
-            className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            Admin Panel
-          </a>
           <button
             type="button"
             onClick={handleSignout}

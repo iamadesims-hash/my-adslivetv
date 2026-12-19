@@ -58,7 +58,6 @@ import {
 import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
 import { AdSHearMusicHub } from "./components/adshearmusic/AdSHearMusicHub";
-import { VipGovernanceHub } from "./components/vip/VipGovernanceHub";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { KycLoginPopup } from "./components/KycLoginPopup";
 import { ConnectedWalletBonusModal } from "./components/adsgamon/ConnectedWalletBonusModal";
@@ -2822,22 +2821,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
             </div>
 
-            <VipGovernanceHub
-              authToken={activeAuthToken}
-              currentUser={currentUser}
-              walletSyncKey={walletSyncKey}
-              onRequireAuth={() => {
-                setAuthError(null);
-                setAuthModalOpen(true);
-              }}
-              onRequireKycPopup={() => setKycPopupOpen(true)}
-              onUserUpdated={(patch) => setCurrentUser((prev) => ({ ...prev, ...patch }))}
-              onNotify={(msg) => {
-                setSuccessToast(msg);
-                setTimeout(() => setSuccessToast(null), 5000);
-              }}
-            />
-
             {/* AD BANNER SIMULATION (MONETIZATION REQUIREMENTS) */}
             <div className="bg-zinc-950 p-4 rounded-xl border border-white/5 text-center space-y-2">
               <span className="text-[9px] font-mono text-zinc-500 tracking-widest block uppercase">ADVERTISEMENT PREVIEW (ADSENSE / AD MANAGER)</span>
@@ -2929,25 +2912,14 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             </a>
             <span>•</span>
             <a
-              href="/operations"
+              href="/casino"
               onClick={(e) => {
                 e.preventDefault();
-                navigateToPath("/operations");
+                navigateToPath("/casino");
               }}
-              className="hover:text-yellow-400 text-yellow-400/80 inline-flex items-center gap-1"
+              className="hover:text-yellow-400 text-yellow-400/90 inline-flex items-center gap-1"
             >
-              🏪 Operations Portal (POS · Agent)
-            </a>
-            <span>•</span>
-            <a
-              href="/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToPath("/admin");
-              }}
-              className="hover:text-white inline-flex items-center gap-1"
-            >
-              🛡️ Admin Control Center
+              🎰 Casino Hub
             </a>
           </div>
         </div>

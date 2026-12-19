@@ -529,6 +529,36 @@ app.use((req, res, next) => {
   next();
 });
 
+// Strict host-level separation: adslivetv.xyz & www.adslivetv.xyz serve public frontend ONLY.
+// Admin, Administrator, Manager, Operations & Cashier voucher issuance remain on app.adslivetv.xyz (or direct VPS IP/local).
+const PUBLIC_FRONTEND_ONLY_HOSTS = new Set(["adslivetv.xyz", "www.adslivetv.xyz"]);
+const PUBLIC_BLOCKED_API_RE =
+  /^\/api\/(?:(?:[^/]+\/admin(?:\/|$))|vip-governance\/(?:administrator|manager)(?:\/|$))/i;
+const PUBLIC_BLOCKED_PAGE_RE =
+  /^\/(?:admin|admin-panel|administrator|administrator-panel|manager|manager-panel|operations|adsgamon-operations|moviehub-admin|adsmoviehub-admin|hearmusic-admin|adshearmusic-admin|games-admin|adsgamon-games-admin|multiplayer-admin|adsgamon-multiplayer-admin|casino-admin|adsgamon-casino-admin)(?:\/|$)/i;
+
+app.use((req, res, next) => {
+  const hostHeader = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+  if (!PUBLIC_FRONTEND_ONLY_HOSTS.has(hostHeader)) {
+    return next();
+  }
+  const reqPath = req.path || "/";
+  if (
+    PUBLIC_BLOCKED_API_RE.test(reqPath) ||
+    (req.method === "POST" && /^\/api\/casino\/agent\/voucher\/?$/i.test(reqPath))
+  ) {
+    return res.status(404).json({ error: "Not available on public domain." });
+  }
+  if (PUBLIC_BLOCKED_PAGE_RE.test(reqPath)) {
+    return res.status(404).type("text/plain").send("Not found");
+  }
+  next();
+});
+
 app.use(
   express.json({
     limit: "2mb",

@@ -5,10 +5,11 @@ SERVER_USER="${SERVER_USER:-root}"
 SERVER_IP="${SERVER_IP:-93.127.141.254}"
 REMOTE_DIR="${REMOTE_DIR:-/var/www/adslivetv}"
 
-echo "==> [1/3] Pre-flight local TypeScript & Vite clean check..."
+echo "==> [1/3] Pre-flight local TypeScript & IP compliance check..."
 if [ -d "node_modules" ]; then
   npm run lint
 fi
+node scripts/check-ip-assets.mjs
 
 echo "==> [2/3] Pushing clean application files to ${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}..."
 ssh "${SERVER_USER}@${SERVER_IP}" "mkdir -p ${REMOTE_DIR}"
@@ -23,7 +24,9 @@ rsync -avz --delete \
   --exclude 'server/adsgamon-games/data' \
   --exclude 'server/adsgamon-multiplayer/data' \
   --exclude 'server/adsgamon-casino/data' \
+  --exclude 'server/adshearmusic/data' \
   --exclude 'server/adsmoviehub/data' \
+  --exclude 'server/casino/data' \
   --exclude 'server/vip-governance/data' \
   --exclude '*.log' \
   ./ "${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}/"

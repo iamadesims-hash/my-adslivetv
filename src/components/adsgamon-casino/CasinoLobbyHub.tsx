@@ -8,7 +8,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Shield,
   Sparkles,
   Trophy,
   Users,
@@ -307,14 +306,6 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
             >
               <Plus className="w-4 h-4" />
               Host Private / VIP Table
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateToPath("/casino-admin")}
-              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-yellow-400/35 text-yellow-300 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Shield className="w-4 h-4" />
-              Casino Admin Console
             </button>
           </div>
         </div>

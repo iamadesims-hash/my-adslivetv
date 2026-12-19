@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Store,
+  Ticket,
   Users,
   ArrowLeft,
   RefreshCw,
@@ -15,10 +16,12 @@ import { NotificationCenter } from "../../components/NotificationCenter";
 import { goBackPage, navigateToPath } from "../../utils/navigation";
 import { ShopPosTerminal } from "./ShopPosTerminal";
 import { AgentNetworkDashboard } from "./AgentNetworkDashboard";
+import { CasinoVoucherTerminal } from "./CasinoVoucherTerminal";
 
-export type OperationsDeskSection = "SHOP" | "AGENT";
+export type OperationsDeskSection = "SHOP" | "AGENT" | "VOUCHERS";
 
 interface OperationsPortalPageProps {
+  authToken?: string | null;
   onNavigateHome: () => void;
   initialSection?: OperationsDeskSection;
 }
@@ -26,9 +29,11 @@ interface OperationsPortalPageProps {
 const SECTION_LABELS: Record<OperationsDeskSection, string> = {
   SHOP: "Shop Mode POS",
   AGENT: "Agent Network",
+  VOUCHERS: "Casino Vouchers",
 };
 
 export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
+  authToken,
   onNavigateHome,
   initialSection = "SHOP",
 }) => {
@@ -158,6 +163,7 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
             {[
               { id: "SHOP", label: "Shop Mode POS", desc: "Thermal tickets & drawer", icon: Store },
               { id: "AGENT", label: "Agent Network", desc: "Float, cash-in & sub-agents", icon: Users },
+              { id: "VOUCHERS", label: "Casino Vouchers", desc: "Cash-in PINs & referrals", icon: Ticket },
             ].map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
@@ -168,7 +174,7 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                   onClick={() => {
                     const next = item.id as OperationsDeskSection;
                     setSection(next);
-                    const sub = next === "SHOP" ? "shop" : "agent";
+                    const sub = next === "SHOP" ? "shop" : next === "AGENT" ? "agent" : "vouchers";
                     window.history.replaceState({}, "", `/operations/${sub}`);
                   }}
                   className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all whitespace-nowrap shrink-0 ${
@@ -354,6 +360,10 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                     await fetchBootstrap();
                   }}
                 />
+              )}
+
+              {section === "VOUCHERS" && (
+                <CasinoVoucherTerminal authToken={authToken} onNotify={notify} />
               )}
             </>
           )}

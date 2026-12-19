@@ -22,9 +22,9 @@ if ! command -v pm2 >/dev/null 2>&1; then
   sudo npm install -g pm2
 fi
 
-echo "==> [2/7] Backing up live .env and persistent wallet/movie/games databases to ${BACKUP_DIR}..."
-mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsgamon-games" "${BACKUP_DIR}/adsgamon-multiplayer" "${BACKUP_DIR}/adsgamon-casino" "${BACKUP_DIR}/adsmoviehub"
-mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsgamon-games/data" "${APP_DIR}/server/adsgamon-multiplayer/data" "${APP_DIR}/server/adsgamon-casino/data" "${APP_DIR}/server/adsmoviehub/data"
+echo "==> [2/7] Backing up live .env and persistent databases to ${BACKUP_DIR}..."
+mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsgamon-games" "${BACKUP_DIR}/adsgamon-multiplayer" "${BACKUP_DIR}/adsgamon-casino" "${BACKUP_DIR}/adshearmusic" "${BACKUP_DIR}/adsmoviehub" "${BACKUP_DIR}/casino" "${BACKUP_DIR}/vip-governance"
+mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsgamon-games/data" "${APP_DIR}/server/adsgamon-multiplayer/data" "${APP_DIR}/server/adsgamon-casino/data" "${APP_DIR}/server/adshearmusic/data" "${APP_DIR}/server/adsmoviehub/data" "${APP_DIR}/server/casino/data" "${APP_DIR}/server/vip-governance/data"
 if [ -f "${APP_DIR}/.env" ]; then
   cp "${APP_DIR}/.env" "${BACKUP_DIR}/.env"
 fi
@@ -40,8 +40,17 @@ fi
 if [ -d "${APP_DIR}/server/adsgamon-casino/data" ]; then
   cp -a "${APP_DIR}/server/adsgamon-casino/data/." "${BACKUP_DIR}/adsgamon-casino/" || true
 fi
+if [ -d "${APP_DIR}/server/adshearmusic/data" ]; then
+  cp -a "${APP_DIR}/server/adshearmusic/data/." "${BACKUP_DIR}/adshearmusic/" || true
+fi
 if [ -d "${APP_DIR}/server/adsmoviehub/data" ]; then
   cp -a "${APP_DIR}/server/adsmoviehub/data/." "${BACKUP_DIR}/adsmoviehub/" || true
+fi
+if [ -d "${APP_DIR}/server/casino/data" ]; then
+  cp -a "${APP_DIR}/server/casino/data/." "${BACKUP_DIR}/casino/" || true
+fi
+if [ -d "${APP_DIR}/server/vip-governance/data" ]; then
+  cp -a "${APP_DIR}/server/vip-governance/data/." "${BACKUP_DIR}/vip-governance/" || true
 fi
 
 if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
@@ -57,7 +66,9 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adsgamon-games/data' \
     --exclude 'server/adsgamon-multiplayer/data' \
     --exclude 'server/adsgamon-casino/data' \
+    --exclude 'server/adshearmusic/data' \
     --exclude 'server/adsmoviehub/data' \
+    --exclude 'server/casino/data' \
     --exclude 'server/vip-governance/data' \
     --exclude '*.log' \
     . "${APP_DIR}/"
@@ -93,9 +104,10 @@ else
 fi
 chmod 600 "${APP_DIR}/.env" || true
 
-echo "==> [4/7] Cleaning stale build caches, installing packages, type-checking & building..."
+echo "==> [4/7] Cleaning stale build caches, installing packages, IP-checking, type-checking & building..."
 rm -rf dist node_modules/.vite
 npm install --no-audit --no-fund
+node scripts/check-ip-assets.mjs
 npm run lint
 npm run build
 
@@ -120,10 +132,17 @@ echo ""
 curl -fsS -X POST -H "Content-Type: application/json" -d '{"force":true}' http://127.0.0.1:3000/api/moviehub/sync >/dev/null || true
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "SPA app.adslivetv.xyz => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "SPA adslivetv.xyz     => HTTP %{http_code}\n" http://127.0.0.1/
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /casino        => HTTP %{http_code}\n" http://127.0.0.1/casino
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /marketplace   => HTTP %{http_code}\n" http://127.0.0.1/marketplace
+echo "adslivetv.xyz /admin  => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/admin) (expected 404)"
+echo "adslivetv.xyz API adm => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/casino/admin/overview) (expected 404)"
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "MovieHub Admin        => HTTP %{http_code}\n" http://127.0.0.1/moviehub-admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Games Admin           => HTTP %{http_code}\n" http://127.0.0.1/games-admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Multiplayer Admin     => HTTP %{http_code}\n" http://127.0.0.1/multiplayer-admin
-curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Casino (36) Admin     => HTTP %{http_code}\n" http://127.0.0.1/casino-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Casino Hub (/casino)  => HTTP %{http_code}\n" http://127.0.0.1/casino
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Casino Hub Admin      => HTTP %{http_code}\n" http://127.0.0.1/casino-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "HearMusic Admin       => HTTP %{http_code}\n" http://127.0.0.1/hearmusic-admin
+curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Operations Vouchers   => HTTP %{http_code}\n" http://127.0.0.1/operations/vouchers
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Master Admin          => HTTP %{http_code}\n" http://127.0.0.1/admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Administrator Panel   => HTTP %{http_code}\n" http://127.0.0.1/administrator-panel
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Manager Panel         => HTTP %{http_code}\n" http://127.0.0.1/manager-panel
@@ -133,7 +152,10 @@ curl -fsS -o /dev/null -w "AdSGamOn API          => HTTP %{http_code}\n" http://
 curl -fsS -o /dev/null -w "VIP Governance API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/vip-governance/bootstrap
 curl -fsS -o /dev/null -w "AdSGamOn Games API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-games/bootstrap
 curl -fsS -o /dev/null -w "Multiplayer API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-multiplayer/bootstrap
-curl -fsS -o /dev/null -w "Casino (36) API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-casino/bootstrap
+curl -fsS -o /dev/null -w "Live Tables (7) API   => HTTP %{http_code}\n" http://127.0.0.1:3000/api/adsgamon-casino/bootstrap
+curl -fsS -o /dev/null -w "Casino Hub (12) API   => HTTP %{http_code}\n" http://127.0.0.1:3000/api/casino/games
+curl -fsS -o /dev/null -w "Casino Jackpot API    => HTTP %{http_code}\n" http://127.0.0.1:3000/api/casino/jackpot
+curl -fsS -o /dev/null -w "AdSHearMusic API      => HTTP %{http_code}\n" http://127.0.0.1:3000/api/hearmusic/bootstrap
 curl -fsS -o /dev/null -w "AdSMovieHub API       => HTTP %{http_code}\n" http://127.0.0.1:3000/api/moviehub/bootstrap
 curl -fsS -o /dev/null -w "MovieHub DirectStream => HTTP %{http_code}\n" http://127.0.0.1:3000/api/moviehub/direct-streams
-echo "Clean update & upgrade complete on ${SERVER_IP} (app.adslivetv.xyz / adslivetv.xyz). Backup: ${BACKUP_DIR}"
+echo "Clean update & upgrade complete on ${SERVER_IP} (adslivetv.xyz frontend-only | app.adslivetv.xyz full platform + isolated admin). Backup: ${BACKUP_DIR}"

@@ -13,7 +13,6 @@ import {
   LayoutGrid,
   MessageCircle,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   Star,
   Ticket,
@@ -28,11 +27,10 @@ import { SlotEngine } from "../components/casino/SlotEngine";
 import {
   CasinoHubCategoryId,
   CasinoHubGamesResponse,
-  CasinoJackpotState,
   CasinoSlotGame,
+  CasinoJackpotState,
   CasinoTickerWinItem,
 } from "../components/casino/types";
-import { navigateToPath } from "../utils/navigation";
 
 interface CasinoLobbyProps {
   authToken?: string | null;
@@ -71,7 +69,7 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
   const [ageVerified, setAgeVerified] = useState(true);
   const [localToast, setLocalToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
-  // Agent / Shop Terminal Modal
+  // Player Invite & Voucher Redemption Modal
   const [showAgentModal, setShowAgentModal] = useState(false);
   const [agentSummary, setAgentSummary] = useState<{
     referralCode: string;
@@ -79,10 +77,7 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
     commissionPct: number;
     totalTurnoverNgn: number;
     estCommissionNgn: number;
-    recentVouchers: { id: string; maskedPin: string; amountNgn: number; status: string }[];
   } | null>(null);
-  const [voucherAmount, setVoucherAmount] = useState(2000);
-  const [issuedPin, setIssuedPin] = useState<string | null>(null);
   const [redeemPin, setRedeemPin] = useState("");
 
   // Promo modal
@@ -224,34 +219,12 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
 
   const openAgentTerminal = async () => {
     setShowAgentModal(true);
-    setIssuedPin(null);
     if (!authToken) return;
     try {
       const res = await fetch("/api/casino/agent/summary", { headers: authHeaders });
       if (res.ok) setAgentSummary(await res.json());
     } catch {
       // ignore
-    }
-  };
-
-  const handleCreateVoucher = async () => {
-    if (!authToken) {
-      notify("err", "Sign in to issue Shop Cashier vouchers.");
-      return;
-    }
-    try {
-      const res = await fetch("/api/casino/agent/voucher", {
-        method: "POST",
-        headers: authHeaders,
-        body: JSON.stringify({ amountNgn: voucherAmount }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Unable to generate voucher.");
-      setIssuedPin(json.pinCode);
-      notify("ok", `Voucher ${json.voucher.maskedPin} generated.`);
-      void openAgentTerminal();
-    } catch (err) {
-      notify("err", err instanceof Error ? err.message : "Voucher error.");
     }
   };
 
@@ -430,18 +403,10 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
               <button
                 type="button"
                 onClick={() => void openAgentTerminal()}
-                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
-              >
-                <Ticket className="w-4 h-4 text-yellow-400" />
-                Agent &amp; Shop Terminal
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToPath("/casino-admin")}
                 className="px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] text-xs font-black flex items-center gap-1.5 cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4" />
-                Admin Control
+                <Ticket className="w-4 h-4" />
+                Invite &amp; Redeem Voucher
               </button>
             </div>
           </div>
@@ -598,7 +563,7 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
             </button>
           </div>
           <p className="leading-relaxed">
-            All 12 in-house slot editions use server-authoritative HMAC-SHA256 provably fair RNG with independent seed verification and original procedural artwork. Play responsibly—wager only what you can afford to lose. Notice: engineering compliance tools support operational controls; consult a licensed gaming attorney for jurisdictional deployment terms.
+            All 12 AdSGamOn Originals slot editions use server-verified provably fair RNG with independent seed verification and bespoke original artwork. Play responsibly — wager only what you can afford to lose.
           </p>
         </footer>
       </div>
@@ -671,13 +636,13 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
         />
       )}
 
-      {/* AGENT REFERRAL & SHOP CASHIER MODAL */}
+      {/* PLAYER INVITE & VOUCHER REDEMPTION MODAL */}
       {showAgentModal && (
         <div className="fixed inset-0 z-[100] bg-black/75 flex items-center justify-center p-4">
           <div className="bg-[#0B132B] border border-yellow-400/35 rounded-2xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Ticket className="w-4 h-4 text-yellow-400" /> Agent &amp; Shop Terminal
+                <Ticket className="w-4 h-4 text-yellow-400" /> Invite Friends &amp; Redeem Voucher
               </h3>
               <button type="button" onClick={() => setShowAgentModal(false)} className="text-slate-400 cursor-pointer">
                 <X className="w-4 h-4" />
@@ -688,44 +653,19 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
               <div className="space-y-2 text-xs">
                 <p className="text-slate-300">
                   Referral Code: <strong className="text-yellow-400">{agentSummary.referralCode}</strong> (
-                  {agentSummary.commissionPct}% turnover commission)
+                  {agentSummary.commissionPct}% turnover reward)
                 </p>
                 <div className="p-2.5 rounded-lg bg-[#070D1F] border border-white/10 font-mono text-[11px] text-emerald-300 break-all">
                   {agentSummary.referralLink}
                 </div>
                 <p className="text-slate-400 tabular-nums">
-                  Casino Turnover: {formatNaira(agentSummary.totalTurnoverNgn)} · Est. Commission:{" "}
+                  Casino Turnover: {formatNaira(agentSummary.totalTurnoverNgn)} · Est. Reward:{" "}
                   <strong className="text-emerald-400">{formatNaira(agentSummary.estCommissionNgn)}</strong>
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">Sign in to view your referral link and issue shop vouchers.</p>
+              <p className="text-xs text-slate-400">Sign in to view your referral link and redeem cash-in vouchers.</p>
             )}
-
-            <div className="pt-3 border-t border-white/10 space-y-2">
-              <p className="text-xs font-bold text-white">Generate Cash-In Voucher PIN</p>
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  min={100}
-                  value={voucherAmount}
-                  onChange={(e) => setVoucherAmount(Number(e.target.value))}
-                  className="flex-1 px-3 py-2 rounded-lg bg-[#070D1F] border border-white/10 text-xs text-white tabular-nums"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleCreateVoucher()}
-                  className="px-4 py-2 rounded-lg bg-yellow-400 text-[#0A1128] text-xs font-black cursor-pointer"
-                >
-                  Issue PIN
-                </button>
-              </div>
-              {issuedPin && (
-                <p className="text-xs font-mono text-emerald-400 bg-emerald-950/60 p-2 rounded-lg border border-emerald-400/30">
-                  Issued PIN (save now): <strong>{issuedPin}</strong>
-                </p>
-              )}
-            </div>
 
             <div className="pt-3 border-t border-white/10 space-y-2">
               <p className="text-xs font-bold text-white">Redeem Voucher PIN</p>

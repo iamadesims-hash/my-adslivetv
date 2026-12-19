@@ -10,6 +10,7 @@ import {
   Sliders,
   CheckCircle2,
   AlertCircle,
+  Crown,
   Film,
   Headphones,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import { AdminCouponsAndSellers } from "./AdminCouponsAndSellers";
 import { AdminSportsbookRisk } from "./AdminSportsbookRisk";
 import { AdminMovieHubManager } from "../adsmoviehub-admin/AdminMovieHubManager";
 import { AdminHearMusicManager } from "../adshearmusic-admin/AdminHearMusicManager";
+import { VipGovernanceHub } from "../../components/vip/VipGovernanceHub";
 
 interface AdminOverviewPayload {
   users: AdminUserWithWallet[];
@@ -61,7 +63,7 @@ export const AdminPortalPage: React.FC = () => {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES" | "MUSIC">("FINANCE");
+  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES" | "MUSIC" | "GOVERNANCE">("FINANCE");
   const [overview, setOverview] = useState<AdminOverviewPayload | null>(null);
   const [paystackInfo, setPaystackInfo] = useState<PaystackAdminInfo | null>(null);
   const [paystackLoading, setPaystackLoading] = useState(false);
@@ -326,6 +328,12 @@ export const AdminPortalPage: React.FC = () => {
                   desc: "Tracks, creators, APIs & policies",
                   icon: Headphones,
                 },
+                {
+                  id: "GOVERNANCE",
+                  label: "VIP Governance & Roles",
+                  desc: "Admin, agency & manager onboarding",
+                  icon: Crown,
+                },
               ].map((item) => {
                 const Icon = item.icon;
                 const active = tab === item.id;
@@ -357,19 +365,64 @@ export const AdminPortalPage: React.FC = () => {
             </nav>
 
             <div className="hidden lg:block mt-6 pt-4 border-t border-white/10 space-y-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 px-1 pb-1">
+                Isolated Backend Portals
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateToPath("/casino-admin")}
+                className="w-full py-2 px-3 rounded-lg bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/30 text-yellow-300 text-xs font-bold text-left cursor-pointer"
+              >
+                Casino Hub &amp; Compliance Admin →
+              </button>
               <button
                 type="button"
                 onClick={() => navigateToPath("/games-admin")}
-                className="w-full py-2 px-3 rounded-lg bg-[#1E3A8A] hover:bg-blue-700 border border-yellow-400/30 text-yellow-400 text-xs font-bold text-left"
+                className="w-full py-2 px-3 rounded-lg bg-[#1E3A8A] hover:bg-blue-700 border border-yellow-400/30 text-yellow-400 text-xs font-bold text-left cursor-pointer"
               >
                 AI Games &amp; Players Admin →
               </button>
               <button
                 type="button"
+                onClick={() => navigateToPath("/multiplayer-admin")}
+                className="w-full py-2 px-3 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/30 text-blue-200 text-xs font-bold text-left cursor-pointer"
+              >
+                Multiplayer Ludo/Whot Admin →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPath("/moviehub-admin")}
+                className="w-full py-2 px-3 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/30 text-purple-200 text-xs font-bold text-left cursor-pointer"
+              >
+                AdSMovieHub Studio Admin →
+              </button>
+              <button
+                type="button"
                 onClick={() => navigateToPath("/hearmusic-admin")}
-                className="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold text-left"
+                className="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold text-left cursor-pointer"
               >
                 AdSHearMusic Admin Portal →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPath("/administrator-panel")}
+                className="w-full py-2 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-xs font-bold text-left cursor-pointer"
+              >
+                Executive Administrator Panel →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPath("/manager-panel")}
+                className="w-full py-2 px-3 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs font-bold text-left cursor-pointer"
+              >
+                Manager Operations Panel →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPath("/operations")}
+                className="w-full py-2 px-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-bold text-left cursor-pointer"
+              >
+                Shop POS &amp; Voucher Desk →
               </button>
               <button
                 type="button"
@@ -665,6 +718,13 @@ export const AdminPortalPage: React.FC = () => {
 
                 {tab === "MUSIC" && adminToken && (
                   <AdminHearMusicManager adminToken={adminToken} onNotify={notify} />
+                )}
+
+                {tab === "GOVERNANCE" && adminToken && (
+                  <VipGovernanceHub
+                    authToken={adminToken}
+                    onNotify={(msg) => notify("ok", msg)}
+                  />
                 )}
               </>
             )}
