@@ -19,17 +19,23 @@ import {
   Trash2,
   ArrowLeft,
   SlidersHorizontal,
+  Wallet,
+  Gift,
 } from "lucide-react";
 import { MovieDirectStreamChannel, MovieHubBootstrap, MovieTitle, MovieTitleType } from "./types";
 import { MovieCinemaPlayer } from "./MovieCinemaPlayer";
 import { MovieDirectStreamPlayer } from "./MovieDirectStreamPlayer";
 import { CINEMA_POSTER_ASSETS, resolvePosterSrc } from "./posterAssets";
+import { ConnectedWalletBonusModal } from "../adsgamon/ConnectedWalletBonusModal";
+import type { WalletModalTab } from "../adsgamon/WalletBonusModal";
 
 interface AdSMovieHubProps {
   authToken?: string | null;
   userId?: string;
+  syncTrigger?: number;
   onOpenVip?: () => void;
   onBack?: () => void;
+  onRequireKycPopup?: () => void;
 }
 
 type HubSection = "DISCOVER" | "DOWNLOADS" | "LIBRARY" | "CREATORS";
@@ -47,8 +53,10 @@ type SourceFilter =
 export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   authToken,
   userId,
+  syncTrigger = 0,
   onOpenVip,
   onBack,
+  onRequireKycPopup,
 }) => {
   const [data, setData] = useState<MovieHubBootstrap | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -66,8 +74,15 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   const [activePlayerTitle, setActivePlayerTitle] = useState<MovieTitle | null>(null);
   const [playerInitPos, setPlayerInitPos] = useState<number>(0);
   const [playerInitEpId, setPlayerInitEpId] = useState<string | null>(null);
+  const [walletModalOpen, setWalletModalOpen] = useState<boolean>(false);
+  const [walletModalTab, setWalletModalTab] = useState<WalletModalTab>("DEPOSIT");
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const autoSyncedOnceRef = React.useRef<boolean>(false);
+
+  const openWalletModal = useCallback((tab: WalletModalTab = "DEPOSIT") => {
+    setWalletModalTab(tab);
+    setWalletModalOpen(true);
+  }, []);
 
   const notify = useCallback((type: "ok" | "err", msg: string) => {
     setToast({ type, msg });
@@ -132,6 +147,12 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
   useEffect(() => {
     fetchBootstrap();
   }, [fetchBootstrap]);
+
+  useEffect(() => {
+    if (syncTrigger > 0) {
+      void fetchBootstrap();
+    }
+  }, [syncTrigger, fetchBootstrap]);
 
   const directChannels = useMemo<MovieDirectStreamChannel[]>(() => {
     if (!data) return [];
@@ -559,7 +580,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-[95] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
+          className={`fixed top-4 right-4 z-[130] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
             toast.type === "ok"
               ? "bg-emerald-950/95 border-emerald-400 text-emerald-200"
               : "bg-red-950/95 border-red-400 text-red-200"
@@ -599,29 +620,50 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
           </div>
         </div>
 
-        {/* Wallet Summary & Live Sync */}
+        {/* Wallet, Bonus & Live Sync */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="px-3 py-1.5 rounded-xl bg-[#0A1128] border border-yellow-400/30 flex items-center gap-3 text-xs">
-            <div>
-              <span className="text-slate-400 text-[10px] font-bold uppercase mr-1">Cash</span>
-              <span className="font-black text-yellow-400 tabular-nums">
-                ₦{data.wallet.mainBalance.toLocaleString()}
-              </span>
-            </div>
-            <span className="text-slate-700">|</span>
-            <div>
-              <span className="text-slate-400 text-[10px] font-bold uppercase mr-1">Coins</span>
-              <span className="font-black text-emerald-300 tabular-nums">
-                {data.wallet.adscoinPoints.toLocaleString()}
-              </span>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => openWalletModal("DEPOSIT")}
+            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 flex items-center gap-2.5 text-xs font-mono whitespace-nowrap shrink-0 cursor-pointer"
+            title="Open Dual-Wallet & Audit Ledger"
+          >
+            <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="font-black text-white tabular-nums">
+              ₦{data.wallet.mainBalance.toLocaleString()}
+            </span>
+            <span className="text-yellow-400 font-bold hidden sm:inline tabular-nums">
+              | Bonus ₦{data.wallet.bonusBalance.toLocaleString()}
+            </span>
+            <span className="text-blue-300 font-bold hidden md:inline tabular-nums">
+              | {data.wallet.adscoinPoints.toLocaleString()} PTS
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openWalletModal("DEPOSIT")}
+            className="px-3 py-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Gift className="w-3.5 h-3.5" />
+            Bonus / Deposit
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openWalletModal("BONUSES")}
+            className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Trophy className="w-3.5 h-3.5 text-yellow-400" />
+            <span className="hidden sm:inline">3 Bonuses &amp; Spin</span>
+            <span className="sm:hidden">Bonuses</span>
+          </button>
 
           <button
             type="button"
             onClick={handleSyncRealtime}
             disabled={syncing}
-            className="px-3 py-1.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 border border-yellow-400/40 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 border border-yellow-400/40 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-yellow-400 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Syncing Releases..." : "Sync New Releases"}
@@ -1491,6 +1533,7 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
             setActivePlayerTitle(null);
             onOpenVip?.();
           }}
+          onOpenWallet={openWalletModal}
           onPurchase={handlePurchase}
           onQueueDownload={handleQueueDownload}
           onToggleWatchlist={handleToggleWatchlist}
@@ -1501,6 +1544,23 @@ export const AdSMovieHub: React.FC<AdSMovieHubProps> = ({
           onReportTitle={handleReportTitle}
         />
       )}
+
+      {/* DUAL-WALLET, PAYSTACK CHECKOUT, WITHDRAWALS, 3 BONUS TRIGGERS, SPIN WHEEL & AUDIT LEDGER */}
+      <ConnectedWalletBonusModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        initialTab={walletModalTab}
+        authToken={authToken}
+        syncTrigger={syncTrigger}
+        onRefreshParent={fetchBootstrap}
+        onNotify={notify}
+        onOpenKycModal={onRequireKycPopup}
+        autoHandlePaystackCallback
+        onPaystackCallbackDetected={() => {
+          setWalletModalTab("DEPOSIT");
+          setWalletModalOpen(true);
+        }}
+      />
     </div>
   );
 };

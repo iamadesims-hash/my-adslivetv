@@ -1,0 +1,156 @@
+// Prisma PostgreSQL Schema Additions for AdSGamOn Casino Hub
+// Merge these models into your production VPS prisma/schema.prisma and run:
+//   npx prisma migrate dev --name add_adsgamon_casino_hub
+
+model CasinoGame {
+  id                    String            @id @default(cuid())
+  internalId            String            @unique
+  displayTitle          String
+  studioBrand           String            @default("AdSGamOn Originals")
+  providerBadge         String            @default("ADS")
+  mechanicType          String
+  categories            String[]
+  isHot                 Boolean           @default(false)
+  isActive              Boolean           @default(true)
+  rtpPct                Decimal           @default(96.80) @db.Decimal(5, 2)
+  volatility            String            @default("MEDIUM")
+  minBet                Decimal           @default(50.00) @db.Decimal(14, 2)
+  maxBet                Decimal           @default(250000.00) @db.Decimal(14, 2)
+  maxWinMult            Int               @default(5000)
+  licensingMode         String            @default("ORIGINAL") // ORIGINAL | LICENSED_RGS
+  aggregatorCode        String            @default("INHOUSE_PF_V2")
+  contractId            String
+  licenseExpiresAt      DateTime?
+  jurisdictionAllowlist String[]
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  spins                 CasinoSpin[]
+  favorites             CasinoFavorite[]
+  license               GameLicense?
+
+  @@index([isActive, isHot])
+}
+
+model CasinoSpin {
+  id              String     @id @default(cuid())
+  idempotencyKey  String     @unique
+  userId          String
+  gameInternalId  String
+  mode            String     @default("REAL") // REAL | DEMO
+  currency        String     @default("NGN")
+  betAmount       Decimal    @db.Decimal(14, 2)
+  effectiveStake  Decimal    @db.Decimal(14, 2)
+  payout          Decimal    @db.Decimal(14, 2)
+  netProfit       Decimal    @db.Decimal(14, 2)
+  totalMultiplier Decimal    @db.Decimal(10, 2)
+  featureHit      String?
+  serverSeedHash  String
+  serverSeed      String?
+  clientSeed      String
+  nonce           Int
+  hmacDigest      String
+  resultPayload   Json
+  createdAt       DateTime   @default(now())
+  game            CasinoGame @relation(fields: [gameInternalId], references: [internalId])
+
+  @@index([userId, createdAt])
+  @@index([gameInternalId, createdAt])
+}
+
+model JackpotPool {
+  id               String   @id @default("global_progressive")
+  currency         String   @default("NGN")
+  currentAmount    Decimal  @default(9152905397.00) @db.Decimal(18, 2)
+  seedAmount       Decimal  @default(9000000000.00) @db.Decimal(18, 2)
+  contributionPct  Decimal  @default(0.50) @db.Decimal(5, 3)
+  lastWinnerName   String?
+  lastWinnerAmount Decimal? @db.Decimal(18, 2)
+  lastTriggeredAt  DateTime?
+  updatedAt        DateTime @updatedAt
+}
+
+model WalletTransaction {
+  id             String   @id @default(cuid())
+  idempotencyKey String?  @unique
+  userId         String
+  bucket         String   @default("MAIN") // MAIN | BONUS
+  type           String   // CASINO_BET | CASINO_WIN | DEPOSIT | WITHDRAWAL | ADJUSTMENT | VOUCHER
+  amountDelta    Decimal  @db.Decimal(14, 2)
+  balanceAfter   Decimal  @db.Decimal(14, 2)
+  reference      String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+}
+
+model CasinoAdminLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  target    String?
+  detail    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model GameLicense {
+  id                    String     @id @default(cuid())
+  gameInternalId        String     @unique
+  licensingMode         String     @default("ORIGINAL")
+  aggregatorCode        String
+  contractId            String
+  licenseKeyMasked      String?
+  licenseExpiresAt      DateTime?
+  jurisdictionAllowlist String[]
+  killSwitch            Boolean    @default(false)
+  updatedBy             String
+  updatedAt             DateTime   @updatedAt
+  game                  CasinoGame @relation(fields: [gameInternalId], references: [internalId])
+}
+
+model JurisdictionRule {
+  id          String   @id @default(cuid())
+  countryCode String   @unique
+  realMoneyOk Boolean  @default(true)
+  demoOnly    Boolean  @default(false)
+  notes       String?
+  updatedAt   DateTime @updatedAt
+}
+
+model BrandAuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  change    String
+  gameId    String?
+  previous  Json?
+  next      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model CasinoVoucher {
+  id           String    @id @default(cuid())
+  pinCodeHash  String    @unique
+  maskedPin    String
+  amountNgn    Decimal   @db.Decimal(14, 2)
+  createdBy    String
+  redeemedBy   String?
+  status       String    @default("ACTIVE") // ACTIVE | REDEEMED | CANCELLED
+  createdAt    DateTime  @default(now())
+  redeemedAt   DateTime?
+}
+
+model CasinoFavorite {
+  id             String     @id @default(cuid())
+  userId         String
+  gameInternalId String
+  createdAt      DateTime   @default(now())
+  game           CasinoGame @relation(fields: [gameInternalId], references: [internalId])
+
+  @@unique([userId, gameInternalId])
+}

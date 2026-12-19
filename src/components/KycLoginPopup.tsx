@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, ShieldCheck, FileCheck2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface KycLoginPopupProps {
@@ -28,6 +28,13 @@ export const KycLoginPopup: React.FC<KycLoginPopupProps> = ({
   const [selfieRef, setSelfieRef] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setFeedback(null);
+      if (userName) setFullName(userName);
+    }
+  }, [open, userName]);
 
   if (!open) return null;
 
@@ -99,7 +106,7 @@ export const KycLoginPopup: React.FC<KycLoginPopupProps> = ({
   return (
     <div
       id="kyc-login-popup"
-      className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div className="bg-[#0A1128] border border-yellow-400/40 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] px-5 py-4 border-b border-yellow-400/20 flex items-center justify-between">

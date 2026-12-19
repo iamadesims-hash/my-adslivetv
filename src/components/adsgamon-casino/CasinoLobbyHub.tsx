@@ -18,6 +18,7 @@ import { formatNaira } from "../adsgamon/types";
 import { navigateToPath } from "../../utils/navigation";
 import { CASINO_BACKDROPS } from "./casinoAssets";
 import { CasinoGameDisplayConsole } from "./CasinoGameDisplayConsole";
+import { CasinoLobby } from "../../pages/CasinoLobby";
 import {
   CasinoBootstrapPayload,
   CasinoCategoryId,
@@ -68,7 +69,7 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
     setLoading(true);
     try {
       const res = await fetch("/api/adsgamon-casino/bootstrap", { headers });
-      if (!res.ok) throw new Error("Failed to load 36-Game Multiplayer Casino.");
+      if (!res.ok) throw new Error("Failed to load live multiplayer casino tables.");
       const json: CasinoBootstrapPayload = await res.json();
       setBootstrap(json);
       setTables(json.tables || []);
@@ -260,9 +261,9 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
     );
   }
 
-  return (
+  const liveTablesSection = (
     <div className="space-y-5">
-      {/* HERO LOUNGE BANNER */}
+      {/* LIVE TABLES BANNER */}
       <div className="relative rounded-2xl overflow-hidden border border-yellow-400/35 bg-[#070B19] shadow-2xl">
         <img
           src={CASINO_BACKDROPS.salon}
@@ -271,12 +272,12 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#070B19]/95 via-[#070B19]/80 to-[#070B19]/50" />
 
-        <div className="relative z-10 p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2 max-w-2xl">
+        <div className="relative z-10 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase tracking-widest text-yellow-400">
               <span className="flex items-center gap-1.5">
                 <Crown className="w-4 h-4" />
-                Monte Carlo &amp; Macau Live Multiplayer Salon
+                Live Multiplayer Tables &amp; Crash
               </span>
               <span
                 className={`text-[10px] font-mono px-2 py-0.5 rounded flex items-center gap-1 tracking-normal ${
@@ -289,13 +290,12 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
                 {wsConnected ? "LIVE SYNC" : "RECONNECTING..."}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              36 Real-Time AI Multiplayer Casino Games
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Synchronized live tables across Blackjack, Baccarat, Lightning Roulette, Macau Sic Bo,
-              Craps, Aviator Jet Crash, Diamond Vault Slots &amp; Studio Game Shows — backed by live
-              wallet settlement and full admin calibration.
+            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              7 Flagship Real-Time Live Tables
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Synchronized live rooms across Blackjack VIP, Baccarat Squeeze, European Roulette,
+              Macau Sic Bo, Sky Jet Crash, VIP Mines Royal &amp; Cascade Plinko Pro.
             </p>
           </div>
 
@@ -324,12 +324,11 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0F172A] border border-white/10 rounded-2xl p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(bootstrap?.categories || [
-            { id: "ALL", label: "All 36 Live Games" },
-            { id: "CARD_TABLES", label: "Card Tables (8)" },
-            { id: "ROULETTE_WHEELS", label: "Roulette & Wheels (7)" },
-            { id: "DICE_SICBO", label: "Dice & Sic Bo (6)" },
-            { id: "CRASH_RISK", label: "Crash & Risk (7)" },
-            { id: "SLOTS_SHOWS", label: "Slots & Game Shows (8)" },
+            { id: "ALL", label: "All 7 Live Tables" },
+            { id: "CARD_TABLES", label: "Card Tables (2)" },
+            { id: "ROULETTE_WHEELS", label: "Roulette (1)" },
+            { id: "DICE_SICBO", label: "Sic Bo (1)" },
+            { id: "CRASH_RISK", label: "Crash & Risk (3)" },
           ]).map((cat) => {
             const active = category === cat.id;
             return (
@@ -356,7 +355,7 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search 36 casino games..."
+              placeholder="Search live tables..."
               className="w-full bg-[#0A1128] border border-white/15 rounded-xl pl-8 pr-3 py-2 text-xs text-white outline-none focus:border-yellow-400"
             />
           </div>
@@ -371,10 +370,10 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
         </div>
       </div>
 
-      {/* 36-GAME MULTIPLAYER CASINO GRID */}
+      {/* 7-TABLE MULTIPLAYER CASINO GRID */}
       {loading && !bootstrap ? (
-        <div className="py-16 text-center text-sm text-slate-400">
-          Loading 36 synchronized live casino tables...
+        <div className="py-12 text-center text-sm text-slate-400">
+          Loading synchronized live casino tables...
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -497,7 +496,7 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
             </div>
             <form onSubmit={handleCreateCustomTable} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">Select Casino Game (36)</label>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1">Select Live Table Game</label>
                 <select
                   value={createGameKey}
                   onChange={(e) => setCreateGameKey(e.target.value)}
@@ -542,5 +541,14 @@ export const CasinoLobbyHub: React.FC<CasinoLobbyHubProps> = ({
         </div>
       )}
     </div>
+  );
+
+  return (
+    <CasinoLobby
+      authToken={authToken}
+      liveTablesSlot={liveTablesSection}
+      onWalletUpdated={onWalletUpdated}
+      onNotify={onNotify}
+    />
   );
 };

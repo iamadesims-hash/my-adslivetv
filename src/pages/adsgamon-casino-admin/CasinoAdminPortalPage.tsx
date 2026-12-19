@@ -15,9 +15,12 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Shield,
   Sliders,
+  Sparkles,
   Unlock,
   Users,
+  Wallet,
 } from "lucide-react";
 import { formatNaira } from "../../components/adsgamon/types";
 import {
@@ -28,13 +31,17 @@ import {
   CasinoDecisionMode,
 } from "../../components/adsgamon-casino/types";
 import { NotificationCenter } from "../../components/NotificationCenter";
+import { CasinoControlPanel } from "../admin/CasinoControlPanel";
+import { CasinoCompliancePanel } from "../admin/CasinoCompliancePanel";
 import { goBackPage, navigateToPath } from "../../utils/navigation";
 
 export const CasinoAdminPortalPage: React.FC = () => {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [tab, setTab] = useState<"GAMES" | "TABLES" | "PLAYERS" | "LEDGER" | "LOGS">("GAMES");
+  const [tab, setTab] = useState<
+    "SLOT_CONTROL" | "COMPLIANCE" | "GAMES" | "TABLES" | "PLAYERS" | "LEDGER" | "LOGS"
+  >("SLOT_CONTROL");
   const [overview, setOverview] = useState<CasinoAdminOverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -44,6 +51,7 @@ export const CasinoAdminPortalPage: React.FC = () => {
   const [decisionDrafts, setDecisionDrafts] = useState<Record<string, CasinoDecisionControl>>({});
   const [expandedDecisionGame, setExpandedDecisionGame] = useState<string | null>(null);
   const [bonusAmountByUser, setBonusAmountByUser] = useState<Record<string, number>>({});
+  const [mainFundByUser, setMainFundByUser] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
   const notify = useCallback((type: "ok" | "err", msg: string) => {
@@ -106,7 +114,7 @@ export const CasinoAdminPortalPage: React.FC = () => {
       if (!res.ok) throw new Error(json.error || "Invalid administrator passcode");
       setAdminToken(json.token);
       setPasscodeInput("");
-      notify("ok", "36-Game Multiplayer Casino Admin Controller unlocked.");
+      notify("ok", "AdSGamOn Casino Hub Admin Controller unlocked.");
       await fetchOverview(json.token);
     } catch (err) {
       notify("err", err instanceof Error ? err.message : "Unlock failed");
@@ -255,6 +263,34 @@ export const CasinoAdminPortalPage: React.FC = () => {
     }
   };
 
+  const handleFundMainWallet = async (userId: string) => {
+    const amount = Number(mainFundByUser[userId] || 5000);
+    if (!Number.isFinite(amount) || amount < 100) {
+      notify("err", "Minimum Main Wallet funding amount is ₦100.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/adsgamon/admin/fund-main-wallet", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          userId,
+          amount,
+          gateway: "ADMIN_DESK",
+          mode: "DIRECT_CREDIT",
+          applyBonus: false,
+          note: "Casino Admin Fund Main Wallet",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Fund Main Wallet failed");
+      notify("ok", json.message || `Funded ${formatNaira(amount)} to Main Wallet`);
+      await fetchOverview();
+    } catch (err) {
+      notify("err", err instanceof Error ? err.message : "Fund Main Wallet failed");
+    }
+  };
+
   const filteredConfigs = useMemo(() => {
     if (!overview?.configs) return [];
     const q = search.trim().toLowerCase();
@@ -308,7 +344,7 @@ export const CasinoAdminPortalPage: React.FC = () => {
           <span className="text-slate-600 hidden sm:inline">/</span>
           <span className="text-xs sm:text-sm font-bold text-yellow-400 flex items-center gap-1.5 truncate">
             <Crown className="w-4 h-4 shrink-0" />
-            36-Game Multiplayer Casino Admin Controller
+            AdSGamOn Casino Hub Admin Controller
           </span>
         </div>
 
@@ -359,8 +395,9 @@ export const CasinoAdminPortalPage: React.FC = () => {
             <div>
               <h1 className="text-lg font-black text-white">Multiplayer Casino Admin Control</h1>
               <p className="text-xs text-slate-400 mt-1">
-                Authenticate with your server administrator passcode to calibrate all 36 AI
-                Multiplayer Casino games, force-settle or void live tables, and manage player limits.
+                Authenticate with your server administrator passcode to manage the 12 AdSGamOn
+                Casino Hub slots, progressive jackpot, brand licensing &amp; compliance, and the 7
+                live multiplayer casino tables.
               </p>
             </div>
             <form onSubmit={handleUnlock} className="space-y-3">
@@ -417,7 +454,9 @@ export const CasinoAdminPortalPage: React.FC = () => {
           {/* TAB NAV */}
           <div className="flex flex-wrap gap-2 bg-[#0F172A] border border-white/10 p-2 rounded-2xl">
             {[
-              { id: "GAMES", label: "36-Game RTP & Stakes", icon: Sliders },
+              { id: "SLOT_CONTROL", label: "12 Slots & Jackpot", icon: Sparkles },
+              { id: "COMPLIANCE", label: "Brand & Licensing", icon: Shield },
+              { id: "GAMES", label: "7 Live Tables RTP", icon: Sliders },
               { id: "TABLES", label: `Live Tables (${overview?.liveTables.length || 0})`, icon: Play },
               { id: "PLAYERS", label: `Players & Risk (${overview?.players.length || 0})`, icon: Users },
               { id: "LEDGER", label: "Round Ledger", icon: ReceiptText },
@@ -973,6 +1012,29 @@ export const CasinoAdminPortalPage: React.FC = () => {
                         VIP Drop
                       </button>
                     </div>
+
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={100}
+                        value={mainFundByUser[p.userId] ?? 5000}
+                        onChange={(e) =>
+                          setMainFundByUser((prev) => ({
+                            ...prev,
+                            [p.userId]: Number(e.target.value),
+                          }))
+                        }
+                        className="w-24 bg-[#0A1128] border border-emerald-500/35 rounded-lg px-2 py-1.5 text-xs text-emerald-300 tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleFundMainWallet(p.userId)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        Fund Main
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1035,6 +1097,15 @@ export const CasinoAdminPortalPage: React.FC = () => {
                 </div>
               ))}
             </div>
+          )}
+          {/* TAB: 12-GAME SLOT HUB CONTROL PANEL */}
+          {tab === "SLOT_CONTROL" && adminToken && (
+            <CasinoControlPanel adminToken={adminToken} onNotify={notify} />
+          )}
+
+          {/* TAB: BRAND INTEGRITY, IP & LICENSING COMPLIANCE */}
+          {tab === "COMPLIANCE" && adminToken && (
+            <CasinoCompliancePanel adminToken={adminToken} onNotify={notify} />
           )}
         </main>
       )}

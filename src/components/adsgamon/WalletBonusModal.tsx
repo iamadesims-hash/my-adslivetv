@@ -27,9 +27,12 @@ import {
   formatNaira,
 } from "./types";
 
+export type WalletModalTab = "DEPOSIT" | "WITHDRAW" | "BONUSES" | "LOYALTY" | "LEDGER";
+
 interface WalletBonusModalProps {
   open: boolean;
   onClose: () => void;
+  initialTab?: WalletModalTab;
   wallet: AdSGamOnWallet;
   transactions: AdSGamOnTransaction[];
   depositRequests?: DepositRequestItem[];
@@ -38,12 +41,6 @@ interface WalletBonusModalProps {
   referralCode: string;
   checkInStreak: number;
   userEmail?: string;
-  onDeposit: (
-    amount: number,
-    gateway: string,
-    couponCode?: string,
-    reference?: string
-  ) => Promise<{ ok?: boolean; pendingAdminApproval?: boolean; error?: string } | void>;
   onInitializePaystack?: (
     amount: number,
     email: string,
@@ -61,6 +58,7 @@ interface WalletBonusModalProps {
   onRedeemCoins: (coins: number, targetBucket: "BONUS" | "MAIN") => Promise<void>;
   onOpenKycModal?: () => void;
   kycRequiredNotice?: boolean;
+  kycStatus?: string;
 }
 
 const GATEWAYS = [
@@ -73,6 +71,7 @@ const GATEWAYS = [
 export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   open,
   onClose,
+  initialTab,
   wallet,
   transactions,
   depositRequests = [],
@@ -81,7 +80,6 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   referralCode,
   checkInStreak,
   userEmail = "player@adsgamon.ng",
-  onDeposit,
   onInitializePaystack,
   onVerifyPayment,
   onWithdraw,
@@ -90,8 +88,9 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   onRedeemCoins,
   onOpenKycModal,
   kycRequiredNotice = false,
+  kycStatus = "UNVERIFIED",
 }) => {
-  const [tab, setTab] = useState<"DEPOSIT" | "WITHDRAW" | "BONUSES" | "LOYALTY" | "LEDGER">("DEPOSIT");
+  const [tab, setTab] = useState<WalletModalTab>(initialTab || "DEPOSIT");
   const [amountInput, setAmountInput] = useState("5000");
   const [gateway, setGateway] = useState("PAYSTACK");
   const [depositCoupon, setDepositCoupon] = useState("");
@@ -242,44 +241,18 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
     resolveBankAccount(bankAccountNumber, selectedBankObj);
   }, [tab, bankAccountNumber, selectedBankObj, resolveBankAccount]);
 
+  useEffect(() => {
+    if (open && initialTab) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
+
   if (!open) return null;
 
   const rolloverPct =
     wallet.rolloverTarget > 0
       ? Math.min(100, Math.round((wallet.rolloverProgress / wallet.rolloverTarget) * 100))
       : 0;
-
-  const activeCheckoutRef = (paystackSession?.reference || paymentRefInput || "").trim();
-
-  const handleDepositSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const num = Number(amountInput);
-    if (!Number.isFinite(num) || num < 100) return;
-    setDepositNotice(null);
-
-    if (!sandboxMode && gateway === "PAYSTACK" && !activeCheckoutRef) {
-      setDepositNotice({
-        type: "warn",
-        text: "Initialize Paystack Checkout in Step 1 first so your Paystack reference is attached before requesting Admin approval.",
-      });
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await onDeposit(num, gateway, depositCoupon.trim(), activeCheckoutRef);
-      if (res && res.ok === false) {
-        setDepositNotice({ type: "warn", text: res.error || "Could not submit funding request." });
-      } else if (res && res.pendingAdminApproval) {
-        setDepositNotice({
-          type: "ok",
-          text: `Funding request submitted (${activeCheckoutRef || gateway}). Admin will inspect Paystack checkout & accept to credit your Main Wallet.`,
-        });
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,7 +280,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
       <div className="bg-[#0A1128] border border-yellow-400/30 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
         {/* HEADER */}
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] px-5 py-4 border-b border-yellow-400/20 flex items-center justify-between gap-3">
@@ -412,7 +385,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
         {/* BODY */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {tab === "DEPOSIT" && (
-            <form onSubmit={handleDepositSubmit} className="space-y-4">
+            <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {GATEWAYS.map((gw) => (
                   <button
@@ -482,7 +455,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
                       <CreditCard className="w-3.5 h-3.5" />
-                      Step 1: Initialize Real-Life Paystack Checkout (Card, Transfer &amp; Bank)
+                      Initialize Real-Life Paystack Checkout (Card, Transfer &amp; Bank)
                     </span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
                       {sandboxMode ? "SANDBOX TEST" : "REAL-LIFE MODE"}
@@ -534,7 +507,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-300">
-                          Pay on Paystack for <b>{formatNaira(paystackSession.amount)}</b> ({paystackSession.email}), then click <b>Fund Main Wallet</b> below.
+                          Complete payment on Paystack for <b>{formatNaira(paystackSession.amount)}</b> ({paystackSession.email}), then click <b>Verify &amp; Fetch Details</b> below or await Admin acceptance.
                         </span>
                         <a
                           href={paystackSession.authorizationUrl}
@@ -550,6 +523,17 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 </div>
               )}
 
+              {gateway !== "PAYSTACK" && (
+                <div className="bg-[#0F172A] border border-amber-400/30 rounded-xl p-3.5 text-xs text-amber-100 space-y-1">
+                  <div className="font-bold text-amber-300">
+                    Admin / Operations Desk Funding Required for {gateway.replace("_", " ")}
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    Direct Main Wallet funding is managed inside Admin, Administrator, Manager, and Agent Operations panels. Switch to <b>Paystack Instant</b> above to pay online via Checkout, or have an authorized Admin / Agent credit your account.
+                  </p>
+                </div>
+              )}
+
               {depositNotice && (
                 <div
                   className={`rounded-xl px-3.5 py-2.5 text-xs font-bold border ${
@@ -561,18 +545,6 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                   {depositNotice.text}
                 </div>
               )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-sm transition-all disabled:opacity-60"
-              >
-                {submitting
-                  ? "Submitting Funding Request..."
-                  : !sandboxMode
-                    ? `Step 2: Fund Main Wallet (${formatNaira(Number(amountInput || 0))}) — Send to Admin`
-                    : `Fund Main Wallet (${formatNaira(Number(amountInput || 0))})`}
-              </button>
 
               {onVerifyPayment && (gateway === "PAYSTACK" || gateway === "FLUTTERWAVE") && (
                 <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2.5">
@@ -705,17 +677,32 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                   </div>
                 </div>
               )}
-            </form>
+            </div>
           )}
 
           {tab === "WITHDRAW" && (
             <form onSubmit={handleWithdrawSubmit} className="space-y-4">
-              <div className="bg-[#0F172A] border border-white/10 rounded-xl p-3.5 text-xs text-slate-300">
-                Available Withdrawable Cash:{" "}
-                <span className="font-mono font-black text-emerald-400">
-                  {formatNaira(wallet.mainBalance)}
-                </span>{" "}
-                · Instant bank payouts &amp; USDT settlements go to Risk Approval queue for high amounts.
+              <div className="bg-[#0F172A] border border-white/10 rounded-xl p-3.5 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  Available Withdrawable Cash:{" "}
+                  <span className="font-mono font-black text-emerald-400">
+                    {formatNaira(wallet.mainBalance)}
+                  </span>{" "}
+                  · Withdrawals above ₦1,000 require KYC identity verification.
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase whitespace-nowrap ${
+                    kycStatus === "VERIFIED"
+                      ? "bg-emerald-500/15 border border-emerald-400/40 text-emerald-300"
+                      : "bg-amber-500/15 border border-amber-400/40 text-amber-300"
+                  }`}
+                >
+                  {kycStatus === "VERIFIED"
+                    ? "KYC VERIFIED"
+                    : kycStatus === "PENDING_REVIEW"
+                      ? "KYC PENDING"
+                      : "KYC UNVERIFIED"}
+                </span>
               </div>
 
               <div className="bg-[#0F172A] border border-blue-500/25 rounded-xl p-3.5 space-y-2.5">
@@ -853,23 +840,23 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                 {submitting ? "Submitting Payout Request..." : "Request Instant Withdrawal"}
               </button>
 
-              {kycRequiredNotice && onOpenKycModal && (
-                <div className="bg-yellow-400/10 border border-yellow-400/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <span className="text-yellow-200">
-                    Withdrawals above ₦50,000 require identity verification or Verification Token activation.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenKycModal();
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#0A1128] font-black whitespace-nowrap shrink-0"
-                  >
-                    Verify Identity Now
-                  </button>
-                </div>
-              )}
+              {(kycRequiredNotice || (kycStatus !== "VERIFIED" && Number(amountInput) > 1000)) &&
+                onOpenKycModal && (
+                  <div className="bg-yellow-400/10 border border-yellow-400/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <span className="text-yellow-200">
+                      Withdrawals above ₦1,000 require identity verification or Verification Token activation.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenKycModal();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Verify Identity Now
+                    </button>
+                  </div>
+                )}
             </form>
           )}
 
@@ -892,7 +879,7 @@ export const WalletBonusModal: React.FC<WalletBonusModalProps> = ({
                     onClick={() => setTab("DEPOSIT")}
                     className="w-full py-2 rounded-lg bg-yellow-400 text-[#0A1128] text-xs font-black"
                   >
-                    Fund &amp; Claim 200%
+                    Open Paystack Checkout
                   </button>
                 </div>
 

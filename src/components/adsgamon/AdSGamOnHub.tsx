@@ -28,11 +28,13 @@ import {
 } from "./types";
 import { SportsbookView } from "./SportsbookView";
 import { BetSlipDrawer } from "./BetSlipDrawer";
-import { WalletBonusModal } from "./WalletBonusModal";
+import { ConnectedWalletBonusModal } from "./ConnectedWalletBonusModal";
+import type { WalletModalTab } from "./WalletBonusModal";
 
 interface AdSGamOnHubProps {
   onWatchLiveStream: () => void;
   authToken?: string | null;
+  syncTrigger?: number;
   onOpenMarketplace?: () => void;
   onBack?: () => void;
   onRequireKycPopup?: () => void;
@@ -41,6 +43,7 @@ interface AdSGamOnHubProps {
 export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
   onWatchLiveStream,
   authToken,
+  syncTrigger = 0,
   onOpenMarketplace,
   onBack,
   onRequireKycPopup,
@@ -50,13 +53,18 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
   const [vertical, setVertical] = useState<PlayerVertical>("SPORTSBOOK");
   const [fullScreen, setFullScreen] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
-  const [kycWithdrawRequired, setKycWithdrawRequired] = useState(false);
+  const [walletModalTab, setWalletModalTab] = useState<WalletModalTab>("DEPOSIT");
   const [mobileSlipOpen, setMobileSlipOpen] = useState(false);
   const [legs, setLegs] = useState<BetSlipLeg[]>([]);
   const [editingTicket, setEditingTicket] = useState<BetTicket | null>(null);
   const [placing, setPlacing] = useState(false);
   const [syncingMatches, setSyncingMatches] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  const openWalletModal = useCallback((tab: WalletModalTab = "DEPOSIT") => {
+    setWalletModalTab(tab);
+    setWalletModalOpen(true);
+  }, []);
 
   const notify = useCallback((type: "ok" | "err", msg: string) => {
     setToast({ type, msg });
@@ -97,45 +105,10 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
   }, [fetchBootstrap]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const refParam = (params.get("paystack_ref") || params.get("trxref") || params.get("reference") || "").trim();
-    if (!refParam) return;
-
-    setWalletModalOpen(true);
-    let active = true;
-    fetch("/api/adsgamon/payments/verify", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ gateway: "PAYSTACK", reference: refParam }),
-    })
-      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => {
-        if (!active) return;
-        if (ok) {
-          notify(
-            "ok",
-            j.pendingAdminApproval
-              ? `Paystack payment (${refParam}) confirmed! Queued for Admin acceptance.`
-              : `Paystack payment (${refParam}) verified!`
-          );
-          fetchBootstrap();
-        } else {
-          notify("err", j.error || `Paystack checkout (${refParam}) is not completed yet.`);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.delete("paystack_ref");
-        nextUrl.searchParams.delete("trxref");
-        nextUrl.searchParams.delete("reference");
-        window.history.replaceState({}, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [authHeaders, fetchBootstrap, notify]);
+    if (syncTrigger > 0) {
+      void fetchBootstrap();
+    }
+  }, [syncTrigger, fetchBootstrap]);
 
   const openBets = useMemo(
     () => (data?.bets || []).filter((b) => b.status === "OPEN" || b.status === "PARTIAL_CASHOUT"),
@@ -296,7 +269,7 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
       {/* TOAST FEEDBACK */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-[90] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
+          className={`fixed top-4 right-4 z-[130] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
             toast.type === "ok"
               ? "bg-emerald-950/95 border-emerald-400 text-emerald-200"
               : "bg-red-950/95 border-red-400 text-red-200"
@@ -352,8 +325,8 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
 
           <button
             type="button"
-            onClick={() => setWalletModalOpen(true)}
-            className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-mono flex items-center gap-2 whitespace-nowrap shrink-0"
+            onClick={() => openWalletModal("DEPOSIT")}
+            className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-mono flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Wallet className="w-4 h-4 text-emerald-400" />
             <span className="font-black text-white tabular-nums">
@@ -366,8 +339,8 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
 
           <button
             type="button"
-            onClick={() => setWalletModalOpen(true)}
-            className="px-3 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            onClick={() => openWalletModal("DEPOSIT")}
+            className="px-3 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Gift className="w-3.5 h-3.5" /> Bonus / Deposit
           </button>
@@ -417,14 +390,19 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
             (Tap to instant-load 3-leg Acca into BetSlip)
           </span>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300 tabular-nums">
+        <button
+          type="button"
+          onClick={() => openWalletModal("LOYALTY")}
+          className="flex items-center gap-3 font-mono text-[11px] text-slate-300 hover:text-white tabular-nums cursor-pointer"
+          title="Open Daily Check-In Spin Wheel & AdSCoin Redemption"
+        >
           <span>
             AdSCoins: <b className="text-blue-300">{data.wallet.adscoinPoints} PTS</b>
           </span>
           <span>
             Streak: <b className="text-yellow-400">{data.user.checkInStreak}d</b>
           </span>
-        </div>
+        </button>
       </div>
 
       {/* PLAYER SPORTSBOOK + BETSLIP */}
@@ -516,154 +494,20 @@ export const AdSGamOnHub: React.FC<AdSGamOnHubProps> = ({
       </div>
 
       {/* WALLET & 3 BONUS TRIGGERS MODAL */}
-      <WalletBonusModal
+      <ConnectedWalletBonusModal
         open={walletModalOpen}
         onClose={() => setWalletModalOpen(false)}
-        wallet={data.wallet}
-        transactions={data.transactions}
-        depositRequests={data.depositRequests || []}
-        sandboxMode={Boolean(data.riskConfig?.sandboxMode)}
-        coupons={data.coupons}
-        referralCode={data.user.referralCode}
-        checkInStreak={data.user.checkInStreak}
-        userEmail={data.user.email}
-        kycRequiredNotice={kycWithdrawRequired}
+        initialTab={walletModalTab}
+        authToken={authToken}
+        bootstrapData={data}
+        syncTrigger={syncTrigger}
+        onRefreshParent={fetchBootstrap}
+        onNotify={notify}
         onOpenKycModal={onRequireKycPopup}
-        onDeposit={async (amount, gateway, couponCode, reference) => {
-          const res = await fetch("/api/adsgamon/wallet/deposit", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ amount, gateway, couponCode, reference }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Deposit failed");
-            return { ok: false, error: json.error || "Deposit failed" };
-          }
-          if (json.pendingAdminApproval) {
-            notify(
-              "ok",
-              json.message ||
-                `Main Wallet funding (${json.depositRequest?.reference || ""}) queued for Admin acceptance!`
-            );
-          } else {
-            notify(
-              "ok",
-              `Deposited ${formatNaira(amount)}${json.bonusGranted > 0 ? ` + ${formatNaira(json.bonusGranted)} Welcome Bonus!` : ""}`
-            );
-          }
-          await fetchBootstrap();
-          return { ok: true, pendingAdminApproval: Boolean(json.pendingAdminApproval), depositRequest: json.depositRequest };
-        }}
-        onInitializePaystack={async (amount, email, couponCode) => {
-          const res = await fetch("/api/adsgamon/payments/paystack/initialize", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ amount, email, couponCode }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Failed to initialize Paystack checkout");
-            return null;
-          }
-          notify("ok", `Paystack checkout initialized (${json.reference}). Complete checkout then click Fund Main Wallet.`);
-          await fetchBootstrap();
-          return json;
-        }}
-        onVerifyPayment={async (gateway, reference, amount, couponCode) => {
-          const res = await fetch("/api/adsgamon/payments/verify", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ gateway, reference, amount, couponCode }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Gateway verification failed");
-            await fetchBootstrap();
-            return {
-              ok: false,
-              paystackDetails: json.paystackDetails || null,
-              message: json.error || "Gateway verification failed",
-            };
-          }
-          notify(
-            "ok",
-            json.duplicate
-              ? "Gateway reference already approved and credited."
-              : json.pendingAdminApproval
-                ? `${gateway} payment confirmed (${json.verifiedMode}) — awaiting Admin acceptance!`
-                : `${gateway} payment verified (${json.verifiedMode})!`
-          );
-          await fetchBootstrap();
-          return {
-            ok: true,
-            paystackDetails: json.paystackDetails || null,
-            message: json.duplicate
-              ? "Reference already credited — live Paystack details loaded."
-              : json.pendingAdminApproval
-                ? "Payment confirmed — awaiting Admin acceptance."
-                : `Verified via ${json.verifiedMode}`,
-          };
-        }}
-        onWithdraw={async (amount, gateway, destination) => {
-          setKycWithdrawRequired(false);
-          const res = await fetch("/api/adsgamon/wallet/withdraw", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ amount, gateway, destination }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            if (json.requiresKyc) {
-              setKycWithdrawRequired(true);
-            }
-            notify("err", json.error || "Withdrawal failed");
-            return;
-          }
-          notify("ok", `Withdrawal ${json.withdrawal.reference} submitted`);
-          await fetchBootstrap();
-        }}
-        onActivateBonus={async (trigger, code) => {
-          const res = await fetch("/api/adsgamon/wallet/activate-bonus", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ trigger, code }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Bonus activation failed");
-            return;
-          }
-          notify("ok", json.message || "Bonus unlocked!");
-          await fetchBootstrap();
-        }}
-        onDailyCheckIn={async () => {
-          const res = await fetch("/api/adsgamon/loyalty/daily-checkin", {
-            method: "POST",
-            headers: authHeaders(),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Daily check-in failed");
-            return null;
-          }
-          notify("ok", `Daily Spin Won: ${json.prize.label}`);
-          await fetchBootstrap();
-          return json.prize;
-        }}
-        onRedeemCoins={async (coins, targetBucket) => {
-          const res = await fetch("/api/adsgamon/loyalty/redeem", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ coins, targetBucket }),
-          });
-          const json = await res.json();
-          if (!res.ok) {
-            notify("err", json.error || "Redemption failed");
-            return;
-          }
-          notify("ok", `Redeemed ${coins} AdSCoins for ${formatNaira(json.credited)}`);
-          await fetchBootstrap();
+        autoHandlePaystackCallback
+        onPaystackCallbackDetected={() => {
+          setWalletModalTab("DEPOSIT");
+          setWalletModalOpen(true);
         }}
       />
 

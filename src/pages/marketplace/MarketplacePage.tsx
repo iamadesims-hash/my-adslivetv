@@ -19,6 +19,7 @@ import {
   Trophy,
   Users,
   Wallet,
+  Gift,
 } from "lucide-react";
 import {
   AdSGamOnUserProfile,
@@ -33,6 +34,8 @@ import {
 } from "../../components/adsgamon/types";
 import { NotificationCenter } from "../../components/NotificationCenter";
 import { goBackPage, navigateToPath } from "../../utils/navigation";
+import { ConnectedWalletBonusModal } from "../../components/adsgamon/ConnectedWalletBonusModal";
+import type { WalletModalTab } from "../../components/adsgamon/WalletBonusModal";
 
 interface MarketplacePayload {
   deals: SealedDeal[];
@@ -73,7 +76,14 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [activatingPro, setActivatingPro] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [walletModalTab, setWalletModalTab] = useState<WalletModalTab>("DEPOSIT");
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
+
+  const openWalletModal = useCallback((tab: WalletModalTab = "DEPOSIT") => {
+    setWalletModalTab(tab);
+    setWalletModalOpen(true);
+  }, []);
 
   // Pro Seller Deal Studio state
   const [dealTitle, setDealTitle] = useState("");
@@ -334,7 +344,7 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
       {/* TOAST FEEDBACK */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-[90] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
+          className={`fixed top-4 right-4 z-[130] px-4 py-3 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 max-w-sm ${
             toast.type === "ok"
               ? "bg-emerald-950/95 border-emerald-400 text-emerald-200"
               : "bg-red-950/95 border-red-400 text-red-200"
@@ -378,12 +388,41 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {data?.wallet && (
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0A1128] border border-emerald-500/30 text-xs font-mono tabular-nums">
-              <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+            <button
+              type="button"
+              onClick={() => openWalletModal("DEPOSIT")}
+              className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-mono tabular-nums cursor-pointer"
+              title="Open Dual-Wallet & Audit Ledger"
+            >
+              <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span className="font-bold text-white">{formatNaira(data.wallet.mainBalance)}</span>
-              <span className="text-yellow-400 font-bold">+{formatNaira(data.wallet.bonusBalance)}</span>
-            </div>
+              <span className="text-yellow-400 font-bold hidden sm:inline">
+                | Bonus {formatNaira(data.wallet.bonusBalance)}
+              </span>
+              <span className="text-blue-300 font-bold hidden lg:inline">
+                | {data.wallet.adscoinPoints.toLocaleString()} PTS
+              </span>
+            </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => openWalletModal("DEPOSIT")}
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Gift className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Bonus / Deposit</span>
+            <span className="sm:hidden">Deposit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openWalletModal("BONUSES")}
+            className="hidden md:flex px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-xs items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Trophy className="w-3.5 h-3.5 text-yellow-400" />
+            3 Bonuses &amp; Spin
+          </button>
 
           <NotificationCenter compact onNavigatePath={navigateToPath} />
 
@@ -1131,6 +1170,20 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
           </>
         )}
       </main>
+
+      <ConnectedWalletBonusModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        initialTab={walletModalTab}
+        authToken={authToken}
+        onRefreshParent={fetchMarketplace}
+        onNotify={notify}
+        autoHandlePaystackCallback
+        onPaystackCallbackDetected={() => {
+          setWalletModalTab("DEPOSIT");
+          setWalletModalOpen(true);
+        }}
+      />
     </div>
   );
 };

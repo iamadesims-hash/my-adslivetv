@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import http from "http";
 import path from "path";
 import fs from "fs";
 import os from "os";
@@ -13,7 +14,13 @@ import { createAdSGamOnMultiplayerRouter } from "./server/adsgamon-multiplayer/r
 import { attachMultiplayerWebSocket } from "./server/adsgamon-multiplayer/wsHub.js";
 import { createAdSGamOnCasinoRouter } from "./server/adsgamon-casino/routes.js";
 import { attachCasinoWebSocket } from "./server/adsgamon-casino/wsHub.js";
+import { createCasinoHubRouter } from "./server/casino/casinoRoutes.js";
+import {
+  attachCasinoHubWebSocket,
+  closeCasinoHubWebSocket,
+} from "./server/casino/wsBroadcaster.js";
 import { createAdSMovieHubRouter } from "./server/adsmoviehub/routes.js";
+import { createAdSHearMusicRouter } from "./server/adshearmusic/routes.js";
 import { createVipGovernanceRouter } from "./server/vip-governance/routes.js";
 import {
   adsgamonStore,
@@ -3151,10 +3158,18 @@ app.use(
   })
 );
 
-// Mount 36-Game Real-Time AI Multiplayer Casino Lounge & Admin Controller API
+// Mount 7-Table Live Multiplayer Casino Lounge & Admin Controller API
 app.use(
   "/api/adsgamon-casino",
   createAdSGamOnCasinoRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount 12-Game Provably Fair AdSGamOn Casino Hub API (Slots, Jackpot, Compliance, Agent/Shop)
+app.use(
+  "/api/casino",
+  createCasinoHubRouter({
     adminSessionToken: ADMIN_SESSION_TOKEN,
   })
 );
@@ -3163,6 +3178,14 @@ app.use(
 app.use(
   "/api/moviehub",
   createAdSMovieHubRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount AdSHearMusic Audio & Video Music Streaming & Offline Download API
+app.use(
+  "/api/hearmusic",
+  createAdSHearMusicRouter({
     adminSessionToken: ADMIN_SESSION_TOKEN,
   })
 );
@@ -3211,14 +3234,20 @@ async function startServer() {
   const distPath = path.join(__dirname, "dist");
   const isProd = process.env.NODE_ENV === "production";
 
+  const server = http.createServer(app);
+  let viteServer = null;
+
   if (!isProd) {
     try {
       const { createServer: createViteServer } = await import("vite");
-      const vite = await createViteServer({
-        server: { middlewareMode: true },
+      viteServer = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: process.env.ENABLE_HMR === "true" ? { server } : false,
+        },
         appType: "spa",
       });
-      app.use(vite.middlewares);
+      app.use(viteServer.middlewares);
       console.log(`Vite dev server mounted as middleware on Express port ${PORT}.`);
     } catch {
       console.log("Vite devDependencies not installed; serving static production build from /dist.");
@@ -3231,12 +3260,13 @@ async function startServer() {
 
   let activeHost = HOST;
   let retriedFallbackHost = false;
-  const server = app.listen(PORT, activeHost, () => {
+  server.listen(PORT, activeHost, () => {
     console.log(`AdSLiveTv listening on http://${activeHost}:${PORT}`);
   });
 
   const mpWss = attachMultiplayerWebSocket(server);
   const casinoWss = attachCasinoWebSocket(server);
+  const casinoHubWss = attachCasinoHubWebSocket(server);
   const virtualWss = attachVirtualSportsWebSocket(server);
 
   server.on("upgrade", (req, socket) => {
@@ -3270,7 +3300,9 @@ async function startServer() {
     clearInterval(tickerInterval);
     try { mpWss?.close(); } catch { /* ignore */ }
     try { casinoWss?.close(); } catch { /* ignore */ }
+    try { casinoHubWss?.close(); closeCasinoHubWebSocket(); } catch { /* ignore */ }
     try { virtualWss?.close(); } catch { /* ignore */ }
+    try { viteServer?.close(); } catch { /* ignore */ }
     server.close(() => process.exit(0));
   };
 

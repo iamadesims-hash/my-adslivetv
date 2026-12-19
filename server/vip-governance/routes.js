@@ -12,6 +12,11 @@ import {
   timingSafeEqualSecret,
 } from "../adsgamon/store.js";
 import { dispatchSocialAlerts } from "../adsgamon/socialNotifier.js";
+import {
+  checkDepositPaystackStatusById,
+  decideDepositRequestById,
+  executePrivilegedFundMainWallet,
+} from "../adsgamon/walletFundingService.js";
 
 const ROLE_INSTRUCTIONS = {
   ADMIN: {
@@ -607,10 +612,91 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
       agencies,
       users,
       sealedDeals: adsgamonStore.sealedDeals,
+      depositRequests: (adsgamonStore.depositRequests || []).slice(0, 80),
+      coupons: adsgamonStore.coupons || [],
       riskConfig: adsgamonStore.riskConfig,
       governanceLogs: (adsgamonStore.governanceLogs || []).slice(0, 80),
       instructions: ROLE_INSTRUCTIONS,
     });
+  });
+
+  router.post("/administrator/wallet/fund", requireExecutiveStrict, async (req, res) => {
+    const {
+      userId = DEFAULT_USER_ID,
+      amount = 0,
+      gateway = "ADMIN_DESK",
+      mode = "DIRECT_CREDIT",
+      couponCode = "",
+      reference = "",
+      email = "",
+      applyBonus = false,
+      note = "",
+    } = req.body || {};
+
+    try {
+      const result = await executePrivilegedFundMainWallet({
+        req,
+        actorLabel: `${req.govActor.name} (ADMINISTRATOR)`,
+        userId,
+        amount,
+        gateway,
+        mode,
+        couponCode,
+        reference,
+        email,
+        applyBonus,
+        note,
+      });
+      logGovernance(
+        req.govActor.name,
+        "ADMINISTRATOR",
+        result.mode === "PAYSTACK_CHECKOUT"
+          ? `Initialized Paystack Checkout ₦${Number(amount).toLocaleString()} for ${result.user?.fullName}`
+          : `Funded Main Wallet +₦${Number(amount).toLocaleString()} for ${result.user?.fullName} via ${gateway}`
+      );
+      persistNow();
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Administrator Main Wallet funding failed.",
+      });
+    }
+  });
+
+  router.post("/administrator/deposits/:id/check-paystack", requireExecutiveStrict, async (req, res) => {
+    try {
+      const result = await checkDepositPaystackStatusById(req.params.id);
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err?.message || "Paystack status check failed.",
+      });
+    }
+  });
+
+  router.post("/administrator/deposits/:id/decision", requireExecutiveStrict, async (req, res) => {
+    try {
+      const result = await decideDepositRequestById({
+        depositId: req.params.id,
+        decision: req.body?.decision === "REJECT" ? "REJECT" : "APPROVE",
+        adminNote: String(req.body?.adminNote || ""),
+        confirmManualOverride: Boolean(req.body?.confirmManualOverride),
+        actorLabel: `${req.govActor.name} (ADMINISTRATOR)`,
+      });
+      logGovernance(
+        req.govActor.name,
+        "ADMINISTRATOR",
+        `${result.depositRequest.status} Main Wallet deposit ${result.depositRequest.reference} (₦${result.depositRequest.amount.toLocaleString()})`
+      );
+      persistNow();
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Deposit decision failed.",
+        ...(err.requiresManualOverride ? { requiresManualOverride: true } : {}),
+        ...(err.depositRequest ? { paystackStatus: err.depositRequest.paystackStatus, depositRequest: err.depositRequest } : {}),
+      });
+    }
   });
 
   router.post("/administrator/config", requireExecutiveStrict, (req, res) => {
@@ -825,10 +911,95 @@ export function createVipGovernanceRouter({ adminSessionToken, adminPassword }) 
       sealedDeals: adsgamonStore.sealedDeals,
       agencyRequests: adsgamonStore.agencyRequests,
       withdrawalRequests: adsgamonStore.withdrawalRequests.slice(0, 30),
+      users: Object.values(adsgamonStore.users || {}).map((u) => ({
+        ...sanitizeUser(u),
+        wallet: getWallet(u.id),
+      })),
+      depositRequests: (adsgamonStore.depositRequests || []).slice(0, 80),
+      coupons: adsgamonStore.coupons || [],
       managerChecklist: adsgamonStore.managerChecklist || [],
       governanceLogs: (adsgamonStore.governanceLogs || []).slice(0, 40),
       instructions: ROLE_INSTRUCTIONS.MANAGER,
     });
+  });
+
+  router.post("/manager/wallet/fund", requireManagerOrAdmin, async (req, res) => {
+    const {
+      userId = DEFAULT_USER_ID,
+      amount = 0,
+      gateway = "MANAGER_DESK",
+      mode = "DIRECT_CREDIT",
+      couponCode = "",
+      reference = "",
+      email = "",
+      applyBonus = false,
+      note = "",
+    } = req.body || {};
+
+    try {
+      const result = await executePrivilegedFundMainWallet({
+        req,
+        actorLabel: `${req.govActor.name} (${req.govActor.role})`,
+        userId,
+        amount,
+        gateway,
+        mode,
+        couponCode,
+        reference,
+        email,
+        applyBonus,
+        note,
+      });
+      logGovernance(
+        req.govActor.name,
+        req.govActor.role,
+        result.mode === "PAYSTACK_CHECKOUT"
+          ? `Manager initialized Paystack Checkout ₦${Number(amount).toLocaleString()} for ${result.user?.fullName}`
+          : `Manager funded Main Wallet +₦${Number(amount).toLocaleString()} for ${result.user?.fullName} via ${gateway}`
+      );
+      persistNow();
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Manager Main Wallet funding failed.",
+      });
+    }
+  });
+
+  router.post("/manager/deposits/:id/check-paystack", requireManagerOrAdmin, async (req, res) => {
+    try {
+      const result = await checkDepositPaystackStatusById(req.params.id);
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 502).json({
+        error: err?.message || "Paystack status check failed.",
+      });
+    }
+  });
+
+  router.post("/manager/deposits/:id/decision", requireManagerOrAdmin, async (req, res) => {
+    try {
+      const result = await decideDepositRequestById({
+        depositId: req.params.id,
+        decision: req.body?.decision === "REJECT" ? "REJECT" : "APPROVE",
+        adminNote: String(req.body?.adminNote || ""),
+        confirmManualOverride: Boolean(req.body?.confirmManualOverride),
+        actorLabel: `${req.govActor.name} (${req.govActor.role})`,
+      });
+      logGovernance(
+        req.govActor.name,
+        req.govActor.role,
+        `${result.depositRequest.status} Main Wallet deposit ${result.depositRequest.reference} (₦${result.depositRequest.amount.toLocaleString()})`
+      );
+      persistNow();
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        error: err?.message || "Deposit decision failed.",
+        ...(err.requiresManualOverride ? { requiresManualOverride: true } : {}),
+        ...(err.depositRequest ? { paystackStatus: err.depositRequest.paystackStatus, depositRequest: err.depositRequest } : {}),
+      });
+    }
   });
 
   router.post("/manager/controls", requireManagerOrAdmin, (req, res) => {

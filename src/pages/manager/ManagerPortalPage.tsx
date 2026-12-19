@@ -13,9 +13,12 @@ import {
   Wallet,
 } from "lucide-react";
 import type {
+  AdSGamOnCoupon,
+  AdSGamOnUserProfile,
   AgencyRecord,
   AgencyRequest,
   AgentState,
+  DepositRequestItem,
   GovernanceConfig,
   GovernanceLogItem,
   ManagerChecklistItem,
@@ -25,6 +28,10 @@ import type {
   WithdrawalRequestItem,
 } from "../../components/adsgamon/types";
 import { formatNaira } from "../../components/adsgamon/types";
+import {
+  FundMainWalletPanel,
+  FundMainWalletPayload,
+} from "../../components/adsgamon/FundMainWalletPanel";
 import { navigateToPath } from "../../utils/navigation";
 
 interface ManagerPortalPageProps {
@@ -32,7 +39,7 @@ interface ManagerPortalPageProps {
   onNavigateHome: () => void;
 }
 
-type ManagerTab = "CONTROLS" | "AGENCIES" | "DEALS" | "CHECKLIST";
+type ManagerTab = "FUND_WALLET" | "CONTROLS" | "AGENCIES" | "DEALS" | "CHECKLIST";
 
 interface ManagerOverview {
   metrics: {
@@ -53,6 +60,9 @@ interface ManagerOverview {
   sealedDeals: SealedDeal[];
   agencyRequests: AgencyRequest[];
   withdrawalRequests: WithdrawalRequestItem[];
+  users?: (AdSGamOnUserProfile & { wallet?: { mainBalance: number; bonusBalance?: number } })[];
+  depositRequests?: DepositRequestItem[];
+  coupons?: AdSGamOnCoupon[];
   managerChecklist: ManagerChecklistItem[];
   governanceLogs: GovernanceLogItem[];
   instructions: RoleInstructionSection;
@@ -264,6 +274,99 @@ export const ManagerPortalPage: React.FC<ManagerPortalPageProps> = ({
     }
   };
 
+  const handleFundMainWallet = async (payload: FundMainWalletPayload) => {
+    if (!panelToken) return { ok: false, error: "Manager session locked." };
+    try {
+      const res = await fetch("/api/vip-governance/manager/wallet/fund", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${panelToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || "Fund Main Wallet failed.";
+        showToast("err", msg);
+        return { ok: false, error: msg };
+      }
+      showToast("ok", data.message || "Main Wallet funding processed.");
+      await fetchOverview(panelToken);
+      return {
+        ok: true,
+        mode: data.mode,
+        paystackSession: data.paystackSession,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Fund Main Wallet failed.";
+      showToast("err", msg);
+      return { ok: false, error: msg };
+    }
+  };
+
+  const handleCheckDepositPaystack = async (id: string) => {
+    if (!panelToken) return;
+    try {
+      const res = await fetch(`/api/vip-governance/manager/deposits/${id}/check-paystack`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${panelToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Paystack status check failed.");
+      showToast(
+        "ok",
+        `Paystack status for ${data.depositRequest.reference}: ${String(
+          data.depositRequest.paystackStatus || "checked"
+        ).toUpperCase()}`
+      );
+      await fetchOverview(panelToken);
+    } catch (err) {
+      showToast("err", err instanceof Error ? err.message : "Paystack check failed.");
+      await fetchOverview(panelToken);
+    }
+  };
+
+  const handleDecideDeposit = async (
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    confirmManualOverride = false
+  ) => {
+    if (!panelToken) return { ok: false, error: "Manager session locked." };
+    try {
+      const res = await fetch(`/api/vip-governance/manager/deposits/${id}/decision`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${panelToken}`,
+        },
+        body: JSON.stringify({ decision, confirmManualOverride }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data.error || "Funding decision failed.");
+        await fetchOverview(panelToken);
+        return {
+          ok: false,
+          requiresManualOverride: Boolean(data.requiresManualOverride),
+          error: data.error || "Funding decision failed.",
+        };
+      }
+      showToast(
+        "ok",
+        decision === "APPROVE"
+          ? `Approved ${data.depositRequest.reference}! Main Wallet credited.`
+          : `Rejected request ${data.depositRequest.reference}.`
+      );
+      await fetchOverview(panelToken);
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Funding decision failed.";
+      showToast("err", msg);
+      return { ok: false, error: msg };
+    }
+  };
+
   if (!panelToken) {
     return (
       <div className="min-h-screen bg-[#070b14] text-slate-100 flex items-center justify-center p-4">
@@ -454,6 +557,7 @@ export const ManagerPortalPage: React.FC<ManagerPortalPageProps> = ({
           {(
             [
               { id: "CONTROLS", label: "Operational Control Panel", icon: Sliders },
+              { id: "FUND_WALLET", label: "Fund Main Wallet", icon: Wallet },
               { id: "AGENCIES", label: "Agencies & Sub-Agent Terminals", icon: Building2 },
               { id: "DEALS", label: "Deals, Sellers & Payout Queue", icon: Store },
               { id: "CHECKLIST", label: "Shift Checklist & Instructions", icon: ClipboardCheck },
@@ -478,6 +582,19 @@ export const ManagerPortalPage: React.FC<ManagerPortalPageProps> = ({
             );
           })}
         </nav>
+
+        {/* FUND MAIN WALLET TAB */}
+        {tab === "FUND_WALLET" && (
+          <FundMainWalletPanel
+            panelLabel="Operations Manager"
+            users={overview?.users || []}
+            depositRequests={overview?.depositRequests || []}
+            coupons={overview?.coupons || []}
+            onFundMainWallet={handleFundMainWallet}
+            onCheckDepositPaystack={handleCheckDepositPaystack}
+            onDecideDeposit={handleDecideDeposit}
+          />
+        )}
 
         {/* TAB 1: OPERATIONAL CONTROLS */}
         {tab === "CONTROLS" && gCfg && (

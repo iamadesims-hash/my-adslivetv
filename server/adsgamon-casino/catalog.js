@@ -1,12 +1,11 @@
 import crypto from "crypto";
 
 export const CASINO_CATEGORIES = [
-  { id: "ALL", label: "All 36 Live Games" },
-  { id: "CARD_TABLES", label: "Card Tables (8)" },
-  { id: "ROULETTE_WHEELS", label: "Roulette & Wheels (7)" },
-  { id: "DICE_SICBO", label: "Dice & Sic Bo (6)" },
-  { id: "CRASH_RISK", label: "Crash & Risk (7)" },
-  { id: "SLOTS_SHOWS", label: "Slots & Game Shows (8)" },
+  { id: "ALL", label: "All Live Tables (7)" },
+  { id: "CARD_TABLES", label: "Card Tables (2)" },
+  { id: "ROULETTE_WHEELS", label: "Roulette (1)" },
+  { id: "DICE_SICBO", label: "Sic Bo (1)" },
+  { id: "CRASH_RISK", label: "Crash & Mini (3)" },
 ];
 
 const SUITS = ["S", "H", "D", "C"];
@@ -1026,6 +1025,19 @@ export const CASINO_GAMES = [
     ],
   },
 ];
+
+// Pruned 29 legacy games; keep 7 flagship live/table/crash games paired with the 12 new provably fair slots
+export const KEPT_LIVE_GAME_KEYS = new Set([
+  "BLACKJACK_VIP",
+  "BACCARAT_SQUEEZE",
+  "EUROPEAN_ROULETTE",
+  "SIC_BO_DELUXE",
+  "SKY_JET_CRASH",
+  "VIP_MINES_ROYAL",
+  "CASCADE_PLINKO_PRO",
+]);
+
+CASINO_GAMES.splice(0, CASINO_GAMES.length, ...CASINO_GAMES.filter((g) => KEPT_LIVE_GAME_KEYS.has(g.key)));
 
 export const CASINO_GAMES_MAP = Object.fromEntries(CASINO_GAMES.map((g) => [g.key, g]));
 

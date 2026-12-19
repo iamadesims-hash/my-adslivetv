@@ -34,7 +34,8 @@ import {
   Moon,
   Copy,
   ArrowLeft,
-  ShoppingBag
+  ShoppingBag,
+  Wallet
 } from "lucide-react";
 
 import {
@@ -56,9 +57,13 @@ import {
 } from "./components/EspnLiveEventsBoard";
 import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
+import { AdSHearMusicHub } from "./components/adshearmusic/AdSHearMusicHub";
 import { VipGovernanceHub } from "./components/vip/VipGovernanceHub";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { KycLoginPopup } from "./components/KycLoginPopup";
+import { ConnectedWalletBonusModal } from "./components/adsgamon/ConnectedWalletBonusModal";
+import type { WalletModalTab } from "./components/adsgamon/WalletBonusModal";
+import { AdSGamOnBootstrapPayload, formatNaira } from "./components/adsgamon/types";
 import { goBackPage, hasPreviousAppRoute, navigateToPath } from "./utils/navigation";
 
 interface AppProps {
@@ -164,12 +169,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [loadingSummaryId, setLoadingSummaryId] = useState<string | null>(null);
   const [newsSummaries, setNewsSummaries] = useState<Record<string, string>>({});
 
-  // Real-time Live Soccer TV Schedules Search Grounded States
-  const [schedulesSearchQuery, setSchedulesSearchQuery] = useState("");
-  const [schedulesResult, setSchedulesResult] = useState("");
-  const [schedulesChunks, setSchedulesChunks] = useState<{ web: { uri: string; title: string } }[]>([]);
-  const [schedulesLoading, setSchedulesLoading] = useState(false);
-  
+
   // Custom chat state
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     { id: "1", sender: "ai", text: "Welcome to the **AdSLiveTv** Pundit Box! I'm your AI Tactical Analyst. Choose any live match, and I can forecast line statistics, 4-3-3 high-press plans, or tell you who is leading Group A!", timestamp: "16:47" }
@@ -220,6 +220,16 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "paypal" | "crypto">("stripe");
   const [creditCardNumber, setCreditCardNumber] = useState("4242 4242 4242 4242");
   const [checkoutProcessing, setCheckoutProcessing] = useState(false);
+
+  // Unified AdSGamOn Dual-Wallet & 3 Bonus Triggers Modal State
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [walletModalTab, setWalletModalTab] = useState<WalletModalTab>("DEPOSIT");
+  const [sharedWalletData, setSharedWalletData] = useState<AdSGamOnBootstrapPayload | null>(null);
+  const [walletSyncKey, setWalletSyncKey] = useState(0);
+  const openWalletModal = useCallback((tab: WalletModalTab = "DEPOSIT") => {
+    setWalletModalTab(tab);
+    setWalletModalOpen(true);
+  }, []);
 
   // SleepMood, Referrals & HLS Transponders State
   const [sleepMood, setSleepMood] = useState<SleepMoodStatus | null>(null);
@@ -797,29 +807,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     selectApiFeed(selectedApiFeedRef.current, next);
   };
 
-  const fetchSoccerSchedules = async (searchQuery?: string) => {
-    setSchedulesLoading(true);
-    try {
-      const res = await fetch("/api/ai/schedules-grounded", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: searchQuery || "" })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSchedulesResult(data.text || "");
-        setSchedulesChunks(data.chunks || []);
-      } else {
-        setSchedulesResult("Failed to download Google Grounded schedule streams. Please retry shortly.");
-      }
-    } catch (err: any) {
-      console.error(err);
-      setSchedulesResult("Failed to download livesoccer live guide schedules: " + err.message);
-    } finally {
-      setSchedulesLoading(false);
-    }
-  };
-
   const handleSelectMatch = (match: Match) => {
     setActiveMatch(match);
     setManualTransponderOverride(false);
@@ -885,12 +872,6 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     }
   };
 
-  // AUTO FEED STREAMING SCHEDULES ON TAB ACTIVE
-  useEffect(() => {
-    if (activeTab === "schedules" && !schedulesResult) {
-      fetchSoccerSchedules();
-    }
-  }, [activeTab]);
 
   // TRIGGER PREDICTIONS VIA GEMINI
   const [generatingPrediction, setGeneratingPrediction] = useState(false);
@@ -1327,9 +1308,9 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           <button 
             id="nav-tab-schedules"
             onClick={() => setActiveTab("schedules")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-white/10 text-white font-semibold text-secondary-green border-b-2 border-secondary-green" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
+            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
           >
-            📡 Schedules
+            🎧 AdSHearMusic
           </button>
           <button 
             id="nav-tab-vip"
@@ -1355,8 +1336,40 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           </button>
         </nav>
 
-        {/* PROFILE, LIVE NOTIFICATIONS & SLEEPMOOD STATE */}
+        {/* PROFILE, WALLET & BONUS, LIVE NOTIFICATIONS & SLEEPMOOD STATE */}
         <div className="flex items-center gap-2">
+          {activeTab !== "partners" && activeTab !== "wc" && activeTab !== "schedules" && (
+            <>
+              <button
+                id="btn-header-wallet"
+                type="button"
+                onClick={() => openWalletModal("DEPOSIT")}
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-mono flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open AdSGamOn Dual-Wallet, Paystack Deposit, Withdrawals & Ledger"
+              >
+                <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="font-black text-white tabular-nums">
+                  {sharedWalletData ? formatNaira(sharedWalletData.wallet.mainBalance) : "Wallet"}
+                </span>
+                {sharedWalletData && (
+                  <span className="hidden lg:inline text-yellow-400 font-bold tabular-nums">
+                    +{formatNaira(sharedWalletData.wallet.bonusBalance)}
+                  </span>
+                )}
+              </button>
+              <button
+                id="btn-header-bonus"
+                type="button"
+                onClick={() => openWalletModal("BONUSES")}
+                className="hidden sm:flex px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] text-xs font-black items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open 3 Bonus Triggers, Check-In Spin & Paystack Deposit"
+              >
+                <Gift className="w-3.5 h-3.5" />
+                <span>Bonus / Deposit</span>
+              </button>
+            </>
+          )}
+
           <NotificationCenter
             onSelectMatchId={(mid) => {
               const found = matches.find((m) => m.id === mid);
@@ -1431,9 +1444,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         <button id="mob-tab-scores" onClick={() => setActiveTab("scores")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "scores" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📋 Scores</button>
         <button id="mob-tab-wc" onClick={() => setActiveTab("wc")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "wc" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎬 AdSMovieHub</button>
         <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
-        <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-white/15 text-secondary-green border border-secondary-green/20" : "text-zinc-400"}`}>📡 Schedules</button>
+        <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎧 AdSHearMusic</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
         <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎯 AdSGamOn</button>
+        <button id="mob-tab-wallet" type="button" onClick={() => openWalletModal("BONUSES")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-bold">🎁 Bonus &amp; Deposit</button>
         <button id="mob-tab-marketplace" onClick={() => navigateToPath("/marketplace")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20">🛍️ Deals &amp; Sellers</button>
       </div>
 
@@ -2600,8 +2614,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         {activeTab === "wc" && (
           <AdSMovieHub
             authToken={activeAuthToken}
+            syncTrigger={walletSyncKey}
             onOpenVip={() => setActiveTab("vip")}
             onBack={() => setActiveTab("stream")}
+            onRequireKycPopup={() => setKycPopupOpen(true)}
           />
         )}
 
@@ -2809,10 +2825,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <VipGovernanceHub
               authToken={activeAuthToken}
               currentUser={currentUser}
+              walletSyncKey={walletSyncKey}
               onRequireAuth={() => {
                 setAuthError(null);
                 setAuthModalOpen(true);
               }}
+              onRequireKycPopup={() => setKycPopupOpen(true)}
               onUserUpdated={(patch) => setCurrentUser((prev) => ({ ...prev, ...patch }))}
               onNotify={(msg) => {
                 setSuccessToast(msg);
@@ -2839,6 +2857,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <AdSGamOnHub
               onWatchLiveStream={() => setActiveTab("stream")}
               authToken={activeAuthToken}
+              syncTrigger={walletSyncKey}
               onOpenMarketplace={() => navigateToPath("/marketplace")}
               onBack={() => setActiveTab("stream")}
               onRequireKycPopup={() => setKycPopupOpen(true)}
@@ -2872,239 +2891,14 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           </div>
         )}
 
-        {/* ---------------- 7. TAB: LIVE SOCCER TV &STREAM SCHEDULES (SEARCH GROUNDING) ---------------- */}
+        {/* ---------------- 7. TAB: ADSHEARMUSIC AUDIO & VIDEO STREAMING PLATFORM ---------------- */}
         {activeTab === "schedules" && (
-          <div className="space-y-6">
-            
-            {/* HERO INTRODUCTION PANEL */}
-            <div className="bg-gradient-to-br from-[#10192e] to-brand-dark p-6 rounded-2xl border border-primary-blue/20 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-2xl">
-              <div className="space-y-2 max-w-2xl">
-                <span className="text-secondary-green font-mono text-[10px] px-2.5 py-1 bg-secondary-green/10 border border-secondary-green/20 rounded-full font-bold inline-flex items-center gap-1.5 uppercase tracking-wider">
-                  <span className="w-1.5 h-1.5 rounded-full bg-secondary-green animate-ping"></span>
-                  Grounded live search feeds
-                </span>
-                <h3 className="text-xl sm:text-2xl font-bold font-display tracking-tight text-white flex items-center gap-2">
-                  📡 Live Soccer Broadcasts & TV Guides
-                </h3>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Real-time direct schedules from <span className="text-white hover:underline cursor-pointer">LiveSoccerTV.com</span> & top global providers. Simply query any league, match, or channel. Powered by <b>Gemini Search Grounding</b>.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 shrink-0">
-                <span className="text-[10px] font-mono bg-white/5 text-zinc-400 border border-white/10 px-2 py-1 rounded">
-                  FuboTV, ESPN+, beIN
-                </span>
-                <span className="text-[10px] font-mono bg-white/5 text-zinc-400 border border-white/10 px-2 py-1 rounded">
-                  UK BBC/ITVX, SBS Demand
-                </span>
-                <span className="text-[10px] font-mono bg-white/5 text-zinc-400 border border-white/10 px-2 py-1 rounded">
-                  Tubi, Pluto, FIFA+
-                </span>
-              </div>
-            </div>
-
-            {/* QUICK PRE-FILTERS CAROUSEL */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-mono text-zinc-400 uppercase tracking-wider">⚡ QUICK PLATFORM PRE-FILTERS:</h4>
-              <div className="flex flex-wrap gap-2.5">
-                {[
-                  { name: "LiveSoccerTV", icon: "🌐", query: "Main live football match schedules playing today globally from LiveSoccerTV.com" },
-                  { name: "FuboTV Streams", icon: "🖥️", query: "Matches broadcasting on FuboTV FS1 beIN Sports today and free trial guides" },
-                  { name: "ESPN+ / Peacock", icon: "⚽", query: "Premier League on Peacock and La Liga/Bundesliga on ESPN+ schedules today" },
-                  { name: "Paramount+", icon: "🏆", query: "UEFA Champions League and Serie A schedules on Paramount+ streams" },
-                  { name: "DAZN global", icon: "🌍", query: "DAZN global soccer league live streams schedules for today" },
-                  { name: "Tubi & Pluto TV (Free)", icon: "🆓", query: "Free legal live soccer matches and highlights on Tubi and Pluto TV" },
-                  { name: "BBC iPlayer / ITVX", icon: "🇬🇧", query: "ITVX and BBC iPlayer UK free soccer streams and match highlights schedules" },
-                  { name: "SBS on Demand (AU)", icon: "🇦🇺", query: "SBS on Demand Australia free legal football streams schedules today" },
-                  { name: "FIFA+ Originals", icon: "➕", query: "Free live matches, highlights, and documentaries playing on FIFA+ stream portal" },
-                  { name: "VPN Access Guide", icon: "🔒", query: "vpnoverview.com recommended sports VPN tips for geo-restricted broadcasting nodes" }
-                ].map((item, idx) => (
-                  <button
-                    key={idx}
-                    id={`btn-schedule-filter-${idx}`}
-                    onClick={() => {
-                      setSchedulesSearchQuery(item.query);
-                      fetchSoccerSchedules(item.query);
-                    }}
-                    className="px-3 py-1.5 bg-black/40 hover:bg-neutral-800 text-zinc-300 hover:text-white rounded-xl text-xs border border-white/5 hover:border-white/15 transition-all flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>{item.icon}</span> {item.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* SEARCH AND CONTROL ROW */}
-            <div className="bg-brand-dark p-4 rounded-2xl border border-white/5 flex flex-col sm:flex-row gap-3 shadow-lg">
-              <input
-                id="inp-schedule-search"
-                type="text"
-                placeholder="Search live fixtures (e.g. 'Premier League today', 'World Cup FOX FS1', 'BBC iPlayer free matches')..."
-                value={schedulesSearchQuery}
-                aria-label="Search schedules"
-                onChange={(e) => setSchedulesSearchQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") fetchSoccerSchedules(schedulesSearchQuery); }}
-                className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-secondary-green transition-all placeholder:text-zinc-500 font-sans"
-              />
-              <button
-                id="btn-schedule-submit"
-                onClick={() => fetchSoccerSchedules(schedulesSearchQuery)}
-                disabled={schedulesLoading}
-                className="bg-primary-blue hover:bg-primary-blue/90 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition-all tracking-wider font-mono hover:scale-102 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
-              >
-                {schedulesLoading ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    Synthesizing...
-                  </>
-                ) : (
-                  <>🔍 Search Live Guides</>
-                )}
-              </button>
-            </div>
-
-            {/* RESULTS SCREEN */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              
-              {/* PRIMARY GENERATED RESULT AND SUMMARY CARD */}
-              <div className="lg:col-span-8 bg-brand-dark rounded-2xl border border-white/5 p-5 md:p-6 shadow-xl space-y-4">
-                <div className="flex justify-between items-center border-b border-white/5 pb-3">
-                  <h4 className="text-sm font-mono font-bold uppercase tracking-wider text-secondary-green flex items-center gap-1.5">
-                    📢 REAL-TIME STREAM PREVIEW RESULTS
-                  </h4>
-                  {schedulesLoading && (
-                    <span className="text-[10px] font-mono bg-secondary-green/10 text-secondary-green px-2 py-0.5 rounded animate-pulse font-bold">
-                      GROUNDING ACTIVE
-                    </span>
-                  )}
-                </div>
-
-                {schedulesLoading ? (
-                  <div className="space-y-4 py-4 select-none">
-                    <div className="flex items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5 text-xs text-zinc-400 font-mono">
-                      <span className="w-2.5 h-2.5 rounded-full bg-secondary-green animate-ping shrink-0" />
-                      <div>
-                        <p className="font-bold text-white uppercase tracking-wider">Connecting with livesoccertv.com indices...</p>
-                        <p className="text-[10px] text-zinc-500">Retrieving real-time official broadcasters & satellite channels feeds.</p>
-                      </div>
-                    </div>
-                    
-                    <div className="space-y-2.5 animate-pulse">
-                      <div className="h-4 bg-white/10 rounded-full w-3/4"></div>
-                      <div className="h-3.5 bg-white/5 rounded-full w-5/6"></div>
-                      <div className="h-3.5 bg-white/5 rounded-full w-full"></div>
-                      <div className="h-3.5 bg-white/5 rounded-full w-4/5"></div>
-                      <div className="h-4 bg-white/10 rounded-full w-1/2 mt-6"></div>
-                      <div className="h-3.5 bg-white/5 rounded-full w-11/12"></div>
-                      <div className="h-3.5 bg-white/5 rounded-full w-5/6"></div>
-                    </div>
-                  </div>
-                ) : schedulesResult ? (
-                  <div className="prose prose-invert max-w-none">
-                    {(() => {
-                      const lines = schedulesResult.split("\n");
-                      return (
-                        <div className="space-y-4 text-zinc-300 font-sans text-xs sm:text-sm leading-relaxed text-left">
-                          {lines.map((line, idx) => {
-                            if (line.startsWith("### ")) {
-                              return (
-                                <h4 key={idx} className="text-sm font-bold text-white font-display border-b border-white/5 pb-1.5 mt-6 flex items-center gap-2">
-                                  ⚽ {line.substring(4)}
-                                </h4>
-                              );
-                            }
-                            if (line.startsWith("## ")) {
-                              return (
-                                <h4 key={idx} className="text-base font-bold text-secondary-green font-display border-b border-white/10 pb-2 mt-8 flex items-center gap-2">
-                                  📡 {line.substring(3)}
-                                </h4>
-                              );
-                            }
-                            if (line.startsWith("* ") || line.startsWith("- ")) {
-                              const content = line.substring(2);
-                              const parts = content.split("**");
-                              return (
-                                <div key={idx} className="flex items-start gap-2 pl-3 py-1 bg-black/10 rounded-lg hover:bg-black/20 transition-all border border-white/[0.02] my-1">
-                                  <span className="text-primary-blue mt-1 shrink-0">•</span>
-                                  <p className="flex-1">
-                                    {parts.map((p, pIdx) => (pIdx % 2 === 1 ? <strong key={pIdx} className="text-white font-semibold">{p}</strong> : p))}
-                                  </p>
-                                </div>
-                              );
-                            }
-                            if (line.trim() === "") return <div key={idx} className="h-2" />;
-                            
-                            const parts = line.split("**");
-                            return (
-                              <p key={idx} className="py-0.5">
-                                {parts.map((p, pIdx) => (pIdx % 2 === 1 ? <strong key={pIdx} className="text-white font-semibold">{p}</strong> : p))}
-                              </p>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  <div className="text-center py-12 text-zinc-500 space-y-3">
-                    <span className="text-4xl block font-sans">📺</span>
-                    <p className="text-sm">Click any Platform Pre-filter above or write a search term to load schedule details in real-time!</p>
-                  </div>
-                )}
-              </div>
-
-              {/* CITATION SOURCES AND SECURITY COMPLIANCE SIDEBAR */}
-              <div className="lg:col-span-4 space-y-5 select-none">
-                
-                {/* DYNAMIC GROUNDED WEB REFRESH CITATIONS */}
-                <div className="bg-brand-dark p-4 rounded-2xl border border-white/10 space-y-3 shadow-xl text-left">
-                  <h5 className="text-xs font-mono font-bold text-white uppercase tracking-wider border-b border-white/5 pb-2">
-                    🔗 Grounded Verification Sources
-                  </h5>
-                  
-                  {schedulesChunks.length > 0 ? (
-                    <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">
-                      {schedulesChunks.map((chunk, cIdx) => (
-                        <a
-                          key={cIdx}
-                          href={chunk.web.uri}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block p-2 text-left bg-black/30 border border-white/5 hover:border-primary-blue/30 rounded-xl transition-all group cursor-pointer"
-                        >
-                          <p className="text-[11px] font-bold text-zinc-300 group-hover:text-primary-blue truncate">{chunk.web.title}</p>
-                          <p className="text-[9px] text-zinc-500 truncate mt-0.5 font-mono">{chunk.web.uri}</p>
-                        </a>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="py-6 text-center text-[11px] text-zinc-500">
-                      No active citations loaded. Search schedules to verify against live indices.
-                    </div>
-                  )}
-                </div>
-
-                {/* ADSLIVETV STREAM SECURITY COMPLIANCE RULES PANEL */}
-                <div className="bg-brand-dark p-5 rounded-2xl border border-white/5 space-y-3 text-left shadow-lg text-xs leading-relaxed text-zinc-300">
-                  <h5 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-1 border-b border-white/5 pb-2">
-                    🛡️ LEGAL BROADCAST POLICY
-                  </h5>
-                  <p className="text-[11px] text-zinc-400">
-                    AdSLiveTv strictly catalogs and indexes <b>official copyrighted TV schedules</b>. We do not host, link to, or encourage unauthorized, rogue streaming mirrors.
-                  </p>
-                  <p className="text-[11px] text-zinc-400">
-                    All linked sites (such as FuboTV, Peacock, Paramount+, and DAZN) constitute fully registered streaming partners obeying national and domestic distribution codes.
-                  </p>
-                  <div className="bg-teal-950/20 border border-teal-500/20 p-2.5 rounded text-[10px] text-teal-400 font-mono">
-                    💡 <b>Tip</b>: Accessing free regional sites like UK's BBC iPlayer when travelling is secure via high-speed geo-unblocking as documented on vpnoverview.com.
-                  </div>
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
+          <AdSHearMusicHub
+            authToken={activeAuthToken}
+            syncTrigger={walletSyncKey}
+            onBack={() => setActiveTab("stream")}
+            onRequireKycPopup={() => setKycPopupOpen(true)}
+          />
         )}
 
       </main>
@@ -3120,6 +2914,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <span className="hover:text-white cursor-pointer" onClick={() => setActiveTab("stream")}>Interactive Streaming Feed</span>
             <span>•</span>
             <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("wc")}>🎬 AdSMovieHub</span>
+            <span>•</span>
+            <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("schedules")}>🎧 AdSHearMusic</span>
             <span>•</span>
             <a
               href="/marketplace"
@@ -3576,7 +3372,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       {/* --- NEW OVERLAYS FOR INTEGRATIONS --- */}
       {/* 1. Success Notification Toast */}
       {successToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-indigo-600 border border-white/20 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 mb-4 animate-bounce text-xs font-sans font-bold text-white transition-all duration-300">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[130] bg-indigo-600 border border-white/20 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 mb-4 animate-bounce text-xs font-sans font-bold text-white transition-all duration-300">
           <span>🔔</span> {successToast}
         </div>
       )}
@@ -3738,6 +3534,28 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             subscriptionPlan:
               (updated.subscriptionPlan as UserType["subscriptionPlan"]) || prev.subscriptionPlan,
           }));
+          setWalletSyncKey((k) => k + 1);
+        }}
+      />
+      {/* UNIFIED ADSGAMON DUAL-WALLET, PAYSTACK CHECKOUT, WITHDRAWALS, 3 BONUS TRIGGERS, SPIN & AUDIT LEDGER */}
+      <ConnectedWalletBonusModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        initialTab={walletModalTab}
+        authToken={activeAuthToken}
+        preloadWallet
+        syncTrigger={walletSyncKey}
+        onWalletDataChange={setSharedWalletData}
+        onRefreshParent={() => setWalletSyncKey((k) => k + 1)}
+        onNotify={(_type, msg) => {
+          setSuccessToast(msg);
+          setTimeout(() => setSuccessToast(null), 4500);
+        }}
+        onOpenKycModal={() => setKycPopupOpen(true)}
+        autoHandlePaystackCallback={activeTab !== "partners" && activeTab !== "wc" && activeTab !== "schedules"}
+        onPaystackCallbackDetected={() => {
+          setWalletModalTab("DEPOSIT");
+          setWalletModalOpen(true);
         }}
       />
     </div>

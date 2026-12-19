@@ -22,9 +22,12 @@ import {
   Users,
   SkipForward,
   Flag,
+  Wallet,
+  Gift,
 } from "lucide-react";
 import { MovieComment, MovieEpisode, MovieTitle } from "./types";
 import { resolveBackdropSrc } from "./posterAssets";
+import type { WalletModalTab } from "../adsgamon/WalletBonusModal";
 
 interface MovieCinemaPlayerProps {
   title: MovieTitle;
@@ -38,6 +41,7 @@ interface MovieCinemaPlayerProps {
   isVip: boolean;
   onClose: () => void;
   onOpenVip: () => void;
+  onOpenWallet?: (tab?: WalletModalTab) => void;
   onPurchase: (titleId: string, purchaseType: "RENT" | "BUY", bucket: "MAIN" | "BONUS" | "ADSCOIN") => Promise<void>;
   onQueueDownload: (titleId: string, episodeId: string | null, quality: string) => Promise<void>;
   onToggleWatchlist: (titleId: string) => Promise<void>;
@@ -67,6 +71,7 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
   isVip,
   onClose,
   onOpenVip,
+  onOpenWallet,
   onPurchase,
   onQueueDownload,
   onToggleWatchlist,
@@ -508,6 +513,27 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
                       : `Buy Forever · ₦${title.effectiveBuyNgn.toLocaleString()}`}
                   </button>
 
+                  {onOpenWallet && (
+                    <div className="w-full grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onOpenWallet("DEPOSIT")}
+                        className="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        Deposit (Paystack)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenWallet("BONUSES")}
+                        className="py-2 px-3 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        3 Bonuses &amp; Spin
+                      </button>
+                    </div>
+                  )}
+
                   {title.priceTier === "VIP_ONLY" && !isVip && (
                     <button
                       type="button"
@@ -737,6 +763,16 @@ export const MovieCinemaPlayer: React.FC<MovieCinemaPlayerProps> = ({
             >
               Send ₦{tipAmount.toLocaleString()}
             </button>
+            {onOpenWallet && (
+              <button
+                type="button"
+                onClick={() => onOpenWallet("DEPOSIT")}
+                className="px-2.5 py-1.5 rounded-lg bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300 font-bold text-xs flex items-center gap-1 whitespace-nowrap"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                Top Up / Bonus
+              </button>
+            )}
           </div>
         )}
 

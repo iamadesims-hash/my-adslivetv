@@ -154,10 +154,10 @@ export const AgentNetworkDashboard: React.FC<AgentNetworkDashboardProps> = ({
           </div>
         </div>
 
-        {/* Walk-in Customer Cash-In / Cash-Out */}
+        {/* Customer Main Wallet Cash-In / Cash-Out */}
         <div className="bg-[#0F172A] border border-white/10 rounded-xl p-4 space-y-3">
           <h4 className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-            <ArrowDownUp className="w-4 h-4" /> Customer Cash-In / Cash-Out
+            <ArrowDownUp className="w-4 h-4" /> Fund Customer Main Wallet (Cash-In / Out)
           </h4>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -169,7 +169,7 @@ export const AgentNetworkDashboard: React.FC<AgentNetworkDashboardProps> = ({
                   : "bg-[#0A1128] text-slate-300 border-white/10"
               }`}
             >
-              Deposit (Cash-In)
+              Fund Main (Cash-In)
             </button>
             <button
               type="button"
@@ -187,8 +187,8 @@ export const AgentNetworkDashboard: React.FC<AgentNetworkDashboardProps> = ({
             <input
               type="text"
               value={customerRef}
-              onChange={(e) => setCustomerRef(e.target.value.toUpperCase())}
-              placeholder="Player ID or Phone (e.g. PLR-88241)"
+              onChange={(e) => setCustomerRef(e.target.value)}
+              placeholder="Player Email, User ID, or Walk-in Ref (e.g. PLR-88241)"
               className="w-full bg-[#0A1128] border border-white/15 rounded-lg px-3 py-2 font-mono text-white"
             />
             <input
@@ -205,14 +205,14 @@ export const AgentNetworkDashboard: React.FC<AgentNetworkDashboardProps> = ({
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await onCustomerTx(customerRef, customerType, Number(customerAmount || 0));
+                  await onCustomerTx(customerRef.trim(), customerType, Number(customerAmount || 0));
                 } finally {
                   setBusy(false);
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs"
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
             >
-              Process {customerType === "CASH_IN" ? "Customer Deposit" : "Customer Withdrawal"}
+              {customerType === "CASH_IN" ? "Fund Customer Main Wallet" : "Process Customer Withdrawal"}
             </button>
           </div>
           <div className="space-y-1.5 pt-2 border-t border-white/10 max-h-36 overflow-y-auto">

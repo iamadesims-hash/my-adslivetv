@@ -329,7 +329,14 @@ export const OperationsPortalPage: React.FC<OperationsPortalPageProps> = ({
                       notify("err", json.error || "Customer transaction failed");
                       return;
                     }
-                    notify("ok", `${type} ${formatNaira(amount)} completed for ${customerRef}`);
+                    if (json.creditedUser) {
+                      notify(
+                        "ok",
+                        `Funded ${json.creditedUser.fullName}'s Main Wallet +${formatNaira(amount)} (New Main: ${formatNaira(json.creditedUser.mainBalance)})`
+                      );
+                    } else {
+                      notify("ok", `${type} ${formatNaira(amount)} completed for ${customerRef}`);
+                    }
                     await fetchBootstrap();
                   }}
                   onAddSubAgent={async (name, location) => {

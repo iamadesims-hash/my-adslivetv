@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Film,
+  Headphones,
 } from "lucide-react";
 import {
   AdSGamOnCoupon,
@@ -36,6 +37,7 @@ import { AdminFinanceAndKyc, AdminUserWithWallet } from "./AdminFinanceAndKyc";
 import { AdminCouponsAndSellers } from "./AdminCouponsAndSellers";
 import { AdminSportsbookRisk } from "./AdminSportsbookRisk";
 import { AdminMovieHubManager } from "../adsmoviehub-admin/AdminMovieHubManager";
+import { AdminHearMusicManager } from "../adshearmusic-admin/AdminHearMusicManager";
 
 interface AdminOverviewPayload {
   users: AdminUserWithWallet[];
@@ -59,7 +61,7 @@ export const AdminPortalPage: React.FC = () => {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES">("FINANCE");
+  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES" | "MUSIC">("FINANCE");
   const [overview, setOverview] = useState<AdminOverviewPayload | null>(null);
   const [paystackInfo, setPaystackInfo] = useState<PaystackAdminInfo | null>(null);
   const [paystackLoading, setPaystackLoading] = useState(false);
@@ -318,6 +320,12 @@ export const AdminPortalPage: React.FC = () => {
                   desc: "Uploads, purchases, DRM & APIs",
                   icon: Film,
                 },
+                {
+                  id: "MUSIC",
+                  label: "AdSHearMusic & Studio",
+                  desc: "Tracks, creators, APIs & policies",
+                  icon: Headphones,
+                },
               ].map((item) => {
                 const Icon = item.icon;
                 const active = tab === item.id;
@@ -358,6 +366,13 @@ export const AdminPortalPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => navigateToPath("/hearmusic-admin")}
+                className="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold text-left"
+              >
+                AdSHearMusic Admin Portal →
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setAdminToken(null);
                   setOverview(null);
@@ -384,6 +399,26 @@ export const AdminPortalPage: React.FC = () => {
                     depositRequests={overview.depositRequests || []}
                     withdrawalRequests={overview.withdrawalRequests}
                     webhookLogs={overview.webhookLogs}
+                    coupons={overview.coupons || []}
+                    onFundMainWallet={async (payload) => {
+                      const res = await fetch("/api/adsgamon/admin/fund-main-wallet", {
+                        method: "POST",
+                        headers: adminHeaders(),
+                        body: JSON.stringify(payload),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        notify("err", json.error || "Fund Main Wallet failed");
+                        return { ok: false, error: json.error || "Fund Main Wallet failed" };
+                      }
+                      notify("ok", json.message || "Main Wallet funding processed.");
+                      await fetchOverview();
+                      return {
+                        ok: true,
+                        mode: json.mode,
+                        paystackSession: json.paystackSession,
+                      };
+                    }}
                     onAdjustUserBalance={async (payload) => {
                       const res = await fetch(`/api/adsgamon/admin/users/${payload.userId}/balance`, {
                         method: "POST",
@@ -626,6 +661,10 @@ export const AdminPortalPage: React.FC = () => {
 
                 {tab === "MOVIES" && adminToken && (
                   <AdminMovieHubManager adminToken={adminToken} onNotify={notify} />
+                )}
+
+                {tab === "MUSIC" && adminToken && (
+                  <AdminHearMusicManager adminToken={adminToken} onNotify={notify} />
                 )}
               </>
             )}

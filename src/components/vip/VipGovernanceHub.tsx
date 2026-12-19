@@ -12,6 +12,8 @@ import {
   Store,
   UserCheck,
   Wallet,
+  Gift,
+  Coins,
 } from "lucide-react";
 import type { User as AppUser } from "../../types";
 import type {
@@ -24,13 +26,17 @@ import type {
 } from "../adsgamon/types";
 import { formatNaira } from "../adsgamon/types";
 import { navigateToPath } from "../../utils/navigation";
+import { ConnectedWalletBonusModal } from "../adsgamon/ConnectedWalletBonusModal";
+import type { WalletModalTab } from "../adsgamon/WalletBonusModal";
 
 type RoleTrackKey = "ADMIN" | "AGENT_AGENCY" | "ADMINISTRATOR" | "MANAGER";
 
 interface VipGovernanceHubProps {
   authToken?: string | null;
   currentUser?: AppUser;
+  walletSyncKey?: number;
   onRequireAuth?: () => void;
+  onRequireKycPopup?: () => void;
   onUserUpdated?: (patch: Partial<AppUser>) => void;
   onNotify?: (msg: string) => void;
 }
@@ -95,7 +101,9 @@ const ROLE_CARDS: {
 export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
   authToken,
   currentUser,
+  walletSyncKey = 0,
   onRequireAuth,
+  onRequireKycPopup,
   onUserUpdated,
   onNotify,
 }) => {
@@ -114,7 +122,14 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [activatingPro, setActivatingPro] = useState(false);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [walletModalTab, setWalletModalTab] = useState<WalletModalTab>("DEPOSIT");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const openWalletModal = useCallback((tab: WalletModalTab = "DEPOSIT") => {
+    setWalletModalTab(tab);
+    setWalletModalOpen(true);
+  }, []);
 
   const authHeaders = useCallback((): Record<string, string> => {
     const h: Record<string, string> = { "Content-Type": "application/json" };
@@ -143,7 +158,7 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
 
   useEffect(() => {
     void loadBootstrap();
-  }, [loadBootstrap]);
+  }, [loadBootstrap, walletSyncKey]);
 
   const activeUser = data?.user;
   const wallet = data?.wallet;
@@ -290,6 +305,22 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openWalletModal("DEPOSIT")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] font-black text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <Wallet className="w-4 h-4" />
+              Bonus / Deposit
+            </button>
+            <button
+              type="button"
+              onClick={() => openWalletModal("BONUSES")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <Gift className="w-4 h-4 text-yellow-400" />
+              3 Bonuses &amp; Spin
+            </button>
             {!hasProAccess && (
               <button
                 type="button"
@@ -328,10 +359,43 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
               {hasProAccess ? "PRO VIP ACTIVE" : "STANDARD"}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 border border-white/10 p-3.5">
-            <div className="text-[11px] text-slate-400">Main Wallet Liquidity</div>
-            <div className="mt-1 text-sm font-bold text-white tabular-nums">
-              {wallet ? formatNaira(wallet.mainBalance) : "—"}
+          <div className="rounded-lg bg-slate-950/70 border border-emerald-500/30 p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-400">Dual-Wallet Liquidity</span>
+              <button
+                type="button"
+                onClick={() => openWalletModal("LOYALTY")}
+                className="text-[10px] font-bold text-blue-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Coins className="w-3 h-3" />
+                {wallet ? `${wallet.adscoinPoints.toLocaleString()} PTS` : "Spin"}
+              </button>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-bold text-white tabular-nums">
+                {wallet ? formatNaira(wallet.mainBalance) : "—"}
+              </span>
+              {wallet && (
+                <span className="text-[11px] font-bold text-yellow-400 tabular-nums">
+                  +{formatNaira(wallet.bonusBalance)} Bonus
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => openWalletModal("DEPOSIT")}
+                className="px-2 py-0.5 rounded bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300 text-[10px] font-bold cursor-pointer"
+              >
+                Paystack Deposit
+              </button>
+              <button
+                type="button"
+                onClick={() => openWalletModal("WITHDRAW")}
+                className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold cursor-pointer"
+              >
+                Withdraw
+              </button>
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 border border-white/10 p-3.5">
@@ -439,13 +503,22 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
 
         {feedback && (
           <div
-            className={`rounded-lg border px-4 py-3 text-xs font-medium ${
+            className={`rounded-lg border px-4 py-3 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
               feedback.type === "ok"
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                 : "border-rose-500/30 bg-rose-500/10 text-rose-300"
             }`}
           >
-            {feedback.text}
+            <span>{feedback.text}</span>
+            {feedback.type === "err" && (
+              <button
+                type="button"
+                onClick={() => openWalletModal("DEPOSIT")}
+                className="px-2.5 py-1 rounded bg-yellow-400 text-[#0A1128] font-black text-[11px] whitespace-nowrap cursor-pointer"
+              >
+                Open Paystack Deposit &amp; Bonuses
+              </button>
+            )}
           </div>
         )}
 
@@ -751,6 +824,19 @@ export const VipGovernanceHub: React.FC<VipGovernanceHubProps> = ({
           )}
         </div>
       </section>
+      <ConnectedWalletBonusModal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        initialTab={walletModalTab}
+        authToken={authToken}
+        syncTrigger={walletSyncKey}
+        onRefreshParent={loadBootstrap}
+        onOpenKycModal={onRequireKycPopup}
+        onNotify={(type, msg) => {
+          setFeedback({ type: type === "ok" ? "ok" : "err", text: msg });
+          onNotify?.(msg);
+        }}
+      />
     </div>
   );
 };

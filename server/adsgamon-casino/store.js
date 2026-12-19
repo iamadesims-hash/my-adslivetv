@@ -220,6 +220,7 @@ export function createLiveTableRecord({
 }
 
 export function ensureAll36CasinoTablesSeeded() {
+  casinoStore.tables = casinoStore.tables.filter((t) => Boolean(CASINO_GAMES_MAP[t.gameKey]));
   const existingByKey = new Set(casinoStore.tables.map((t) => t.gameKey));
   for (const game of CASINO_GAMES) {
     if (!existingByKey.has(game.key)) {

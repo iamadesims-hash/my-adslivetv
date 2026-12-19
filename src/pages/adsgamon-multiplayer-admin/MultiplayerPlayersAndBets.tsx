@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Ban, Gift, Search, ShieldCheck, Undo2, Users } from "lucide-react";
+import { Ban, Gift, Search, ShieldCheck, Undo2, Users, Wallet } from "lucide-react";
 import {
   MpPlayerStatsRow,
   MultiplayerMatchLedgerRow,
@@ -30,6 +30,7 @@ export const MultiplayerPlayersAndBets: React.FC<MultiplayerPlayersAndBetsProps>
   const [capInputs, setCapInputs] = useState<Record<string, string>>({});
   const [rakeDiscInputs, setRakeDiscInputs] = useState<Record<string, string>>({});
   const [bonusInputs, setBonusInputs] = useState<Record<string, string>>({});
+  const [mainFundInputs, setMainFundInputs] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const authHeaders = {
@@ -102,6 +103,38 @@ export const MultiplayerPlayersAndBets: React.FC<MultiplayerPlayersAndBetsProps>
     }
   };
 
+  const handleFundMainWallet = async (p: MpPlayerStatsRow) => {
+    const amount = Number(mainFundInputs[p.userId] || 0);
+    if (!Number.isFinite(amount) || amount < 100) {
+      onNotify("err", "Enter Main Wallet amount (minimum ₦100).");
+      return;
+    }
+    setBusyId(p.userId);
+    try {
+      const res = await fetch("/api/adsgamon/admin/fund-main-wallet", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          userId: p.userId,
+          amount,
+          gateway: "ADMIN_DESK",
+          mode: "DIRECT_CREDIT",
+          applyBonus: false,
+          note: "Multiplayer Admin Fund Main Wallet",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Fund Main Wallet failed");
+      onNotify("ok", json.message || `Funded ${p.fullName}'s Main Wallet (${formatNaira(amount)})`);
+      setMainFundInputs((prev) => ({ ...prev, [p.userId]: "" }));
+      await onRefresh();
+    } catch (err) {
+      onNotify("err", err instanceof Error ? err.message : "Fund Main Wallet failed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleVoidSpectatorBet = async (bet: SpectatorBetRecord) => {
     setBusyId(bet.id);
     try {
@@ -156,6 +189,7 @@ export const MultiplayerPlayersAndBets: React.FC<MultiplayerPlayersAndBetsProps>
                 <th className="py-2 pr-3">Max Buy-In (₦)</th>
                 <th className="py-2 pr-3">Rake Disc (%)</th>
                 <th className="py-2 pr-3">Bonus (₦)</th>
+                <th className="py-2 pr-3">Fund Main (₦)</th>
                 <th className="py-2 text-right">Controls</th>
               </tr>
             </thead>
@@ -205,6 +239,26 @@ export const MultiplayerPlayersAndBets: React.FC<MultiplayerPlayersAndBetsProps>
                       onChange={(e) => setBonusInputs((prev) => ({ ...prev, [p.userId]: e.target.value }))}
                       className="w-24 bg-[#0A1128] border border-blue-900/60 rounded px-2 py-1 text-xs font-mono text-white"
                     />
+                  </td>
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={100}
+                        placeholder="5000"
+                        value={mainFundInputs[p.userId] || ""}
+                        onChange={(e) => setMainFundInputs((prev) => ({ ...prev, [p.userId]: e.target.value }))}
+                        className="w-24 bg-[#0A1128] border border-emerald-500/35 rounded px-2 py-1 text-xs font-mono text-emerald-300"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === p.userId}
+                        onClick={() => handleFundMainWallet(p)}
+                        className="px-2 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-[#0A1128] font-black text-[11px] flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      >
+                        <Wallet className="w-3 h-3" /> Fund Main
+                      </button>
+                    </div>
                   </td>
                   <td className="py-3 text-right">
                     <div className="flex items-center justify-end gap-1.5">
