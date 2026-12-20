@@ -13,6 +13,8 @@ import {
   Crown,
   Film,
   Headphones,
+  Zap,
+  Megaphone,
 } from "lucide-react";
 import {
   AdSGamOnCoupon,
@@ -39,6 +41,8 @@ import { AdminCouponsAndSellers } from "./AdminCouponsAndSellers";
 import { AdminSportsbookRisk } from "./AdminSportsbookRisk";
 import { AdminMovieHubManager } from "../adsmoviehub-admin/AdminMovieHubManager";
 import { AdminHearMusicManager } from "../adshearmusic-admin/AdminHearMusicManager";
+import { AdminEarningsExpressPanel } from "./AdminEarningsExpressPanel";
+import { AdminGoogleAdsPanel } from "./AdminGoogleAdsPanel";
 import { VipGovernanceHub } from "../../components/vip/VipGovernanceHub";
 
 interface AdminOverviewPayload {
@@ -63,7 +67,7 @@ export const AdminPortalPage: React.FC = () => {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES" | "MUSIC" | "GOVERNANCE">("FINANCE");
+  const [tab, setTab] = useState<"FINANCE" | "COUPONS" | "RISK" | "MOVIES" | "MUSIC" | "EARNINGS" | "ADS_OPS" | "GOVERNANCE">("FINANCE");
   const [overview, setOverview] = useState<AdminOverviewPayload | null>(null);
   const [paystackInfo, setPaystackInfo] = useState<PaystackAdminInfo | null>(null);
   const [paystackLoading, setPaystackLoading] = useState(false);
@@ -327,6 +331,18 @@ export const AdminPortalPage: React.FC = () => {
                   label: "AdSHearMusic & Studio",
                   desc: "Tracks, creators, APIs & policies",
                   icon: Headphones,
+                },
+                {
+                  id: "EARNINGS",
+                  label: "Rewards & AI Express",
+                  desc: "Click/watch rates, budget & fraud AI",
+                  icon: Zap,
+                },
+                {
+                  id: "ADS_OPS",
+                  label: "Google AdSense & GAM",
+                  desc: "Slots, ads.txt, eCPM & Firebase sync",
+                  icon: Megaphone,
                 },
                 {
                   id: "GOVERNANCE",
@@ -718,6 +734,14 @@ export const AdminPortalPage: React.FC = () => {
 
                 {tab === "MUSIC" && adminToken && (
                   <AdminHearMusicManager adminToken={adminToken} onNotify={notify} />
+                )}
+
+                {tab === "EARNINGS" && adminToken && (
+                  <AdminEarningsExpressPanel adminToken={adminToken} onNotify={notify} />
+                )}
+
+                {tab === "ADS_OPS" && adminToken && (
+                  <AdminGoogleAdsPanel adminToken={adminToken} onNotify={notify} />
                 )}
 
                 {tab === "GOVERNANCE" && adminToken && (

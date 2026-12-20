@@ -38,6 +38,8 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adshearmusic/data' \
     --exclude 'server/adsmoviehub/data' \
     --exclude 'server/casino/data' \
+    --exclude 'server/ads/data' \
+    --exclude 'server/earnings-express/data' \
     --exclude 'server/vip-governance/data' \
     . "${APP_DIR}/"
 fi
@@ -80,4 +82,8 @@ curl -fsS http://127.0.0.1:3000/health
 echo ""
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "app.adslivetv.xyz HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "adslivetv.xyz HTTP %{http_code}\n" http://127.0.0.1/
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "adslivetv.xyz /ads.txt HTTP %{http_code}\n" http://127.0.0.1/ads.txt
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "adslivetv.xyz /rewards HTTP %{http_code}\n" http://127.0.0.1/rewards
+echo "adslivetv.xyz /api/ads/admin/overview => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/ads/admin/overview) (expected 404)"
+echo "adslivetv.xyz /api/earnings/admin/overview => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/earnings/admin/overview) (expected 404)"
 echo "Clean deployment finished for app.adslivetv.xyz, adslivetv.xyz, and http://${SERVER_IP}"

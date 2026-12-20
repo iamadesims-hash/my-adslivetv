@@ -27,6 +27,8 @@ rsync -avz --delete \
   --exclude 'server/adshearmusic/data' \
   --exclude 'server/adsmoviehub/data' \
   --exclude 'server/casino/data' \
+  --exclude 'server/ads/data' \
+  --exclude 'server/earnings-express/data' \
   --exclude 'server/vip-governance/data' \
   --exclude '*.log' \
   ./ "${SERVER_USER}@${SERVER_IP}:${REMOTE_DIR}/"

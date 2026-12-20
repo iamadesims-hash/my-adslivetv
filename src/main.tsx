@@ -15,6 +15,8 @@ import { GamesAdminPortalPage } from "./pages/adsgamon-games-admin/GamesAdminPor
 import { MultiplayerAdminPortalPage } from "./pages/adsgamon-multiplayer-admin/MultiplayerAdminPortalPage.tsx";
 import { CasinoAdminPortalPage } from "./pages/adsgamon-casino-admin/CasinoAdminPortalPage.tsx";
 import { CasinoLobby } from "./pages/CasinoLobby.tsx";
+import { RewardsExpressHub } from "./components/earnings/RewardsExpressHub.tsx";
+import { FirebaseProvider } from "./lib/FirebaseContext.tsx";
 import { isPublicFrontendOnlyHost, isRestrictedBackendPath } from "./utils/hostMode.ts";
 import { goBackPage, navigateToPath } from "./utils/navigation.ts";
 import "./index.css";
@@ -31,6 +33,7 @@ type ParsedRoute =
   | { view: "MULTIPLAYER_ADMIN" }
   | { view: "CASINO_ADMIN" }
   | { view: "CASINO" }
+  | { view: "REWARDS" }
   | { view: "OPERATIONS"; section: OperationsDeskSection };
 
 function parseAppRoute(pathname: string): ParsedRoute {
@@ -40,6 +43,9 @@ function parseAppRoute(pathname: string): ParsedRoute {
   }
   if (/^\/casino(\/|$)/.test(clean)) {
     return { view: "CASINO" };
+  }
+  if (/^\/(rewards|earnings)(\/|$)/.test(clean)) {
+    return { view: "REWARDS" };
   }
   if (/^\/(multiplayer-admin|adsgamon-multiplayer-admin)(\/|$)/.test(clean)) {
     return { view: "MULTIPLAYER_ADMIN" };
@@ -152,6 +158,18 @@ function RootRouter() {
     return <CasinoLobby authToken={authToken} onWalletUpdated={() => {}} />;
   }
 
+  if (route.view === "REWARDS") {
+    return (
+      <RewardsExpressHub
+        authToken={authToken}
+        standalone
+        onBack={() => goBackPage("/")}
+        onRequireAuth={() => navigateToPath("/")}
+        onOpenSection={() => navigateToPath("/")}
+      />
+    );
+  }
+
   if (route.view === "MULTIPLAYER_ADMIN") {
     return <MultiplayerAdminPortalPage />;
   }
@@ -209,6 +227,8 @@ function RootRouter() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RootRouter />
+    <FirebaseProvider>
+      <RootRouter />
+    </FirebaseProvider>
   </StrictMode>
 );

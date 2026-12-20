@@ -12,6 +12,7 @@ import {
   searchExternalMoviesAndSeries,
   syncRealtimeMoviesAndSeries,
 } from "./realtimeSync.js";
+import { awardExpressEarning } from "../earnings-express/engine.js";
 import {
   adsgamonStore,
   DEFAULT_USER_ID,
@@ -569,9 +570,25 @@ export function createAdSMovieHubRouter({ adminSessionToken }) {
     movieHubStore.downloads.unshift(item);
     persistMovieHubNow();
 
+    let expressReward = null;
+    try {
+      const rewardRes = awardExpressEarning({
+        userId: user.id,
+        displayName: user.fullName || user.email,
+        actionType: "DOWNLOAD_EXPRESS",
+        source: "moviehub",
+        itemId: `${title.id}:${episodeId || "film"}`,
+        label: `Downloaded ${item.titleName}`,
+      });
+      if (rewardRes?.credited) expressReward = rewardRes.event;
+    } catch {
+      // non-blocking reward hook
+    }
+
     res.json({
       success: true,
       download: item,
+      expressReward,
       downloads: movieHubStore.downloads.filter((d) => d.userId === user.id),
     });
   });

@@ -58,6 +58,11 @@ import {
 import { AdSGamOnHub } from "./components/adsgamon/AdSGamOnHub";
 import { AdSMovieHub } from "./components/adsmoviehub/AdSMovieHub";
 import { AdSHearMusicHub } from "./components/adshearmusic/AdSHearMusicHub";
+import { RewardsExpressHub } from "./components/earnings/RewardsExpressHub";
+import { LiveEarningsTickerBar } from "./components/earnings/LiveEarningsTickerBar";
+import { useEarningsExpress } from "./components/earnings/useEarningsExpress";
+import { GoogleAdUnit, type AdEarnedPayload } from "./components/ads/GoogleAdUnit";
+import { StickyAnchorAd } from "./components/ads/StickyAnchorAd";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { KycLoginPopup } from "./components/KycLoginPopup";
 import { ConnectedWalletBonusModal } from "./components/adsgamon/ConnectedWalletBonusModal";
@@ -162,7 +167,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   });
 
   // UI tabs and controls
-  const [activeTab, setActiveTab] = useState<"stream" | "scores" | "wc" | "news" | "vip" | "partners" | "schedules">("stream");
+  const [activeTab, setActiveTab] = useState<"stream" | "scores" | "wc" | "news" | "vip" | "partners" | "schedules" | "rewards">("stream");
   const [matchDetailTab, setMatchDetailTab] = useState<"stats" | "lineup" | "commentary" | "events">("commentary");
   const [selectedNews, setSelectedNews] = useState<NewsArticle | null>(null);
   const [loadingSummaryId, setLoadingSummaryId] = useState<string | null>(null);
@@ -209,6 +214,40 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     }
     return headers;
   }, []);
+
+  // Real-time Earnings & Rewards Express hook (visit ping, 60s watch heartbeat, click rewards & live WS toast)
+  const {
+    lastToast: earningsToast,
+    dismissToast: dismissEarningsToast,
+    emitExpressEvent,
+    pushToast: pushEarningsToast,
+  } = useEarningsExpress({
+    authToken: activeAuthToken,
+    isWatching: activeTab === "stream" || activeTab === "wc" || activeTab === "schedules",
+    watchLabel:
+      activeTab === "wc"
+        ? "AdSMovieHub Stream"
+        : activeTab === "schedules"
+        ? "AdSHearMusic Stream"
+        : activeMatch
+        ? `${activeMatch.homeTeam} vs ${activeMatch.awayTeam}`
+        : "Live Sports Stream",
+  });
+
+  const handleAdEarned = useCallback(
+    (payload: AdEarnedPayload) => {
+      pushEarningsToast({
+        id: payload.receiptRef,
+        actionType: payload.eventType === "CLICK" ? "CLICK" : "WATCH_STREAM",
+        label: `${payload.network} · ${payload.slotName}`,
+        rewardNgn: payload.userShareNgn,
+        rewardCoins: payload.coinsEarned,
+        multiplier: 1,
+        createdAt: Date.now(),
+      });
+    },
+    [pushEarningsToast]
+  );
 
   // Subscription Checkout Simulation State
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
@@ -815,6 +854,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
     if (match.status === MatchStatus.LIVE) {
       trackStreamView();
     }
+    void emitExpressEvent(
+      "CLICK",
+      "match_card",
+      match.id,
+      `${match.homeTeam} vs ${match.awayTeam}`
+    );
   };
 
   const handleSelectTransponder = useCallback((t: StreamTransponder) => {
@@ -1326,6 +1371,18 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             🎯 AdSGamOn
           </button>
           <button
+            id="nav-tab-rewards"
+            type="button"
+            onClick={() => setActiveTab("rewards")}
+            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${
+              activeTab === "rewards"
+                ? "bg-emerald-400 text-[#0A1128] font-black shadow"
+                : "text-emerald-300 hover:text-white hover:bg-emerald-500/15 font-semibold"
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" /> Earn
+          </button>
+          <button
             id="nav-tab-marketplace"
             type="button"
             onClick={() => navigateToPath("/marketplace")}
@@ -1337,7 +1394,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
         {/* PROFILE, WALLET & BONUS, LIVE NOTIFICATIONS & SLEEPMOOD STATE */}
         <div className="flex items-center gap-2">
-          {activeTab !== "partners" && activeTab !== "wc" && activeTab !== "schedules" && (
+          {activeTab !== "partners" && activeTab !== "wc" && activeTab !== "schedules" && activeTab !== "rewards" && (
             <>
               <button
                 id="btn-header-wallet"
@@ -1446,6 +1503,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎧 AdSHearMusic</button>
         <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
         <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎯 AdSGamOn</button>
+        <button id="mob-tab-rewards" type="button" onClick={() => setActiveTab("rewards")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 font-bold ${activeTab === "rewards" ? "bg-emerald-400 text-[#0A1128]" : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"}`}>⚡ Earn Express</button>
         <button id="mob-tab-wallet" type="button" onClick={() => openWalletModal("BONUSES")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-bold">🎁 Bonus &amp; Deposit</button>
         <button id="mob-tab-marketplace" onClick={() => navigateToPath("/marketplace")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20">🛍️ Deals &amp; Sellers</button>
       </div>
@@ -1471,6 +1529,14 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             Upgrade Instantly
           </button>
         </div>
+
+        {/* Google AdSense / GAM Top Leaderboard Banner */}
+        <GoogleAdUnit
+          slotId="top_leaderboard"
+          authToken={activeAuthToken}
+          onAdEarned={handleAdEarned}
+          onOpenRewards={() => setActiveTab("rewards")}
+        />
 
         {/* ---------------- 1. TAB: LIVE STREAMING HUB ---------------- */}
         {activeTab === "stream" && (
@@ -2252,6 +2318,13 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
         {/* ---------------- 2. TAB: SCORES & DATA TABLE ---------------- */}
         {activeTab === "scores" && (
           <div className="space-y-6">
+            <GoogleAdUnit
+              slotId="scores_in_feed"
+              authToken={activeAuthToken}
+              compact
+              onAdEarned={handleAdEarned}
+              onOpenRewards={() => setActiveTab("rewards")}
+            />
             {/* STANDARD ESPN LIVE EVENTS BOARD ON SCORES HUB */}
             <EspnLiveEventsBoard
               events={espnEvents.length > 0 ? espnEvents : matches.filter((m) => m.dataSource === "ESPN" || m.id.startsWith("espn"))}
@@ -2611,13 +2684,22 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
         {/* ---------------- 3. TAB: ADSMOVIEHUB STREAMING & DOWNLOAD ECOSYSTEM ---------------- */}
         {activeTab === "wc" && (
-          <AdSMovieHub
-            authToken={activeAuthToken}
-            syncTrigger={walletSyncKey}
-            onOpenVip={() => setActiveTab("vip")}
-            onBack={() => setActiveTab("stream")}
-            onRequireKycPopup={() => setKycPopupOpen(true)}
-          />
+          <div className="space-y-4">
+            <GoogleAdUnit
+              slotId="moviehub_banner"
+              authToken={activeAuthToken}
+              compact
+              onAdEarned={handleAdEarned}
+              onOpenRewards={() => setActiveTab("rewards")}
+            />
+            <AdSMovieHub
+              authToken={activeAuthToken}
+              syncTrigger={walletSyncKey}
+              onOpenVip={() => setActiveTab("vip")}
+              onBack={() => setActiveTab("stream")}
+              onRequireKycPopup={() => setKycPopupOpen(true)}
+            />
+          </div>
         )}
 
         {/* ---------------- 4. TAB: SOCCER BREAKING NEWS ---------------- */}
@@ -2630,6 +2712,13 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
               </div>
             </div>
 
+            <GoogleAdUnit
+              slotId="news_in_article"
+              authToken={activeAuthToken}
+              onAdEarned={handleAdEarned}
+              onOpenRewards={() => setActiveTab("rewards")}
+            />
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* NEWS ARTICLES FEED */}
@@ -2640,7 +2729,10 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
                     className={`p-4 rounded-2xl border transition-all text-left flex flex-col md:flex-row gap-4 items-start cursor-pointer ${
                       selectedNews?.id === art.id ? "bg-white/5 border-primary-blue" : "bg-black/30 border-white/5 hover:border-white/10"
                     }`}
-                    onClick={() => setSelectedNews(art)}
+                    onClick={() => {
+                      setSelectedNews(art);
+                      void emitExpressEvent("CLICK", "news_story", art.id, art.title);
+                    }}
                   >
                     {art.image ? (
                       <img
@@ -2876,11 +2968,34 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
         {/* ---------------- 7. TAB: ADSHEARMUSIC AUDIO & VIDEO STREAMING PLATFORM ---------------- */}
         {activeTab === "schedules" && (
-          <AdSHearMusicHub
+          <div className="space-y-4">
+            <GoogleAdUnit
+              slotId="hearmusic_banner"
+              authToken={activeAuthToken}
+              compact
+              onAdEarned={handleAdEarned}
+              onOpenRewards={() => setActiveTab("rewards")}
+            />
+            <AdSHearMusicHub
+              authToken={activeAuthToken}
+              syncTrigger={walletSyncKey}
+              onBack={() => setActiveTab("stream")}
+              onRequireKycPopup={() => setKycPopupOpen(true)}
+            />
+          </div>
+        )}
+
+        {/* ---------------- 8. TAB: EARNINGS & REWARDS EXPRESS ---------------- */}
+        {activeTab === "rewards" && (
+          <RewardsExpressHub
             authToken={activeAuthToken}
-            syncTrigger={walletSyncKey}
             onBack={() => setActiveTab("stream")}
-            onRequireKycPopup={() => setKycPopupOpen(true)}
+            onRequireAuth={() => {
+              setAuthMode("login");
+              setAuthError(null);
+              setAuthModalOpen(true);
+            }}
+            onOpenSection={(sec) => setActiveTab(sec)}
           />
         )}
 
@@ -2899,6 +3014,8 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
             <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("wc")}>🎬 AdSMovieHub</span>
             <span>•</span>
             <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("schedules")}>🎧 AdSHearMusic</span>
+            <span>•</span>
+            <span className="hover:text-emerald-300 text-emerald-400/90 cursor-pointer" onClick={() => setActiveTab("rewards")}>⚡ Rewards Express</span>
             <span>•</span>
             <a
               href="/marketplace"
@@ -3529,6 +3646,19 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           setWalletModalTab("DEPOSIT");
           setWalletModalOpen(true);
         }}
+      />
+      <LiveEarningsTickerBar
+        toast={earningsToast}
+        onDismiss={dismissEarningsToast}
+        onOpenRewards={() => {
+          dismissEarningsToast();
+          setActiveTab("rewards");
+        }}
+      />
+      <StickyAnchorAd
+        authToken={activeAuthToken}
+        onAdEarned={handleAdEarned}
+        onOpenRewards={() => setActiveTab("rewards")}
       />
     </div>
   );

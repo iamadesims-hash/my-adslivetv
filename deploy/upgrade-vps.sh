@@ -23,8 +23,8 @@ if ! command -v pm2 >/dev/null 2>&1; then
 fi
 
 echo "==> [2/7] Backing up live .env and persistent databases to ${BACKUP_DIR}..."
-mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsgamon-games" "${BACKUP_DIR}/adsgamon-multiplayer" "${BACKUP_DIR}/adsgamon-casino" "${BACKUP_DIR}/adshearmusic" "${BACKUP_DIR}/adsmoviehub" "${BACKUP_DIR}/casino" "${BACKUP_DIR}/vip-governance"
-mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsgamon-games/data" "${APP_DIR}/server/adsgamon-multiplayer/data" "${APP_DIR}/server/adsgamon-casino/data" "${APP_DIR}/server/adshearmusic/data" "${APP_DIR}/server/adsmoviehub/data" "${APP_DIR}/server/casino/data" "${APP_DIR}/server/vip-governance/data"
+mkdir -p "${BACKUP_DIR}/adsgamon" "${BACKUP_DIR}/adsgamon-games" "${BACKUP_DIR}/adsgamon-multiplayer" "${BACKUP_DIR}/adsgamon-casino" "${BACKUP_DIR}/adshearmusic" "${BACKUP_DIR}/adsmoviehub" "${BACKUP_DIR}/casino" "${BACKUP_DIR}/ads" "${BACKUP_DIR}/earnings-express" "${BACKUP_DIR}/vip-governance"
+mkdir -p "${APP_DIR}/server/adsgamon/data" "${APP_DIR}/server/adsgamon-games/data" "${APP_DIR}/server/adsgamon-multiplayer/data" "${APP_DIR}/server/adsgamon-casino/data" "${APP_DIR}/server/adshearmusic/data" "${APP_DIR}/server/adsmoviehub/data" "${APP_DIR}/server/casino/data" "${APP_DIR}/server/ads/data" "${APP_DIR}/server/earnings-express/data" "${APP_DIR}/server/vip-governance/data"
 if [ -f "${APP_DIR}/.env" ]; then
   cp "${APP_DIR}/.env" "${BACKUP_DIR}/.env"
 fi
@@ -49,6 +49,12 @@ fi
 if [ -d "${APP_DIR}/server/casino/data" ]; then
   cp -a "${APP_DIR}/server/casino/data/." "${BACKUP_DIR}/casino/" || true
 fi
+if [ -d "${APP_DIR}/server/ads/data" ]; then
+  cp -a "${APP_DIR}/server/ads/data/." "${BACKUP_DIR}/ads/" || true
+fi
+if [ -d "${APP_DIR}/server/earnings-express/data" ]; then
+  cp -a "${APP_DIR}/server/earnings-express/data/." "${BACKUP_DIR}/earnings-express/" || true
+fi
 if [ -d "${APP_DIR}/server/vip-governance/data" ]; then
   cp -a "${APP_DIR}/server/vip-governance/data/." "${BACKUP_DIR}/vip-governance/" || true
 fi
@@ -69,6 +75,8 @@ if [ -f "$(pwd)/package.json" ] && [ "$(pwd)" != "${APP_DIR}" ]; then
     --exclude 'server/adshearmusic/data' \
     --exclude 'server/adsmoviehub/data' \
     --exclude 'server/casino/data' \
+    --exclude 'server/ads/data' \
+    --exclude 'server/earnings-express/data' \
     --exclude 'server/vip-governance/data' \
     --exclude '*.log' \
     . "${APP_DIR}/"
@@ -134,8 +142,12 @@ curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "SPA app.adslivetv.xyz =>
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "SPA adslivetv.xyz     => HTTP %{http_code}\n" http://127.0.0.1/
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /casino        => HTTP %{http_code}\n" http://127.0.0.1/casino
 curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /marketplace   => HTTP %{http_code}\n" http://127.0.0.1/marketplace
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /rewards       => HTTP %{http_code}\n" http://127.0.0.1/rewards
+curl -fsS -H "Host: adslivetv.xyz" -o /dev/null -w "Public /ads.txt       => HTTP %{http_code}\n" http://127.0.0.1/ads.txt
 echo "adslivetv.xyz /admin  => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/admin) (expected 404)"
 echo "adslivetv.xyz API adm => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/casino/admin/overview) (expected 404)"
+echo "adslivetv.xyz EarnAdm => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/earnings/admin/overview) (expected 404)"
+echo "adslivetv.xyz AdsAdm  => HTTP $(curl -s -H 'Host: adslivetv.xyz' -o /dev/null -w '%{http_code}' http://127.0.0.1/api/ads/admin/overview) (expected 404)"
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "MovieHub Admin        => HTTP %{http_code}\n" http://127.0.0.1/moviehub-admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Games Admin           => HTTP %{http_code}\n" http://127.0.0.1/games-admin
 curl -fsS -H "Host: app.adslivetv.xyz" -o /dev/null -w "Multiplayer Admin     => HTTP %{http_code}\n" http://127.0.0.1/multiplayer-admin

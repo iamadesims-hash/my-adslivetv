@@ -1,0 +1,239 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Phase 3: Reusable Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'iamadedolaposims@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'role', 'adImpressionsCount', 'adClicksCount', 'adEarningsTotalNgn', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'photoURL', 'role', 'adImpressionsCount', 'adClicksCount', 'adEarningsTotalNgn', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.role == 'USER'
+        && data.adImpressionsCount is int && data.adImpressionsCount >= 0 && data.adImpressionsCount <= 10000000
+        && data.adClicksCount is int && data.adClicksCount >= 0 && data.adClicksCount <= 1000000
+        && data.adEarningsTotalNgn is number && data.adEarningsTotalNgn >= 0 && data.adEarningsTotalNgn <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdNetworkConfig(data) {
+      return data.keys().hasAll(['configId', 'adsenseEnabled', 'adsensePublisherId', 'autoAdsEnabled', 'gamEnabled', 'gamNetworkCode', 'anchorAdsEnabled', 'vignetteAdsEnabled', 'rewardedAdsEnabled', 'usdToNgnRate', 'userRevenueSharePct', 'updatedAt'])
+        && data.keys().hasOnly(['configId', 'adsenseEnabled', 'adsensePublisherId', 'autoAdsEnabled', 'gamEnabled', 'gamNetworkCode', 'anchorAdsEnabled', 'vignetteAdsEnabled', 'rewardedAdsEnabled', 'usdToNgnRate', 'userRevenueSharePct', 'updatedAt'])
+        && data.configId is string && data.configId.size() >= 1 && data.configId.size() <= 64 && data.configId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.adsenseEnabled is bool
+        && data.adsensePublisherId is string && data.adsensePublisherId.size() <= 64
+        && data.autoAdsEnabled is bool
+        && data.gamEnabled is bool
+        && data.gamNetworkCode is string && data.gamNetworkCode.size() <= 32
+        && data.anchorAdsEnabled is bool
+        && data.vignetteAdsEnabled is bool
+        && data.rewardedAdsEnabled is bool
+        && data.usdToNgnRate is number && data.usdToNgnRate >= 100 && data.usdToNgnRate <= 10000
+        && data.userRevenueSharePct is number && data.userRevenueSharePct >= 0 && data.userRevenueSharePct <= 95
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdSlotConfig(data) {
+      return data.keys().hasAll(['slotId', 'name', 'network', 'format', 'placement', 'adsenseSlotId', 'gamAdUnitPath', 'enabled', 'rewardImpressionNgn', 'rewardClickNgn', 'rpmEstimateUsd', 'updatedAt'])
+        && data.keys().hasOnly(['slotId', 'name', 'network', 'format', 'placement', 'adsenseSlotId', 'gamAdUnitPath', 'enabled', 'rewardImpressionNgn', 'rewardClickNgn', 'rpmEstimateUsd', 'updatedAt'])
+        && data.slotId is string && data.slotId.size() >= 1 && data.slotId.size() <= 64 && data.slotId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.network in ['ADSENSE', 'GAM', 'HYBRID']
+        && data.format in ['DISPLAY', 'IN_FEED', 'IN_ARTICLE', 'MULTIPLEX', 'ANCHOR', 'REWARDED', 'VIDEO_PREROLL', 'INTERSTITIAL']
+        && data.placement is string && data.placement.size() >= 1 && data.placement.size() <= 80
+        && data.adsenseSlotId is string && data.adsenseSlotId.size() <= 64
+        && data.gamAdUnitPath is string && data.gamAdUnitPath.size() <= 160
+        && data.enabled is bool
+        && data.rewardImpressionNgn is number && data.rewardImpressionNgn >= 0 && data.rewardImpressionNgn <= 500
+        && data.rewardClickNgn is number && data.rewardClickNgn >= 0 && data.rewardClickNgn <= 1000
+        && data.rpmEstimateUsd is number && data.rpmEstimateUsd >= 0 && data.rpmEstimateUsd <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdEarningReceipt(data) {
+      return data.keys().hasAll(['ownerId', 'slotId', 'network', 'format', 'eventType', 'userShareNgn', 'coinsEarned', 'receiptRef', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'slotId', 'network', 'format', 'eventType', 'userShareNgn', 'coinsEarned', 'receiptRef', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slotId is string && data.slotId.size() >= 1 && data.slotId.size() <= 64 && data.slotId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.network in ['ADSENSE', 'GAM', 'HYBRID']
+        && data.format in ['DISPLAY', 'IN_FEED', 'IN_ARTICLE', 'MULTIPLEX', 'ANCHOR', 'REWARDED', 'VIDEO_PREROLL', 'INTERSTITIAL']
+        && data.eventType in ['IMPRESSION', 'VIEWABLE', 'CLICK', 'REWARDED_COMPLETE']
+        && data.userShareNgn is number && data.userShareNgn >= 0 && data.userShareNgn <= 500
+        && data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 500
+        && data.receiptRef is string && data.receiptRef.size() >= 1 && data.receiptRef.size() <= 64 && data.receiptRef.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Startup Health Check ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Admin Registry (Read own doc or admin; admin write only) ----
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ---- Publicly Readable Ad Network Config (Admin Write Only) ----
+    match /adConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(configId) && isValidAdNetworkConfig(incoming())
+        && incoming().configId == configId
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && isValidAdNetworkConfig(incoming())
+        && incoming().configId == existing().configId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'adsenseEnabled', 'adsensePublisherId', 'autoAdsEnabled',
+          'gamEnabled', 'gamNetworkCode', 'anchorAdsEnabled',
+          'vignetteAdsEnabled', 'rewardedAdsEnabled',
+          'usdToNgnRate', 'userRevenueSharePct', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // ---- Publicly Readable Ad Slot Inventory (Admin Write Only) ----
+    match /adSlots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(slotId) && isValidAdSlotConfig(incoming())
+        && incoming().slotId == slotId
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(slotId) && isValidAdSlotConfig(incoming())
+        && incoming().slotId == existing().slotId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'network', 'format', 'placement', 'adsenseSlotId',
+          'gamAdUnitPath', 'enabled', 'rewardImpressionNgn',
+          'rewardClickNgn', 'rpmEstimateUsd', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(slotId);
+    }
+
+    // ---- User Profiles (Non-PII; Split Collection Strategy) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().role == 'USER'
+        && incoming().adImpressionsCount == 0
+        && incoming().adClicksCount == 0
+        && incoming().adEarningsTotalNgn == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        ) ||
+        (
+          isOwner(userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().adImpressionsCount >= existing().adImpressionsCount
+          && incoming().adImpressionsCount <= existing().adImpressionsCount + 1
+          && incoming().adClicksCount >= existing().adClicksCount
+          && incoming().adClicksCount <= existing().adClicksCount + 1
+          && incoming().adEarningsTotalNgn >= existing().adEarningsTotalNgn
+          && incoming().adEarningsTotalNgn <= existing().adEarningsTotalNgn + 500
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'adImpressionsCount', 'adClicksCount', 'adEarningsTotalNgn', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // ---- Isolated PII Subcollection ----
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isValidUserPrivateInfo(incoming())
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(docId) && isValidUserPrivateInfo(incoming()) && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+          )
+        );
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId);
+      }
+
+      // ---- Immutable Per-Ad Earning Receipts ----
+      match /adEvents/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(eventId) && isValidAdEarningReceipt(incoming())
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isAdmin() && isValidId(userId) && isValidId(eventId) && isValidAdEarningReceipt(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(eventId);
+      }
+    }
+  }
+}

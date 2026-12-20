@@ -18,6 +18,7 @@ import {
   searchLiveMusicCatalog,
   syncRealtimeMusicCatalog,
 } from "./realtimeSync.js";
+import { awardExpressEarning } from "../earnings-express/engine.js";
 import {
   extractBearerOrAdminToken,
   getWallet,
@@ -456,6 +457,19 @@ export function createAdSHearMusicRouter({ adminSessionToken } = {}) {
       if (w) {
         w.adscoinPoints = Number(w.adscoinPoints || 0) + 2;
       }
+      try {
+        awardExpressEarning({
+          userId: user.id,
+          displayName: user.fullName || user.email,
+          actionType: "WATCH_STREAM",
+          source: "hearmusic",
+          itemId: track.id,
+          label: `Streamed ${track.title}`,
+          silent: true,
+        });
+      } catch {
+        // non-blocking reward hook
+      }
     }
 
     schedulePersistHearMusic();
@@ -726,9 +740,25 @@ export function createAdSHearMusicRouter({ adminSessionToken } = {}) {
     hearMusicStore.downloads.unshift(item);
     persistHearMusicNow();
 
+    let expressReward = null;
+    try {
+      const rewardRes = awardExpressEarning({
+        userId: user.id,
+        displayName: user.fullName || user.email,
+        actionType: "DOWNLOAD_EXPRESS",
+        source: "hearmusic",
+        itemId: track.id,
+        label: `Downloaded ${track.title}`,
+      });
+      if (rewardRes?.credited) expressReward = rewardRes.event;
+    } catch {
+      // non-blocking reward hook
+    }
+
     res.json({
       success: true,
       download: item,
+      expressReward,
       downloads: hearMusicStore.downloads.filter((d) => d.userId === user.id),
     });
   });
@@ -1309,6 +1339,19 @@ export function createAdSHearMusicRouter({ adminSessionToken } = {}) {
     };
 
     hearMusicStore.tracks.unshift(track);
+
+    try {
+      awardExpressEarning({
+        userId: creator.linkedUserId || creator.id,
+        displayName: creator.stageName || artistName,
+        actionType: "UPLOAD_EXPRESS",
+        source: "hearmusic_studio",
+        itemId: track.id,
+        label: `Uploaded ${title}`,
+      });
+    } catch {
+      // non-blocking reward hook
+    }
 
     if (status === "PENDING_REVIEW") {
       pushNotification({

@@ -21,6 +21,13 @@ import {
 } from "./server/casino/wsBroadcaster.js";
 import { createAdSMovieHubRouter } from "./server/adsmoviehub/routes.js";
 import { createAdSHearMusicRouter } from "./server/adshearmusic/routes.js";
+import { createEarningsExpressRouter } from "./server/earnings-express/routes.js";
+import {
+  attachEarningsExpressWebSocket,
+  closeEarningsExpressWebSocket,
+} from "./server/earnings-express/wsHub.js";
+import { createGoogleAdsRouter } from "./server/ads/routes.js";
+import { generateAdsTxt } from "./server/ads/store.js";
 import { createVipGovernanceRouter } from "./server/vip-governance/routes.js";
 import {
   adsgamonStore,
@@ -588,6 +595,12 @@ app.get("/health", (_req, res) => {
     env: process.env.NODE_ENV || "development",
     timestamp: new Date().toISOString(),
   });
+});
+
+// Dynamic ads.txt for Google AdSense & Google Ad Manager verification
+app.get("/ads.txt", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.type("text/plain; charset=utf-8").send(generateAdsTxt());
 });
 
 function timingSafeEqualStrings(a, b) {
@@ -3220,6 +3233,22 @@ app.use(
   })
 );
 
+// Mount Real-Time Earnings & Rewards Express API (Clicks, Visits, Watch/Stream, Upload/Download Express + Gemini 4 Neon)
+app.use(
+  "/api/earnings",
+  createEarningsExpressRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
+// Mount Google AdSense & Google Ad Manager (GAM/GPT) Monetization & Per-Ad Earnings API
+app.use(
+  "/api/ads",
+  createGoogleAdsRouter({
+    adminSessionToken: ADMIN_SESSION_TOKEN,
+  })
+);
+
 // Mount VIP Governance, Agency, Administrator & Manager Control API
 app.use(
   "/api/vip-governance",
@@ -3297,6 +3326,7 @@ async function startServer() {
   const mpWss = attachMultiplayerWebSocket(server);
   const casinoWss = attachCasinoWebSocket(server);
   const casinoHubWss = attachCasinoHubWebSocket(server);
+  const earningsWss = attachEarningsExpressWebSocket(server);
   const virtualWss = attachVirtualSportsWebSocket(server);
 
   server.on("upgrade", (req, socket) => {
@@ -3331,6 +3361,7 @@ async function startServer() {
     try { mpWss?.close(); } catch { /* ignore */ }
     try { casinoWss?.close(); } catch { /* ignore */ }
     try { casinoHubWss?.close(); closeCasinoHubWebSocket(); } catch { /* ignore */ }
+    try { earningsWss?.close(); closeEarningsExpressWebSocket(); } catch { /* ignore */ }
     try { virtualWss?.close(); } catch { /* ignore */ }
     try { viteServer?.close(); } catch { /* ignore */ }
     server.close(() => process.exit(0));

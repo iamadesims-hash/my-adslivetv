@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized platform administrator record for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ADMIN", "SUPER_ADMIN", "AD_OPS"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII public/member profile synced with Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "enum": ["USER"] },
+        "adImpressionsCount": { "type": "integer" },
+        "adClicksCount": { "type": "integer" },
+        "adEarningsTotalNgn": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "role", "adImpressionsCount", "adClicksCount", "adEarningsTotalNgn", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record accessible strictly to the owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "AdNetworkConfig": {
+      "title": "AdNetworkConfig",
+      "description": "Publicly readable live Google AdSense and Google Ad Manager configuration mirrored by admins.",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adsenseEnabled": { "type": "boolean" },
+        "adsensePublisherId": { "type": "string", "maxLength": 64 },
+        "autoAdsEnabled": { "type": "boolean" },
+        "gamEnabled": { "type": "boolean" },
+        "gamNetworkCode": { "type": "string", "maxLength": 32 },
+        "anchorAdsEnabled": { "type": "boolean" },
+        "vignetteAdsEnabled": { "type": "boolean" },
+        "rewardedAdsEnabled": { "type": "boolean" },
+        "usdToNgnRate": { "type": "number" },
+        "userRevenueSharePct": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "adsenseEnabled", "adsensePublisherId", "autoAdsEnabled", "gamEnabled", "gamNetworkCode", "anchorAdsEnabled", "vignetteAdsEnabled", "rewardedAdsEnabled", "usdToNgnRate", "userRevenueSharePct", "updatedAt"]
+    },
+    "AdSlotConfig": {
+      "title": "AdSlotConfig",
+      "description": "Individual Google AdSense or Google Ad Manager ad unit configuration.",
+      "type": "object",
+      "properties": {
+        "slotId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "network": { "type": "string", "enum": ["ADSENSE", "GAM", "HYBRID"] },
+        "format": { "type": "string", "enum": ["DISPLAY", "IN_FEED", "IN_ARTICLE", "MULTIPLEX", "ANCHOR", "REWARDED", "VIDEO_PREROLL", "INTERSTITIAL"] },
+        "placement": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adsenseSlotId": { "type": "string", "maxLength": 64 },
+        "gamAdUnitPath": { "type": "string", "maxLength": 160 },
+        "enabled": { "type": "boolean" },
+        "rewardImpressionNgn": { "type": "number" },
+        "rewardClickNgn": { "type": "number" },
+        "rpmEstimateUsd": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slotId", "name", "network", "format", "placement", "adsenseSlotId", "gamAdUnitPath", "enabled", "rewardImpressionNgn", "rewardClickNgn", "rpmEstimateUsd", "updatedAt"]
+    },
+    "AdEarningReceipt": {
+      "title": "AdEarningReceipt",
+      "description": "Immutable per-ad impression, click, or rewarded completion receipt owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slotId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "network": { "type": "string", "enum": ["ADSENSE", "GAM", "HYBRID"] },
+        "format": { "type": "string", "enum": ["DISPLAY", "IN_FEED", "IN_ARTICLE", "MULTIPLEX", "ANCHOR", "REWARDED", "VIDEO_PREROLL", "INTERSTITIAL"] },
+        "eventType": { "type": "string", "enum": ["IMPRESSION", "VIEWABLE", "CLICK", "REWARDED_COMPLETE"] },
+        "userShareNgn": { "type": "number" },
+        "coinsEarned": { "type": "integer" },
+        "receiptRef": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "slotId", "network", "format", "eventType", "userShareNgn", "coinsEarned", "receiptRef", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "RBAC admin registry used for server-verified admin rule checks."
+    },
+    "/adConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdNetworkConfig" },
+      "description": "Publicly readable live AdSense & Google Ad Manager config; admin-write only."
+    },
+    "/adSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/AdSlotConfig" },
+      "description": "Publicly readable inventory of ad placements; admin-write only."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII member profile with ad earnings summary; owner or admin access."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection (email); strictly owner or admin access."
+    },
+    "/users/{userId}/adEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AdEarningReceipt" },
+      "description": "Immutable per-ad earnings receipts synced for the member."
+    }
+  }
+}
