@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { formatNaira } from "../components/adsgamon/types";
+import { BrandLogo } from "../components/BrandLogo";
 import { OriginalGameArt } from "../components/casino/OriginalGameArt";
 import { SlotEngine } from "../components/casino/SlotEngine";
 import {
@@ -293,13 +294,11 @@ export const CasinoLobby: React.FC<CasinoLobbyProps> = ({
       )}
 
       {/* TOP HEADER BAR */}
-      <header className="bg-[#0B132B] border-b border-yellow-400/25 px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+      <header className="bg-[#0B0F17] border-b border-[#1F2937] px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-400 to-amber-500 text-[#0A1128] flex items-center justify-center shadow shrink-0">
-            <Crown className="w-5 h-5" />
-          </div>
-          <span className="text-base sm:text-lg font-black tracking-tight text-white truncate">
-            AdS<span className="text-yellow-400">GamOn</span> Casino
+          <BrandLogo variant="icon" size="md" />
+          <span className="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
+            Casino <span className="text-[#F5B800]">Arena</span>
           </span>
         </div>
 

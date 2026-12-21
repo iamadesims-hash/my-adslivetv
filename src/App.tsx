@@ -75,6 +75,7 @@ import { LiveOddsTickerStrip } from "./components/ecosystem/LiveOddsTickerStrip"
 import { BroadcastSportsbookStage } from "./components/ecosystem/BroadcastSportsbookStage";
 import { PremieresAndMarketplaceRails } from "./components/ecosystem/PremieresAndMarketplaceRails";
 import { MusicCasinoArena } from "./components/ecosystem/MusicCasinoArena";
+import { BrandLogo } from "./components/BrandLogo";
 import type { MarketplaceTileItem, QuickBetSelection } from "./components/ecosystem/types";
 
 interface AppProps {
@@ -2349,14 +2350,12 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       </main>
 
       {/* FOOTER METRICS INFO */}
-      <footer className="bg-[#111827] border-t border-[#1F2937] mt-auto py-7 px-4 text-xs text-slate-400">
-        <div className="max-w-[1600px] mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="text-center md:text-left space-y-1">
-            <span className="text-base font-extrabold text-white font-display tracking-tight">
-              AdS<span className="text-[#F5B800]">Live</span>Tv
-            </span>
+      <footer className="bg-[#111827] border-t border-[#1F2937] mt-auto py-8 px-4 text-xs text-slate-400">
+        <div className="max-w-[1600px] mx-auto flex flex-col items-center gap-5 text-center">
+          <div className="flex flex-col items-center gap-2">
+            <BrandLogo variant="full" size="lg" onClick={() => setActiveTab("stream")} />
             <p className="text-[11px] text-slate-500">
-              Live sports, cinema, music &amp; entertainment ecosystem on adslivetv.xyz. Provably Fair · Online.
+              © {new Date().getFullYear()} AdSLiveTv · Live sports, cinema, music &amp; entertainment ecosystem on adslivetv.xyz.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-400">
@@ -2399,12 +2398,15 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       {/* ---------------- REAL USER LOGIN / REGISTRATION MODAL ---------------- */}
       {authModalOpen && (
         <div id="auth-modal" className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-brand-dark p-6 rounded-2xl border border-white/10 w-full max-w-sm space-y-4">
-            <div className="flex justify-between items-center">
-              <h4 className="font-bold text-lg font-display">
-                {authMode === "login" ? "Sign In to AdSLiveTv" : "Create AdSLiveTv Account"}
+          <div className="bg-[#111827] p-6 rounded-2xl border border-[#1F2937] w-full max-w-sm space-y-4">
+            <div className="flex justify-end -mb-2">
+              <button onClick={() => setAuthModalOpen(false)} className="text-slate-400 hover:text-white font-bold text-sm cursor-pointer">✕</button>
+            </div>
+            <div className="flex flex-col items-center gap-2 text-center">
+              <BrandLogo variant="full" size="md" asLink={false} interactiveGlow={false} />
+              <h4 className="font-bold text-base font-display text-white">
+                {authMode === "login" ? "Sign In to Your Account" : "Create Your Account"}
               </h4>
-              <button onClick={() => setAuthModalOpen(false)} className="text-zinc-400 hover:text-white font-bold text-sm">✕</button>
             </div>
 
             <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/40 border border-white/10 text-xs font-bold">
@@ -2504,13 +2506,14 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       {/* ---------------- MULTI-PROVIDER CHECKOUT & COUPON MODAL ---------------- */}
       {checkoutModalOpen && (
         <div id="checkout-modal" className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-brand-dark p-6 rounded-2xl border border-white/10 w-full max-w-md space-y-4">
-            <div className="flex justify-between items-center pb-2 border-b border-white/5">
-              <div>
-                <h4 className="font-bold text-base font-display">AdSLiveTv Secure Checkout</h4>
-                <p className="text-[11px] text-zinc-400">Synchronized upgrade for: <b>{checkoutPlan}</b> Plan</p>
+          <div className="bg-[#111827] p-6 rounded-2xl border border-[#1F2937] w-full max-w-md space-y-4">
+            <div className="flex justify-between items-start pb-3 border-b border-[#1F2937] gap-3">
+              <div className="space-y-1">
+                <BrandLogo variant="horizontal" size="sm" asLink={false} interactiveGlow={false} />
+                <h4 className="font-bold text-sm font-display text-white">Secure Checkout &amp; Confirmation</h4>
+                <p className="text-[11px] text-slate-400">Synchronized upgrade for: <b className="text-[#F5B800]">{checkoutPlan}</b> Plan</p>
               </div>
-              <button onClick={() => setCheckoutModalOpen(false)} className="text-zinc-400 hover:text-white font-bold text-sm cursor-pointer">✕</button>
+              <button onClick={() => setCheckoutModalOpen(false)} className="text-slate-400 hover:text-white font-bold text-sm cursor-pointer">✕</button>
             </div>
 
             <div className="space-y-3 font-mono text-xs">

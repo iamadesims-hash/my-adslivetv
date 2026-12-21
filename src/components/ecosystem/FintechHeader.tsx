@@ -20,6 +20,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { NotificationCenter } from "../NotificationCenter";
+import { BrandLogo } from "../BrandLogo";
 import { formatNaira, type AdSGamOnBootstrapPayload } from "../adsgamon/types";
 import type { User as UserType } from "../../types";
 import type { AppTab } from "./types";
@@ -115,23 +116,25 @@ export const FintechHeader: React.FC<FintechHeaderProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => handleNavClick("stream")}
-            className="flex items-center gap-2.5 text-left cursor-pointer shrink-0 focus:outline-none"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#1A73E8] border border-blue-400/30 flex items-center justify-center shrink-0">
-              <Tv className="w-5 h-5 text-white" />
-            </div>
-            <div className="flex flex-col leading-none">
-              <span className="text-lg sm:text-xl font-extrabold font-display tracking-tight text-white whitespace-nowrap">
-                AdS<span className="text-[#F5B800]">Live</span>Tv
-              </span>
-              <span className="hidden sm:block text-[10px] font-mono text-slate-400 tracking-wide mt-0.5 whitespace-nowrap">
-                adslivetv.xyz
-              </span>
-            </div>
-          </button>
+          {/* Mobile: compact icon + wordmark */}
+          <div className="sm:hidden flex items-center shrink-0">
+            <BrandLogo
+              variant="horizontal"
+              size="sm"
+              blendOnDark
+              onClick={() => handleNavClick("stream")}
+            />
+          </div>
+
+          {/* Tablet & Desktop: full horizontal logo */}
+          <div className="hidden sm:flex items-center shrink-0">
+            <BrandLogo
+              variant="horizontal"
+              size="md"
+              blendOnDark
+              onClick={() => handleNavClick("stream")}
+            />
+          </div>
         </div>
 
         {/* CENTER: Tablet single-row concise tabs (768-1279px) */}
@@ -206,40 +209,47 @@ export const FintechHeader: React.FC<FintechHeaderProps> = ({
           </button>
         </nav>
 
-        {/* RIGHT: Persistent VIP + NGN Balance + Deposit CTA + Notifications + Profile */}
+        {/* RIGHT: Search + Combined VIP/NGN Wallet Pill + Deposit CTA + Notifications + Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* VIP Gold / Premium Pill */}
           <button
             type="button"
-            id="btn-header-vip"
-            onClick={() => handleNavClick("vip")}
-            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-2.5 rounded-full bg-[#111827] hover:bg-[#161F31] border border-[#F5B800]/40 text-[11px] font-bold text-[#F5B800] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            title="Manage VIP Membership"
+            aria-label="Search"
+            onClick={() => setDrawerOpen(true)}
+            className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#111827] hover:bg-[#161F31] border border-white/10 text-slate-300 hover:text-white cursor-pointer transition-colors shrink-0"
           >
-            <Crown className="w-3.5 h-3.5 shrink-0" />
-            <span>{vipLabel}</span>
+            <Search className="h-4 w-4" />
           </button>
 
-          {/* Wallet Balance Pill (truncated cleanly on 360px mobile) */}
-          <button
-            id="btn-header-wallet"
-            type="button"
-            onClick={() => onOpenWalletTab("DEPOSIT")}
-            className="inline-flex items-center gap-1.5 h-10 sm:h-9 min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 rounded-xl bg-[#111827] hover:bg-[#161F31] border border-[#1F2937] text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors max-w-[126px] sm:max-w-none"
-            title="Wallet Balance"
-          >
-            <Wallet className="w-3.5 h-3.5 text-[#1A73E8] shrink-0" />
-            <span className="font-mono font-bold text-white tabular-nums truncate">
-              {formattedBalance}
-            </span>
-          </button>
+          {/* Combined VIP Tier + Wallet Balance Pill */}
+          <div className="flex items-center gap-1.5 sm:gap-2 rounded-xl bg-[#111827] border border-white/10 px-2 sm:px-2.5 py-1.5 shrink-0 max-w-[190px] sm:max-w-none">
+            <button
+              type="button"
+              id="btn-header-vip"
+              onClick={() => handleNavClick("vip")}
+              className="hidden sm:inline-flex items-center gap-1 rounded bg-[#F5B800]/15 hover:bg-[#F5B800]/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#F5B800] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              title="Manage VIP Membership"
+            >
+              <Crown className="w-3 h-3 shrink-0" />
+              <span>{vipLabel}</span>
+            </button>
+            <button
+              id="btn-header-wallet"
+              type="button"
+              onClick={() => onOpenWalletTab("DEPOSIT")}
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-white tabular-nums whitespace-nowrap truncate cursor-pointer"
+              title="Wallet Balance"
+            >
+              <Wallet className="w-3.5 h-3.5 text-[#1A73E8] shrink-0 sm:hidden" />
+              <span className="truncate">{formattedBalance}</span>
+            </button>
+          </div>
 
           {/* Broadcast Gold Primary Deposit CTA */}
           <button
             id="btn-header-deposit"
             type="button"
             onClick={onOpenDeposit}
-            className="inline-flex items-center justify-center h-10 sm:h-9 min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 rounded-xl bg-[#F5B800] hover:bg-[#FFCA28] text-[#0B0F17] text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center rounded-xl bg-[#F5B800] px-3 sm:px-4 h-10 sm:h-9 text-xs sm:text-sm font-bold text-[#0B0F17] transition hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Deposit
           </button>
@@ -295,14 +305,11 @@ export const FintechHeader: React.FC<FintechHeaderProps> = ({
           />
           <aside className="relative z-10 w-[85vw] max-w-xs h-full bg-[#0B0F17] border-r border-[#1F2937] flex flex-col overflow-hidden">
             <div className="h-16 px-4 border-b border-[#1F2937] flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-[#1A73E8] flex items-center justify-center">
-                  <Tv className="w-4 h-4 text-white" />
-                </div>
-                <span className="text-lg font-extrabold font-display text-white">
-                  AdS<span className="text-[#F5B800]">Live</span>Tv
-                </span>
-              </div>
+              <BrandLogo
+                variant="horizontal"
+                size="sm"
+                onClick={() => handleNavClick("stream")}
+              />
               <button
                 type="button"
                 aria-label="Close menu"

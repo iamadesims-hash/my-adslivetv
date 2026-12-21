@@ -33,6 +33,7 @@ import {
   formatNaira,
 } from "../../components/adsgamon/types";
 import { NotificationCenter } from "../../components/NotificationCenter";
+import { BrandLogo } from "../../components/BrandLogo";
 import { goBackPage, navigateToPath } from "../../utils/navigation";
 import { ConnectedWalletBonusModal } from "../../components/adsgamon/ConnectedWalletBonusModal";
 import type { WalletModalTab } from "../../components/adsgamon/WalletBonusModal";
@@ -370,19 +371,15 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
             <ArrowLeft className="w-3.5 h-3.5 text-yellow-400" />
             Back
           </button>
-          <a
-            href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToPath("/");
-            }}
-            className="text-base sm:text-lg font-black tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            AdS<span className="text-yellow-400">GamOn</span>
-          </a>
+          <div className="hidden sm:flex items-center shrink-0">
+            <BrandLogo variant="horizontal" size="sm" />
+          </div>
+          <div className="flex sm:hidden items-center shrink-0">
+            <BrandLogo variant="icon" size="sm" />
+          </div>
           <span className="text-slate-600 hidden sm:inline">/</span>
           <span className="text-xs sm:text-sm font-medium text-slate-300 truncate hidden sm:inline">
-            Deals · Sellers · Forum
+            AdsCT Shop · Sellers
           </span>
         </div>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { X, ShieldCheck, FileCheck2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+import { X, FileCheck2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 
 interface KycLoginPopupProps {
   open: boolean;
@@ -111,9 +112,7 @@ export const KycLoginPopup: React.FC<KycLoginPopupProps> = ({
       <div className="bg-[#0A1128] border border-yellow-400/40 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F172A] px-5 py-4 border-b border-yellow-400/20 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-yellow-400 text-[#0A1128] flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
+            <BrandLogo variant="icon" size="md" asLink={false} interactiveGlow={false} />
             <div>
               <h3 className="text-base font-black text-white">Complete Identity Verification</h3>
               <p className="text-[11px] text-blue-200/80">
