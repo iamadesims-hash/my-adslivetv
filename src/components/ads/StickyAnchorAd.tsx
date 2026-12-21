@@ -18,7 +18,7 @@ export const StickyAnchorAd: React.FC<StickyAnchorAdProps> = ({
   if (dismissed) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 px-2 pb-1.5 pt-1 pointer-events-none">
+    <div className="hidden xl:block fixed bottom-14 left-0 right-0 z-20 px-4 pb-2 pointer-events-none">
       <div className="max-w-4xl mx-auto relative pointer-events-auto shadow-2xl">
         <button
           type="button"

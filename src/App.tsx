@@ -69,6 +69,13 @@ import { ConnectedWalletBonusModal } from "./components/adsgamon/ConnectedWallet
 import type { WalletModalTab } from "./components/adsgamon/WalletBonusModal";
 import { AdSGamOnBootstrapPayload, formatNaira } from "./components/adsgamon/types";
 import { goBackPage, hasPreviousAppRoute, navigateToPath } from "./utils/navigation";
+import { FintechHeader } from "./components/ecosystem/FintechHeader";
+import { MobileBottomNav } from "./components/ecosystem/MobileBottomNav";
+import { LiveOddsTickerStrip } from "./components/ecosystem/LiveOddsTickerStrip";
+import { BroadcastSportsbookStage } from "./components/ecosystem/BroadcastSportsbookStage";
+import { PremieresAndMarketplaceRails } from "./components/ecosystem/PremieresAndMarketplaceRails";
+import { MusicCasinoArena } from "./components/ecosystem/MusicCasinoArena";
+import type { MarketplaceTileItem, QuickBetSelection } from "./components/ecosystem/types";
 
 interface AppProps {
   authToken?: string | null;
@@ -168,6 +175,7 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
 
   // UI tabs and controls
   const [activeTab, setActiveTab] = useState<"stream" | "scores" | "wc" | "news" | "vip" | "partners" | "schedules" | "rewards">("stream");
+  const [headerSearchQuery, setHeaderSearchQuery] = useState("");
   const [matchDetailTab, setMatchDetailTab] = useState<"stats" | "lineup" | "commentary" | "events">("commentary");
   const [selectedNews, setSelectedNews] = useState<NewsArticle | null>(null);
   const [loadingSummaryId, setLoadingSummaryId] = useState<string | null>(null);
@@ -1255,280 +1263,79 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg text-white font-sans selection:bg-primary-blue selection:text-white flex flex-col">
+    <div className="min-h-screen bg-[#0B0F17] text-white font-sans selection:bg-[#F5B800] selection:text-[#0B0F17] flex flex-col pb-32 lg:pb-16">
       
       {/* GLOBAL DISPATCH / FCM BROADCAST PUSH BANNERS */}
       {activeBroadcast && dismissedBroadcastId !== activeBroadcast.id && (
-        <div className={`py-2.5 px-4 sm:px-6 flex items-center justify-between gap-4 text-xs font-display transition-all ${
+        <div className={`py-2 px-4 sm:px-6 flex items-center justify-between gap-4 text-xs transition-all ${
           activeBroadcast.type === 'danger' 
             ? 'bg-rose-600 text-white' 
             : activeBroadcast.type === 'warning'
-            ? 'bg-amber-500 text-zinc-950 font-bold'
-            : 'bg-primary-blue text-white'
+            ? 'bg-[#F5B800] text-[#0B0F17] font-bold'
+            : 'bg-[#1A73E8] text-white'
         }`}>
-          <div className="flex items-center gap-3">
-            <span className="text-sm animate-bounce">📡</span>
-            <div className="inline-flex items-center gap-2 flex-wrap text-xs">
-              <span className={`px-2 py-0.5 rounded text-[9px] font-mono uppercase font-bold tracking-widest ${
-                activeBroadcast.type === 'warning' ? 'bg-black/10 text-black' : 'bg-black/40 text-white'
-              }`}>
-                {activeBroadcast.type === 'danger' ? 'Emergency' : activeBroadcast.type === 'warning' ? 'Alert Update' : 'Broadcast'}
-              </span>
-              <span className="font-bold underline">{activeBroadcast.title}</span> – <span>{activeBroadcast.message}</span>
-            </div>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold tracking-wider shrink-0 ${
+              activeBroadcast.type === 'warning' ? 'bg-black/15 text-[#0B0F17]' : 'bg-black/30 text-white'
+            }`}>
+              {activeBroadcast.type === 'danger' ? 'Alert' : activeBroadcast.type === 'warning' ? 'Update' : 'Notice'}
+            </span>
+            <span className="font-bold truncate">{activeBroadcast.title}</span>
+            <span className="hidden sm:inline truncate opacity-90">{activeBroadcast.message}</span>
           </div>
           <button 
+            type="button"
             onClick={() => setDismissedBroadcastId(activeBroadcast.id)} 
-            className="text-base font-bold font-mono px-2 leading-none hover:opacity-75 transition-opacity"
-            title="Acknowledge & Hide Broadcast Bulletin"
+            className="text-base font-bold font-mono px-2 leading-none hover:opacity-75 transition-opacity shrink-0 cursor-pointer"
+            title="Dismiss Notice"
           >
             ×
           </button>
         </div>
       )}
 
-      {/* BRAND HEADER BAR */}
-      <header className="sticky top-0 z-40 bg-brand-dark/95 backdrop-blur-md border-b border-white/5 py-3.5 px-4 sm:px-6 flex items-center justify-between gap-2 transition-all">
-        <div className="flex items-center gap-2.5">
-          {(activeTab !== "stream" || hasPreviousAppRoute()) && (
-            <button
-              type="button"
-              id="btn-header-back"
-              onClick={() => {
-                if (activeTab !== "stream") setActiveTab("stream");
-                else goBackPage("/");
-              }}
-              className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-zinc-200 flex items-center gap-1 whitespace-nowrap shrink-0"
-              title="Go Back"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-yellow-400" />
-              <span className="hidden sm:inline">Back</span>
-            </button>
-          )}
-          <div className="bg-primary-blue hover:bg-primary-blue/80 text-white p-2 rounded-lg flex items-center justify-center transition-all cursor-pointer" onClick={() => setActiveTab("stream")}>
-            <Tv className="w-6 h-6 animate-pulse" />
-          </div>
-          <div>
-            <span className="text-xl sm:text-2xl font-bold font-display tracking-tight bg-gradient-to-r from-primary-blue to-secondary-green bg-clip-text text-transparent">
-              AdSLiveTv
-            </span>
-            <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono">
-              <span className="w-2 h-2 rounded-full bg-secondary-green animate-ping inline-block"></span>
-              LIVE HUB BROADCAST
-            </div>
-          </div>
-        </div>
+      {/* RESPONSIVE FINTECH HEADER */}
+      <FintechHeader
+        activeTab={activeTab}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onNavigatePath={navigateToPath}
+        onBack={() => {
+          if (activeTab !== "stream") setActiveTab("stream");
+          else goBackPage("/");
+        }}
+        canGoBack={activeTab !== "stream" || hasPreviousAppRoute()}
+        walletData={sharedWalletData}
+        onOpenDeposit={() => openWalletModal("DEPOSIT")}
+        onOpenWalletTab={(tab) => openWalletModal(tab)}
+        currentUser={currentUser}
+        onOpenAuth={() => {
+          setAuthError(null);
+          setAuthModalOpen(true);
+        }}
+        onLogout={handleLogout}
+        onSelectMatchId={(mid) => {
+          const found = matches.find((m) => m.id === mid);
+          if (found) setActiveMatch(found);
+          setActiveTab("stream");
+        }}
+        onRefreshMatches={() => refreshMatches(false)}
+        searchQuery={headerSearchQuery}
+        onSearchChange={setHeaderSearchQuery}
+      />
 
-        {/* RESPONSIVE HORIZONTAL NAVIGATION RAILS */}
-        <nav className="hidden xl:flex items-center gap-1 text-sm font-medium">
-          <button 
-            id="nav-tab-stream"
-            onClick={() => { setActiveTab("stream"); refreshMatches(false); }}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "stream" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-          >
-            📺 Matches
-          </button>
-          <button 
-            id="nav-tab-scores"
-            onClick={() => { setActiveTab("scores"); refreshMatches(false); }}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "scores" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-          >
-            📋 Live Scores
-          </button>
-          <button 
-            id="nav-tab-wc"
-            onClick={() => setActiveTab("wc")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "wc" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
-          >
-            🎬 AdSMovieHub
-          </button>
-          <button 
-            id="nav-tab-news"
-            onClick={() => setActiveTab("news")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "news" ? "bg-white/10 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-          >
-            🗞️ News
-          </button>
-          <button 
-            id="nav-tab-schedules"
-            onClick={() => setActiveTab("schedules")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
-          >
-            🎧 AdSHearMusic
-          </button>
-          <button 
-            id="nav-tab-vip"
-            onClick={() => setActiveTab("vip")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "vip" ? "bg-gradient-to-r from-teal-500 to-indigo-500 text-white font-semibold" : "text-zinc-400 hover:text-white hover:bg-white/5"}`}
-          >
-            ✨ VIP
-          </button>
-          <button 
-            id="nav-tab-partners"
-            onClick={() => setActiveTab("partners")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black shadow" : "text-yellow-300/90 hover:text-yellow-300 hover:bg-yellow-400/10"}`}
-          >
-            🎯 AdSGamOn
-          </button>
-          <button
-            id="nav-tab-rewards"
-            type="button"
-            onClick={() => setActiveTab("rewards")}
-            className={`px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${
-              activeTab === "rewards"
-                ? "bg-emerald-400 text-[#0A1128] font-black shadow"
-                : "text-emerald-300 hover:text-white hover:bg-emerald-500/15 font-semibold"
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" /> Earn
-          </button>
-          <button
-            id="nav-tab-marketplace"
-            type="button"
-            onClick={() => navigateToPath("/marketplace")}
-            className="px-3 py-2 rounded-lg transition-all whitespace-nowrap shrink-0 text-emerald-300 hover:text-white hover:bg-emerald-500/15 flex items-center gap-1"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" /> Deals &amp; Sellers
-          </button>
-        </nav>
-
-        {/* PROFILE, WALLET & BONUS, LIVE NOTIFICATIONS & SLEEPMOOD STATE */}
-        <div className="flex items-center gap-2">
-          {activeTab !== "partners" && activeTab !== "wc" && activeTab !== "schedules" && activeTab !== "rewards" && (
-            <>
-              <button
-                id="btn-header-wallet"
-                type="button"
-                onClick={() => openWalletModal("DEPOSIT")}
-                className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-mono flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                title="Open AdSGamOn Dual-Wallet, Paystack Deposit, Withdrawals & Ledger"
-              >
-                <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="font-black text-white tabular-nums">
-                  {sharedWalletData ? formatNaira(sharedWalletData.wallet.mainBalance) : "Wallet"}
-                </span>
-                {sharedWalletData && (
-                  <span className="hidden lg:inline text-yellow-400 font-bold tabular-nums">
-                    +{formatNaira(sharedWalletData.wallet.bonusBalance)}
-                  </span>
-                )}
-              </button>
-              <button
-                id="btn-header-bonus"
-                type="button"
-                onClick={() => openWalletModal("BONUSES")}
-                className="hidden sm:flex px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#0A1128] text-xs font-black items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                title="Open 3 Bonus Triggers, Check-In Spin & Paystack Deposit"
-              >
-                <Gift className="w-3.5 h-3.5" />
-                <span>Bonus / Deposit</span>
-              </button>
-            </>
-          )}
-
-          <NotificationCenter
-            onSelectMatchId={(mid) => {
-              const found = matches.find((m) => m.id === mid);
-              if (found) setActiveMatch(found);
-              setActiveTab("stream");
-            }}
-            onNavigatePath={navigateToPath}
-          />
-
-          <button
-            id="btn-sleepmood-pill"
-            type="button"
-            onClick={() => {
-              fetchSleepMoodAndReferrals();
-              setReferralModalOpen(true);
-            }}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-              sleepMood?.locked
-                ? "bg-amber-500/15 border-amber-500/40 text-amber-300 animate-pulse"
-                : "bg-white/5 border-white/10 text-zinc-300 hover:text-white hover:bg-white/10"
-            }`}
-            title="Open SleepMood & Referral Unlock Center"
-          >
-            <Moon className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden md:inline">
-              {sleepMood?.locked
-                ? "SleepMood Locked"
-                : currentUser.subscriptionPlan === "Free"
-                ? `Free: ${sleepMood?.viewsUsed ?? 0}/${sleepMood?.viewsLimit ?? 2}`
-                : "Referrals & Rewards"}
-            </span>
-          </button>
-
-          {currentUser.role !== "Guest" ? (
-            <div className="flex items-center gap-2">
-              <div className="hidden sm:block text-right">
-                <p className="text-xs font-semibold text-white">{currentUser.name}</p>
-                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full inline-block ${
-                  currentUser.subscriptionPlan === "VIP" ? "bg-amber-500/10 text-amber-400 border border-amber-500/20" :
-                  currentUser.subscriptionPlan === "Premium" ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" :
-                  "bg-zinc-500/15 text-zinc-400"
-                }`}>
-                  {currentUser.subscriptionPlan.toUpperCase()} MEMBER
-                </span>
-              </div>
-              <button 
-                id="btn-logout"
-                onClick={handleLogout}
-                className="text-xs text-zinc-400 hover:text-red-400 border border-white/10 hover:border-red-500/20 rounded-lg px-2.5 py-1.5 transition-all bg-zinc-900 whitespace-nowrap shrink-0"
-              >
-                Logout
-              </button>
-            </div>
-          ) : (
-            <button 
-              id="btn-login-trigger"
-              onClick={() => {
-                setAuthError(null);
-                setAuthModalOpen(true);
-              }}
-              className="px-3.5 py-1.5 bg-primary-blue hover:bg-primary-blue/80 text-white rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <User className="w-4 h-4" /> Sign In
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* MOBILE SCROLLABLE TAB NAVIGATION */}
-      <div className="xl:hidden flex overflow-x-auto gap-1.5 p-2 bg-brand-dark/50 border-b border-white/5 text-xs text-nowrap scrollbar-none">
-        <button id="mob-tab-stream" onClick={() => setActiveTab("stream")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "stream" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📺 Matches</button>
-        <button id="mob-tab-scores" onClick={() => setActiveTab("scores")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "scores" ? "bg-white/15 text-white" : "text-zinc-400"}`}>📋 Scores</button>
-        <button id="mob-tab-wc" onClick={() => setActiveTab("wc")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "wc" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎬 AdSMovieHub</button>
-        <button id="mob-tab-news" onClick={() => setActiveTab("news")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "news" ? "bg-white/15 text-white" : "text-zinc-400"}`}>🗞️ News</button>
-        <button id="mob-tab-schedules" onClick={() => setActiveTab("schedules")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "schedules" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎧 AdSHearMusic</button>
-        <button id="mob-tab-vip" onClick={() => setActiveTab("vip")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-gradient-to-r from-teal-500/10 to-indigo-500/10 text-white border border-teal-500/20`}>✨ VIP Plan</button>
-        <button id="mob-tab-partners" onClick={() => setActiveTab("partners")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 ${activeTab === "partners" ? "bg-yellow-400 text-[#0A1128] font-black" : "text-yellow-300"}`}>🎯 AdSGamOn</button>
-        <button id="mob-tab-rewards" type="button" onClick={() => setActiveTab("rewards")} className={`px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 font-bold ${activeTab === "rewards" ? "bg-emerald-400 text-[#0A1128]" : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"}`}>⚡ Earn Express</button>
-        <button id="mob-tab-wallet" type="button" onClick={() => openWalletModal("BONUSES")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-bold">🎁 Bonus &amp; Deposit</button>
-        <button id="mob-tab-marketplace" onClick={() => navigateToPath("/marketplace")} className="px-3 py-1.5 rounded-md whitespace-nowrap shrink-0 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20">🛍️ Deals &amp; Sellers</button>
-      </div>
+      {/* LIVE ODDS & PROMO TICKER STRIP */}
+      <LiveOddsTickerStrip
+        matches={matches}
+        onUpgradeVip={() => setActiveTab("vip")}
+        onSelectMatch={(m) => {
+          handleSelectMatch(m);
+          setActiveTab("stream");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 flex flex-col gap-6">
-
-        {/* HERO REALtime NOTIFICATION TICKS OR PROMO banner */}
-        <div className="bg-gradient-to-r from-primary-blue/30 via-brand-dark to-secondary-green/20 rounded-xl p-4 border border-white/5 flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="bg-primary-blue px-2 py-0.5 rounded-full text-[10px] font-mono tracking-widest text-white shrink-0 animate-bounce">
-              EXCLUSIVE CODE
-            </span>
-            <p className="text-xs sm:text-sm text-zinc-300">
-              ⚡ Save <span className="text-secondary-green font-bold text-sm">20% off Premium or VIP upgrades</span>. Type promotional coupon <code className="bg-black/40 px-2 py-1 hover:text-white rounded text-white font-mono">ADSRULE</code> during VIP checkouts!
-            </p>
-          </div>
-          <button 
-            id="hero-vip-upgrade"
-            onClick={() => setActiveTab("vip")}
-            className="text-xs bg-white text-brand-dark hover:bg-zinc-200 font-bold px-3 py-1.5 rounded-lg transition-transform hover:scale-105 whitespace-nowrap"
-          >
-            Upgrade Instantly
-          </button>
-        </div>
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 py-4 sm:px-5 sm:py-5 flex flex-col gap-5 sm:gap-6">
 
         {/* Google AdSense / GAM Top Leaderboard Banner */}
         <GoogleAdUnit
@@ -1538,762 +1345,302 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
           onOpenRewards={() => setActiveTab("rewards")}
         />
 
-        {/* ---------------- 1. TAB: LIVE STREAMING HUB ---------------- */}
+        {/* ---------------- 1. TAB: LIVE STREAMING & ECOSYSTEM HUB ---------------- */}
         {activeTab === "stream" && (
           <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            
-            {/* MATCH LIVE BROADCAST PLAYER SCREEN (ESPN DIRECT STREAM ALWAYS FIRST & FIXED) */}
-            <div className="lg:col-span-8 flex flex-col gap-4">
-              {(() => {
-                const displayMatch = activeMatch || DEFAULT_ESPN_MATCH;
-                return (
-                  <div className="bg-zinc-950/90 rounded-2xl border border-white/10 overflow-hidden shadow-2xl relative">
-                    {/* PLAYER HEADER STATS BAR */}
-                    <div className="bg-[#070b17] px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 text-xs sm:text-sm">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className={`font-mono font-bold uppercase tracking-wider text-xs ${displayMatch.status === MatchStatus.LIVE ? "text-red-400" : "text-emerald-400"}`}>
-                          {displayMatch.status === MatchStatus.LIVE ? "ESPN DIRECT STREAM · LIVE" : displayMatch.status === MatchStatus.UPCOMING ? "ESPN DIRECT STREAM · PRE-MATCH" : "ESPN DIRECT STREAM · REPLAY"}
-                        </span>
-                        <span className="text-white/25">·</span>
-                        <span className="text-xs font-mono text-zinc-300">
-                          {displayMatch.league}
-                        </span>
-                        {displayMatch.broadcastChannels && displayMatch.broadcastChannels.length > 0 && (
-                          <>
-                            <span className="hidden md:inline text-white/25">·</span>
-                            <span className="hidden md:inline text-[11px] font-mono text-blue-300">
-                              TV: {displayMatch.broadcastChannels.slice(0, 2).join(" / ")}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 sm:gap-3 text-xs text-zinc-400">
-                        <span className="hidden sm:inline">🎙️ Audio: <b className="text-white">{streamAudioLang}</b></span>
-                        <LiveSpectatorCount />
-                        <button 
-                          id="toggle-pip-mode"
-                          onClick={() => {
-                            setIsPlayoutActive(!isPlayoutActive);
-                            playSubtleBeep();
-                          }}
-                          className={`text-[10px] font-mono font-bold px-2.5 py-1 rounded-md border transition-colors cursor-pointer flex items-center gap-1 ${isPlayoutActive ? "bg-secondary-green/15 text-secondary-green border-secondary-green/35" : "bg-white/5 text-zinc-400 border-white/10 hover:text-white hover:bg-white/10"}`}
-                          title={isPlayoutActive ? "PiP is active when you navigate away" : "PiP is disabled when you navigate away"}
-                        >
-                          📱 {isPlayoutActive ? "PiP: Active" : "PiP: Off"}
-                        </button>
-                      </div>
-                    </div>
+            {/* UPPER STAGE: 3-col Broadcast + Chat + Sportsbook (Desktop) | 2-col + stacked slip (Tablet) | Stacked + collapsible chat (Mobile) */}
+            {(() => {
+              const displayMatch = activeMatch || DEFAULT_ESPN_MATCH;
+              return (
+                <BroadcastSportsbookStage
+                  displayMatch={displayMatch}
+                  transponders={transponders}
+                  activeTransponder={activeTransponder}
+                  onSelectTransponder={handleSelectTransponder}
+                  manualTransponderOverride={manualTransponderOverride}
+                  onUseDirectApiStream={handleUseDirectApiStream}
+                  locked={Boolean(sleepMood?.locked)}
+                  lockReason={sleepMood?.reason}
+                  viewsUsed={sleepMood?.viewsUsed ?? 0}
+                  viewsLimit={sleepMood?.viewsLimit ?? 2}
+                  onUpgradeClick={handleUpgradeFromPlayer}
+                  onOpenReferrals={handleOpenReferralsFromPlayer}
+                  onToggleFloatingPip={handleToggleFloatingPipFromPlayer}
+                  isFloatingPipActive={isPlayoutActive}
+                  streamResolution={streamResolution}
+                  onResolutionChange={setStreamResolution}
+                  vodSourceUrl={
+                    displayMatch.status === MatchStatus.FINISHED &&
+                    displayMatch.highlightsUrl &&
+                    /\.(m3u8|mp4)(\?.*)?$/i.test(displayMatch.highlightsUrl)
+                      ? displayMatch.highlightsUrl
+                      : undefined
+                  }
+                  floatingReactions={floatingReactions}
+                  onTriggerReaction={triggerReaction}
+                  mockChats={mockChats}
+                  newChatInput={newChatInput}
+                  onNewChatInputChange={setNewChatInput}
+                  onSendMockChat={handleSendMockChat}
+                  chatMessages={chatMessages}
+                  inputMessage={inputMessage}
+                  onInputMessageChange={setInputMessage}
+                  onSendAiChat={handleSendChat}
+                  loadingChat={loadingChat}
+                  onGetPrediction={handleGetPrediction}
+                  generatingPrediction={generatingPrediction}
+                  onOpenSportsbook={() => setActiveTab("partners")}
+                  onOpenCashout={() => openWalletModal("WITHDRAW")}
+                  onPlaceQuickBet={(bet: QuickBetSelection, stakeAmt: number) => {
+                    emitExpressEvent("CLICK", `Live Bet ${bet.pickLabel}`);
+                    setSuccessToast(
+                      `Bet slip queued: ${bet.pick} (${bet.pickLabel}) @ ${bet.odds.toFixed(2)} for ₦${stakeAmt.toLocaleString()}`
+                    );
+                    setTimeout(() => setSuccessToast(null), 4000);
+                  }}
+                  walletBalanceNgn={sharedWalletData?.wallet?.mainBalance ?? 0}
+                />
+              );
+            })()}
 
-                    {/* FIXED FIRST DISPLAY: ESPN DIRECT STREAM */}
-                    <div className="bg-black relative flex flex-col overflow-hidden">
-                      {/* Floating Reaction Emojis HUD Display */}
-                      <div className="absolute inset-0 pointer-events-none z-20">
-                        {floatingReactions.map(fr => (
-                          <div 
-                            key={fr.id} 
-                            className="absolute text-3xl animate-bounce"
-                            style={{ 
-                              left: `${fr.x}%`, 
-                              bottom: `${fr.y}%`, 
-                              transition: "all 2s ease-out",
-                              transform: "translateY(-150px)",
-                              opacity: 0,
-                            }}
-                          >
-                            {fr.symbol}
-                          </div>
-                        ))}
-                      </div>
+            {/* ADSMOVIEHUB PREMIERES & ADSCT MARKETPLACE RAILS */}
+            <PremieresAndMarketplaceRails
+              onOpenMovies={() => {
+                setActiveTab("wc");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onOpenMarketplace={() => navigateToPath("/marketplace")}
+              onQuickBuy={(item: MarketplaceTileItem) => {
+                emitExpressEvent("CLICK", item.title);
+                if (item.category === "Voucher") {
+                  openWalletModal("DEPOSIT");
+                  setSuccessToast(`${item.title} ready in wallet deposit.`);
+                  setTimeout(() => setSuccessToast(null), 3500);
+                } else {
+                  navigateToPath("/marketplace");
+                }
+              }}
+            />
 
-                      <HlsVideoPlayer
-                        match={displayMatch}
-                        transponders={transponders}
-                        activeTransponder={activeTransponder}
-                        onSelectTransponder={handleSelectTransponder}
-                        manualTransponderOverride={manualTransponderOverride}
-                        onUseDirectApiStream={handleUseDirectApiStream}
-                        locked={Boolean(sleepMood?.locked)}
-                        lockReason={sleepMood?.reason}
-                        viewsUsed={sleepMood?.viewsUsed ?? 0}
-                        viewsLimit={sleepMood?.viewsLimit ?? 2}
-                        onUpgradeClick={handleUpgradeFromPlayer}
-                        onOpenReferrals={handleOpenReferralsFromPlayer}
-                        onToggleFloatingPip={handleToggleFloatingPipFromPlayer}
-                        isFloatingPipActive={isPlayoutActive}
-                        streamResolution={streamResolution}
-                        onResolutionChange={setStreamResolution}
-                        vodSourceUrl={
-                          displayMatch.status === MatchStatus.FINISHED &&
-                          displayMatch.highlightsUrl &&
-                          /\.(m3u8|mp4)(\?.*)?$/i.test(displayMatch.highlightsUrl)
-                            ? displayMatch.highlightsUrl
-                            : undefined
-                        }
-                      />
-                    </div>
+            {/* MUSIC & CASINO ARENA (Waveform Player, Creators, Crash Stage, Table Tiles, Voucher Redeem, Mini-Player) */}
+            <MusicCasinoArena
+              onOpenMusicHub={() => {
+                setActiveTab("schedules");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onOpenCasino={() => navigateToPath("/casino")}
+              onRedeemVoucher={(code: string) => {
+                emitExpressEvent("CLICK", `Voucher ${code}`);
+                setSuccessToast(`Opening wallet to apply voucher ${code}.`);
+                setTimeout(() => setSuccessToast(null), 3500);
+                openWalletModal("BONUSES");
+              }}
+              walletBalanceNgn={sharedWalletData?.wallet?.mainBalance ?? 0}
+            />
 
-                    {/* SCORE TICKER & TEAM GRAPHICS Overlay Bar */}
-                    <div className="bg-brand-dark/95 border-t border-white/5 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
-                      <div className="flex items-center gap-4 w-full md:w-auto justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
-                            {displayMatch.homeLogo ? (
-                              <img
-                                src={displayMatch.homeLogo}
-                                alt={displayMatch.homeTeam}
-                                referrerPolicy="no-referrer"
-                                className="w-8 h-8 object-contain rounded-full"
-                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                              />
-                            ) : (
-                              <span className="text-[11px] font-mono font-bold text-primary-blue">
-                                {displayMatch.homeTeam.slice(0, 3).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                          <span className="font-bold sm:text-base text-sm">{displayMatch.homeTeam}</span>
-                        </div>
-                        
-                        <div className="bg-black/60 px-4 py-1.5 rounded-xl border border-white/10 text-center font-mono">
-                          <span className="text-xl font-bold tracking-wider text-white tabular-nums">
-                            {displayMatch.homeScore} - {displayMatch.awayScore}
-                          </span>
-                          {displayMatch.status === MatchStatus.LIVE ? (
-                            <div className="text-[10px] font-bold text-emerald-400 uppercase animate-pulse tabular-nums">
-                              {displayMatch.minute}' MIN
-                            </div>
-                          ) : (
-                            <div className="text-[10px] font-bold text-zinc-400 uppercase">
-                              {displayMatch.status}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <span className="font-bold sm:text-base text-sm">{displayMatch.awayTeam}</span>
-                          <div className="w-10 h-10 bg-white/5 border border-white/10 rounded-full flex items-center justify-center overflow-hidden">
-                            {displayMatch.awayLogo ? (
-                              <img
-                                src={displayMatch.awayLogo}
-                                alt={displayMatch.awayTeam}
-                                referrerPolicy="no-referrer"
-                                className="w-8 h-8 object-contain rounded-full"
-                                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-                              />
-                            ) : (
-                              <span className="text-[11px] font-mono font-bold text-emerald-400">
-                                {displayMatch.awayTeam.slice(0, 3).toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full md:w-auto justify-end">
-                        <button 
-                          id="stream-heart-reaction"
-                          onClick={() => triggerReaction("❤️")}
-                          className="p-2 hover:bg-white/10 rounded-lg text-rose-500 transition-all text-sm"
-                          title="React Heart"
-                        >
-                          ❤️ Love
-                        </button>
-                        <button 
-                          id="stream-fire-reaction"
-                          onClick={() => triggerReaction("🔥")}
-                          className="p-2 hover:bg-white/10 rounded-lg text-amber-500 transition-all text-sm"
-                          title="React Fire"
-                        >
-                          🔥 Fire
-                        </button>
-                        <button 
-                          id="stream-clap-reaction"
-                          onClick={() => triggerReaction("👏")}
-                          className="p-2 hover:bg-white/10 rounded-lg text-blue-400 transition-all text-sm"
-                          title="React Clap"
-                        >
-                          👏 Clap
-                        </button>
-                        <button 
-                          id="stream-surprise-reaction"
-                          onClick={() => triggerReaction("😮")}
-                          className="p-2 hover:bg-white/10 rounded-lg text-yellow-500 transition-all text-sm"
-                          title="React Mindblown"
-                        >
-                          😮 Omg
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* UPCOMING MATCH PRE-SHOW INFO & KICKOFF ALERT BAR (BELOW ESPN DIRECT PLAYER) */}
-                    {displayMatch.status === MatchStatus.UPCOMING && (
-                      <div className="bg-[#080d1c] border-t border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-zinc-300">
-                          <span className="text-indigo-300 font-bold uppercase">Upcoming Kick-Off:</span>
-                          <span>📍 {displayMatch.venue}</span>
-                          <span>⏰ {displayMatch.date} at {displayMatch.time}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => handleToggleSubscribe(e, displayMatch.id)}
-                            className="px-3.5 py-1.5 bg-primary-blue hover:bg-primary-blue/90 text-white font-bold text-xs rounded-lg cursor-pointer"
-                          >
-                            {subscribedMatchIds.includes(displayMatch.id) ? "🔔 Kickoff Alert Active" : "🔔 Notify Me at Kickoff"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab("vip")}
-                            className="px-3.5 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 font-bold text-xs rounded-lg cursor-pointer"
-                          >
-                            Unlock Live DVR Nodes
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* DYNAMIC MATCH CENTER CONFIGURATOR (STATS / TIMELINE / COMMENTARY) */}
-              {activeMatch && (
-                <div className="bg-brand-dark border border-white/5 rounded-2xl overflow-hidden shadow-md">
-                  
-                  {/* TAB SWITCHER */}
-                  <div className="flex border-b border-white/5 bg-black/40">
-                    <button 
-                      id="match-tab-commentary"
-                      onClick={() => setMatchDetailTab("commentary")}
-                      className={`flex-1 py-3 text-xs sm:text-sm font-bold tracking-wide transition-all ${matchDetailTab === "commentary" ? "border-b-2 border-primary-blue text-white bg-white/5" : "text-zinc-400 hover:text-white"}`}
-                    >
-                      🗣️ Real-time Commentary
-                    </button>
-                    <button 
-                      id="match-tab-events"
-                      onClick={() => setMatchDetailTab("events")}
-                      className={`flex-1 py-3 text-xs sm:text-sm font-bold tracking-wide transition-all ${matchDetailTab === "events" ? "border-b-2 border-primary-blue text-white bg-white/5" : "text-zinc-400 hover:text-white"}`}
-                    >
-                      📈 Pitch Events Timeline
-                    </button>
-                    <button 
-                      id="match-tab-stats"
-                      onClick={() => setMatchDetailTab("stats")}
-                      className={`flex-1 py-3 text-xs sm:text-sm font-bold tracking-wide transition-all ${matchDetailTab === "stats" ? "border-b-2 border-primary-blue text-white bg-white/5" : "text-zinc-400 hover:text-white"}`}
-                    >
-                      🏟️ Match Statistics
-                    </button>
-                    <button 
-                      id="match-tab-lineup"
-                      onClick={() => setMatchDetailTab("lineup")}
-                      className={`flex-1 py-3 text-xs sm:text-sm font-bold tracking-wide transition-all ${matchDetailTab === "lineup" ? "border-b-2 border-primary-blue text-white bg-white/5" : "text-zinc-400 hover:text-white"}`}
-                    >
-                      🛡️ Lineups
-                    </button>
-                  </div>
-
-                  <div className="p-4 sm:p-5">
-                    {/* A. DESIGN STATS TAB */}
-                    {matchDetailTab === "stats" && (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-2 text-xs font-mono text-zinc-400 uppercase tracking-widest border-b border-white/5 pb-2">
-                          <div>{activeMatch.homeTeam} (HOME)</div>
-                          <div className="text-right">{activeMatch.awayTeam} (AWAY)</div>
-                        </div>
-
-                        {/* Possession Row Bar */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-xs font-mono">
-                            <span>{activeMatch.stats.possession.home}%</span>
-                            <span className="text-zinc-400">Tactical Possession</span>
-                            <span>{activeMatch.stats.possession.away}%</span>
-                          </div>
-                          <div className="h-2.5 bg-zinc-800 rounded-full flex overflow-hidden">
-                            <div className="bg-primary-blue transition-all duration-550" style={{ width: `${activeMatch.stats.possession.home}%` }}></div>
-                            <div className="bg-secondary-green transition-all duration-550" style={{ width: `${activeMatch.stats.possession.away}%` }}></div>
-                          </div>
-                        </div>
-
-                        {/* Expected Goals (xG) Row Bar */}
-                        <div className="space-y-1.5 pt-1">
-                          <div className="flex justify-between text-xs font-mono">
-                            <span>{activeMatch.stats.xG.home.toFixed(2)}</span>
-                            <span className="text-zinc-400">Expected Goals (xG) Value</span>
-                            <span>{activeMatch.stats.xG.away.toFixed(2)}</span>
-                          </div>
-                          <div className="h-2.5 bg-zinc-800 rounded-full flex overflow-hidden">
-                            <div className="bg-blue-500 transition-all duration-550" style={{ width: `${(activeMatch.stats.xG.home / (activeMatch.stats.xG.home + activeMatch.stats.xG.away || 1)) * 100}%` }}></div>
-                            <div className="bg-emerald-400 transition-all duration-550" style={{ width: `${(activeMatch.stats.xG.away / (activeMatch.stats.xG.home + activeMatch.stats.xG.away || 1)) * 100}%` }}></div>
-                          </div>
-                        </div>
-
-                        {/* Traditional Grid Counters */}
-                        <div className="grid grid-cols-3 gap-3 pt-3">
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-white block">{activeMatch.stats.shots.home} / {activeMatch.stats.shots.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400">Total Shots</span>
-                          </div>
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-white block">{activeMatch.stats.shotsOnTarget.home} / {activeMatch.stats.shotsOnTarget.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400 font-bold text-secondary-green">Shots On Target</span>
-                          </div>
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-white block">{activeMatch.stats.corners.home} / {activeMatch.stats.corners.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400 font-semibold text-primary-blue">Corners Taken</span>
-                          </div>
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-warning block">{activeMatch.stats.yellowCards.home} / {activeMatch.stats.yellowCards.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400">Yellow Cards</span>
-                          </div>
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-red-500 block">{activeMatch.stats.redCards.home} / {activeMatch.stats.redCards.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400">Red Cards</span>
-                          </div>
-                          <div className="bg-black/40 border border-white/5 p-3 rounded-xl text-center">
-                            <span className="text-lg font-bold text-white block">{activeMatch.stats.fouls.home} / {activeMatch.stats.fouls.away}</span>
-                            <span className="text-[10px] uppercase font-mono text-zinc-400 font-semibold text-yellow-500">Fouls</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* B. DESIGN LINEUP TAB */}
-                    {matchDetailTab === "lineup" && (
-                      <div className="space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          
-                          {/* Home Lineup Column */}
-                          <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
-                            <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                              <h4 className="font-bold text-primary-blue">{activeMatch.homeTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.home?.formation || "4-3-3"} Formation</span>
-                            </div>
-                            
-                            {activeMatch.lineups?.home?.startingXI && activeMatch.lineups.home.startingXI.length > 0 ? (
-                              <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.lineups.home.startingXI.map((player, idx) => (
-                                  <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
-                                    <div className="flex gap-2.5 items-center">
-                                      <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
-                                      <span className="bg-zinc-800 text-[10px] px-1 text-zinc-400 rounded uppercase">{player.position}</span>
-                                      <span className="text-zinc-200">{player.name}</span>
-                                    </div>
-                                    <span className="text-xs bg-emerald-500/10 text-emerald-400 px-1.5 rounded">{player.rating || "6.5"}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="text-xs text-zinc-500 text-center py-4">Squad rosters not released yet. Check in 15 minutes before match!</div>
-                            )}
-                          </div>
-
-                          {/* Away Lineup Column */}
-                          <div className="bg-black/30 p-4 rounded-xl border border-white/5 space-y-3">
-                            <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                              <h4 className="font-bold text-secondary-green">{activeMatch.awayTeam} Starting XI</h4>
-                              <span className="text-xs font-mono font-bold bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded-full">{activeMatch.lineups?.away?.formation || "4-3-3"} Formation</span>
-                            </div>
-                            
-                            {activeMatch.lineups?.away?.startingXI && activeMatch.lineups.away.startingXI.length > 0 ? (
-                              <div className="space-y-1 text-sm font-mono">
-                                {activeMatch.lineups.away.startingXI.map((player, idx) => (
-                                  <div key={idx} className="flex justify-between py-1 border-b border-white/5 items-center hover:bg-white/5 px-2 rounded">
-                                    <div className="flex gap-2.5 items-center">
-                                      <span className="text-zinc-500 font-bold w-4 text-right">{player.number}</span>
-                                      <span className="bg-zinc-800 text-[10px] px-1 text-zinc-400 rounded uppercase">{player.position}</span>
-                                      <span className="text-zinc-200">{player.name}</span>
-                                    </div>
-                                    <span className="text-xs bg-emerald-500/10 text-emerald-400 px-1.5 rounded">{player.rating || "6.5"}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="text-xs text-zinc-500 text-center py-4">Squad rosters not released yet. Check in 15 minutes before match!</div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Interactive Football Pitch Radar Preview */}
-                        <div className="bg-emerald-950/20 border border-emerald-500/15 rounded-xl p-4 flex flex-col items-center justify-center text-center space-y-2">
-                          <span className="inline-block bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-mono text-[10px] px-2 py-0.5 rounded">
-                            TACTICAL GRAPHICS ENGINE ACTIVE
-                          </span>
-                          <p className="text-xs text-zinc-400 max-w-md">
-                            Visual 2D radar pitch represents high block zones automatically tracking in OPTA. Enjoy premium sports coverage analytics directly.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* C. DESIGN COMMENTARY TAB */}
-                    {matchDetailTab === "commentary" && (
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center font-mono text-xs text-zinc-400 border-b border-white/5 pb-2">
-                          <span>🔴 CONSTANT COMMENTARY REFRESH ACTIVE (10s)</span>
-                          <span className="text-primary-blue">AdSLiveTv Commentary Staff</span>
-                        </div>
-
-                        <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-                          {activeMatch.commentary && activeMatch.commentary.length > 0 ? (
-                            activeMatch.commentary.map((item, idx) => (
-                              <div key={idx} className={`p-3 rounded-xl border border-white/5 transition-all text-sm font-sans flex items-start gap-3 ${
-                                item.type === "GOAL" ? "bg-gradient-to-r from-emerald-500/10 to-transparent border-l-4 border-l-emerald-400" :
-                                item.type === "CARD" ? "bg-gradient-to-r from-amber-500/10 to-transparent border-l-4 border-l-amber-400" :
-                                item.type === "VAR" ? "bg-gradient-to-r from-indigo-500/10 to-transparent border-l-4 border-l-indigo-400" :
-                                "bg-black/30"
-                              }`}>
-                                <div className="font-mono text-zinc-400 text-xs text-right w-10 shrink-0 font-bold">
-                                  {item.minute}' min
-                                </div>
-                                <div className="text-xs space-y-0.5">
-                                  <p className="text-zinc-200">
-                                    {item.text}
-                                  </p>
-                                </div>
-                              </div>
-                            ))
-                          ) : (
-                            <div className="text-center py-8 text-zinc-500 font-mono text-xs">Waiting for tactical developments... Pre-match coverage commencing.</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* D. DESIGN EVENTS TIMELINE */}
-                    {matchDetailTab === "events" && (
-                      <div className="space-y-4">
-                        <div className="h-1 bg-zinc-800 rounded-full my-6 relative flex justify-between items-center px-4">
-                          <span className="absolute left-0 text-[10px] font-mono font-bold text-zinc-400">Match kick-off</span>
-                          <span className="absolute right-0 text-[10px] font-mono font-bold text-zinc-400">Full Time / Active</span>
-                        </div>
-
-                        <div className="space-y-3">
-                          {activeMatch.events && activeMatch.events.length > 0 ? (
-                            activeMatch.events.map((ev, index) => (
-                              <div key={index} className="flex justify-between items-center p-3.5 bg-black/40 border border-white/5 rounded-xl text-sm hover:border-white/10 transition-all font-mono">
-                                <div className="flex items-center gap-3">
-                                  <span className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-xs ${
-                                    ev.type === "GOAL" ? "bg-emerald-500 text-black" :
-                                    ev.type === "YELLOW_CARD" ? "bg-yellow-400 text-black" :
-                                    ev.type === "RED_CARD" ? "bg-red-600 text-white" :
-                                    "bg-zinc-800 text-zinc-300"
-                                  }`}>
-                                    {ev.type === "GOAL" ? "⚽" :
-                                     ev.type === "YELLOW_CARD" ? "🟨" :
-                                     ev.type === "RED_CARD" ? "🟥" : "🔄"}
-                                  </span>
-                                  <div>
-                                    <p className="font-sans font-bold text-white text-xs">{ev.player}</p>
-                                    <p className="text-[10px] text-zinc-400">{ev.detail}</p>
-                                  </div>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <span className="text-xs bg-zinc-800 border border-white/5 px-2.5 py-1 rounded text-zinc-300 font-bold">{ev.minute}' MIN</span>
-                                  <p className="text-[9px] uppercase tracking-widest text-zinc-500 mt-1">{ev.team === "home" ? "Home Squad" : "Away Squad"}</p>
-                                </div>
-                              </div>
-                            ))
-                          ) : (
-                            <div className="text-xs text-zinc-500 py-6 text-center font-mono">No card, substitution, or goal events recorded. Live simulation updates incoming.</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                  </div>
-
+            {/* MATCH ANALYTICS & LIVE FIXTURE SELECTOR (Single Player Synced) */}
+            <section className="bg-[#111827] border border-[#1F2937] rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BarChart3 className="w-4 h-4 text-[#F5B800] shrink-0" />
+                  <h2 className="text-base sm:text-lg font-extrabold font-display tracking-tight text-white truncate">
+                    Live Match Switcher &amp; Analytics
+                  </h2>
+                  <span className="px-2 py-0.5 rounded bg-[#0B0F17] border border-[#1F2937] text-[10px] font-mono font-bold text-[#1A73E8] uppercase shrink-0">
+                    {activeDataSource}
+                  </span>
                 </div>
-              )}
-
-              {/* INTERACTIVE FAN OPINION POLL */}
-              {activeMatch && (
-                <div className="bg-gradient-to-br from-brand-dark to-[#091024] p-5 rounded-2xl border border-white/5 space-y-4">
-                  <div className="flex justify-between items-center">
-                    <h4 className="font-bold text-lg font-display text-white">AdSLiveTv Fan Opinion Poll</h4>
-                    <span className="text-[10px] font-mono bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded">COMMUNITY VOICE</span>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    Cast your prediction vote for the final score prediction. Registered communities decide who holds the global soccer leverage.
-                  </p>
-
-                  <div className="grid grid-cols-3 gap-3">
-                    <button 
-                      id="btn-vote-home"
-                      onClick={() => handleVotePoll("home")}
-                      className={`p-3.5 rounded-xl border text-center font-bold text-xs sm:text-sm tracking-wider uppercase transition-all ${
-                        pollVotes[activeMatch.id]?.userVoted === "home" ? "bg-primary-blue border-primary-blue text-white" : "bg-black/40 border-white/5 hover:border-white/10"
-                      }`}
-                    >
-                      {activeMatch.homeTeam} Wins
-                    </button>
-                    <button 
-                      id="btn-vote-draw"
-                      onClick={() => handleVotePoll("draw")}
-                      className={`p-3.5 rounded-xl border text-center font-bold text-xs sm:text-sm tracking-wider uppercase transition-all ${
-                        pollVotes[activeMatch.id]?.userVoted === "draw" ? "bg-primary-blue border-primary-blue text-white" : "bg-black/40 border-white/5 hover:border-white/10"
-                      }`}
-                    >
-                      Draw Match
-                    </button>
-                    <button 
-                      id="btn-vote-away"
-                      onClick={() => handleVotePoll("away")}
-                      className={`p-3.5 rounded-xl border text-center font-bold text-xs sm:text-sm tracking-wider uppercase transition-all ${
-                        pollVotes[activeMatch.id]?.userVoted === "away" ? "bg-primary-blue border-primary-blue text-white" : "bg-black/40 border-white/5 hover:border-white/10"
-                      }`}
-                    >
-                      {activeMatch.awayTeam} Wins
-                    </button>
-                  </div>
-
-                  {pollVotes[activeMatch.id] && (
-                    <div className="space-y-2 pt-2 text-xs font-mono">
-                      <div className="flex justify-between text-zinc-400">
-                        <span>Konsensus Results:</span>
-                        <span>{(pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes).toLocaleString()} total votes cast</span>
-                      </div>
-                      <div className="h-4 rounded-lg bg-zinc-950 flex overflow-hidden border border-white/5 text-[9px] font-bold text-center">
-                        <div className="bg-blue-600 flex items-center justify-center transition-all py-1" style={{ width: `${(pollVotes[activeMatch.id].homeVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100}%` }}>
-                          H: {Math.round((pollVotes[activeMatch.id].homeVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100)}%
-                        </div>
-                        <div className="bg-zinc-700 flex items-center justify-center transition-all py-1 border-x border-white/10" style={{ width: `${(pollVotes[activeMatch.id].drawVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100}%` }}>
-                          D: {Math.round((pollVotes[activeMatch.id].drawVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100)}%
-                        </div>
-                        <div className="bg-emerald-600 flex items-center justify-center transition-all py-1" style={{ width: `${(pollVotes[activeMatch.id].awayVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100}%` }}>
-                          A: {Math.round((pollVotes[activeMatch.id].awayVotes / (pollVotes[activeMatch.id].homeVotes + pollVotes[activeMatch.id].drawVotes + pollVotes[activeMatch.id].awayVotes || 1)) * 100)}%
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-            </div>
-
-            {/* RIGHT SIDEBAR: CHAT + OTHER LIVE FIXTURES LIST */}
-            <div className="lg:col-span-4 flex flex-col gap-5">
-              
-              {/* GEMINI CHAT ANALYST PUNDIT */}
-              <div className="bg-[#0b1329] border border-white/5 rounded-2xl flex flex-col overflow-hidden max-h-[500px] shadow-lg">
-                <div className="bg-brand-dark p-4 flex items-center justify-between border-b border-white/5">
-                  <div className="flex items-center gap-2">
-                    <div className="bg-indigo-500/10 p-1.5 rounded-lg border border-indigo-500/20">
-                      <Sparkles className="w-4.5 h-4.5 text-indigo-400 animate-pulse" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm tracking-wide">Gemini Pundit Core AI</h4>
-                      <p className="text-[10px] text-zinc-400">Match Predictions & Form Coach</p>
-                    </div>
-                  </div>
-                  <button 
-                    id="btn-gemini-tactics"
-                    onClick={handleGetPrediction}
-                    disabled={generatingPrediction || !activeMatch}
-                    className="text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded transition-all flex items-center gap-1 shrink-0 disabled:opacity-55"
-                  >
-                    {generatingPrediction ? "Calculating..." : "🔍 Predict Match"}
-                  </button>
-                </div>
-
-                {/* Chat window body */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-72 text-xs">
-                  {chatMessages.map(msg => (
-                    <div key={msg.id} className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}>
-                      <div className={`p-2 rounded-xl max-w-[85%] leading-relaxed ${
-                        msg.sender === "user" ? "bg-primary-blue text-white" : "bg-zinc-900 border border-white/5 text-zinc-200"
-                      }`} style={{ whiteSpace: "pre-line" }}>
-                        {msg.text}
-                      </div>
-                      <span className="text-[9px] text-zinc-500 mt-1.5 font-mono px-1">{msg.timestamp}</span>
-                    </div>
-                  ))}
-                  {loadingChat && (
-                    <div className="flex items-center gap-2 text-zinc-400 font-mono text-[10px] p-2 bg-black/20 rounded-lg">
-                      <div className="animate-spin rounded-full h-3.5 w-3.5 border-t-2 border-indigo-400"></div>
-                      <span>Connecting Gemini soccer models...</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Chat direct submit */}
-                <form onSubmit={handleSendChat} className="p-3 bg-brand-dark/60 border-t border-white/5 flex gap-2">
-                  <input 
-                    type="text"
-                    value={inputMessage}
-                    onChange={e => setInputMessage(e.target.value)}
-                    placeholder="Ask Gemini: 'Predict madrid match'..."
-                    className="flex-1 bg-black/40 border border-white/5 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition-all"
-                  />
-                  <button type="submit" className="bg-indigo-600 hover:bg-indigo-500 text-white p-2 rounded-xl transition-all">
-                    <Send className="w-4.5 h-4.5" />
-                  </button>
-                </form>
-              </div>
-
-              {/* LIVE CHAT FOR STREAM SPECTATORS */}
-              {activeMatch && activeMatch.status === MatchStatus.LIVE && (
-                <div className="bg-brand-dark border border-white/5 rounded-2xl flex flex-col overflow-hidden max-h-[350px]">
-                  <div className="bg-zinc-950 p-3 flex justify-between items-center border-b border-white/5">
-                    <span className="text-xs font-bold tracking-wider uppercase text-zinc-400">💬 Broadcast Chat Feed</span>
-                    <span className="text-[9px] font-mono text-emerald-400">ONLINE SPECTATORS</span>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 max-h-48 text-xs font-sans">
-                    {mockChats.map(item => (
-                      <div key={item.id} className="p-2 rounded-lg bg-white/5 border border-white/5">
-                        <div className="flex justify-between items-center mb-0.5">
-                          <span className="font-bold text-[10.5px] text-indigo-400">{item.user}</span>
-                          <span className={`text-[8px] px-1 rounded uppercase font-bold font-mono ${
-                            item.sub === "VIP" ? "bg-amber-500/15 text-amber-300" :
-                            item.sub === "Premium" ? "bg-emerald-500/15 text-emerald-300" :
-                            "bg-zinc-800 text-zinc-400"
-                          }`}>{item.sub}</span>
-                        </div>
-                        <p className="text-zinc-300">{item.text}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <form onSubmit={handleSendMockChat} className="p-2 border-t border-white/5 bg-black/30 flex gap-2">
-                    <input 
-                      type="text"
-                      value={newChatInput}
-                      onChange={e => setNewChatInput(e.target.value)}
-                      placeholder="Comment something live..."
-                      className="flex-1 bg-black/40 border border-white/5 rounded-lg px-2.5 py-1.5 text-xs text-zinc-300"
-                    />
-                    <button type="submit" className="bg-primary-blue text-white px-3 py-1 rounded-lg text-xs font-semibold">
-                      Send
-                    </button>
-                  </form>
-                </div>
-              )}
-
-              {/* OTHER FIXTURES MONITORING CORE GRID */}
-              <div className="bg-gradient-to-b from-brand-dark to-[#040817] p-4 rounded-xl border border-white/5 space-y-3">
-                <div className="flex justify-between items-center gap-2">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-sm tracking-wide text-white font-display">🗓️ Live Match Feed</h4>
-                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                      {activeDataSource}
-                    </span>
-                  </div>
-                  <button type="button" className="text-[10px] text-primary-blue underline cursor-pointer" onClick={() => handleManualRefetch()}>
-                    {apiLoading ? "Syncing..." : "Refresh"}
-                  </button>
-                </div>
-
-                {/* Quick API Source & Live-Only Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5 bg-black/30 p-1.5 rounded-lg border border-white/5 text-[10px] font-mono">
-                  <div className="flex flex-wrap gap-1">
-                    {([
-                      { id: "all", label: "All 3 APIs" },
-                      { id: "espn", label: "ESPN" },
-                      { id: "local", label: "SportMonks v3" },
-                      { id: "api-football", label: "RapidAPI" },
-                    ] as const).map((src) => (
-                      <button
-                        key={src.id}
-                        type="button"
-                        onClick={() => selectApiFeed(src.id)}
-                        className={`px-2 py-1 rounded transition-all cursor-pointer ${
-                          selectedApiFeed === src.id
-                            ? "bg-primary-blue text-white font-bold"
-                            : "text-zinc-400 hover:text-white hover:bg-white/5"
-                        }`}
-                      >
-                        {src.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={toggleLiveOnlyFeed}
-                    className={`px-2 py-1 rounded border transition-all cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
                       liveOnlyFeed
-                        ? "bg-red-500/20 text-red-300 border-red-500/40 font-bold"
-                        : "bg-white/5 text-zinc-400 border-white/10 hover:text-white"
+                        ? "bg-[#1A73E8] border-[#1A73E8] text-white"
+                        : "bg-[#0B0F17] border-[#1F2937] text-slate-300 hover:text-white"
                     }`}
                   >
-                    {liveOnlyFeed ? "● Live Only" : "All Today"}
+                    {liveOnlyFeed ? "Live Only" : "All Today"}
                   </button>
-                </div>
-
-                <div className="space-y-3 max-h-[620px] overflow-y-auto pr-1">
-                  {matches.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-black/40 border border-white/5 text-center text-xs text-zinc-400 space-y-2">
-                      <p>
-                        {apiLoading
-                          ? "Fetching live events..."
-                          : "No matching live events returned right now."}
-                      </p>
-                      {liveOnlyFeed && (
-                        <button
-                          type="button"
-                          onClick={toggleLiveOnlyFeed}
-                          className="text-primary-blue underline text-[11px] font-bold cursor-pointer"
-                        >
-                          Switch to All Today&apos;s Fixtures
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    matches.map((item) => (
-                      <div 
-                        key={item.id}
-                        onClick={() => handleSelectMatch(item)}
-                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                          activeMatch?.id === item.id ? "bg-primary-blue/10 border-primary-blue" : "bg-black/40 border-white/5 hover:border-white/10"
-                        }`}
-                      >
-                        <div className="flex justify-between items-center text-[10px] font-mono mb-2 text-zinc-400 uppercase gap-2">
-                          <span className="truncate">{item.league}</span>
-                          {item.status === MatchStatus.LIVE ? (
-                            <span className="text-red-400 bg-red-400/10 px-1.5 rounded flex items-center gap-1 font-bold animate-pulse shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span> LIVE {item.minute}'
-                            </span>
-                          ) : (
-                            <span className="shrink-0">{item.date} · {item.time}</span>
-                          )}
-                        </div>
-
-                        <div className="flex justify-between font-bold text-xs">
-                          <span>{item.homeTeam}</span>
-                          <span className="font-mono text-zinc-300">{item.homeScore}</span>
-                        </div>
-                        <div className="flex justify-between font-bold text-xs mt-1">
-                          <span>{item.awayTeam}</span>
-                          <span className="font-mono text-zinc-300">{item.awayScore}</span>
-                        </div>
-
-                        <div className="pt-2 mt-2 border-t border-white/5 flex justify-between items-center">
-                          <span className="text-[10px] text-zinc-500 truncate max-w-[150px]">{item.dataSource || "API"} · {item.venue.split(",")[0]}</span>
-                          <div className="flex items-center gap-1.5">
-                            <button 
-                              onClick={(e) => handleToggleSubscribe(e, item.id)}
-                              title={subscribedMatchIds.includes(item.id) ? "Unsubscribe Alerts" : "Alert Me For Goals!"}
-                              className={`p-1 rounded transition-all cursor-pointer ${
-                                subscribedMatchIds.includes(item.id) ? "bg-indigo-500/20 text-indigo-400" : "bg-white/5 text-zinc-500 hover:text-white hover:bg-white/10"
-                              }`}
-                            >
-                              {subscribedMatchIds.includes(item.id) ? (
-                                <svg className="w-3 h-3 fill-current animate-bounce" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
-                              ) : (
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                              )}
-                            </button>
-                            <span className="text-[10px] text-primary-blue bg-white/5 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">{item.streamProvider}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleManualRefetch()}
+                    className="h-8 px-2.5 rounded-lg bg-[#0B0F17] hover:bg-[#161F31] border border-[#1F2937] text-[11px] font-semibold text-[#F5B800] cursor-pointer transition-colors"
+                  >
+                    {apiLoading ? "Syncing..." : "Refresh"}
+                  </button>
                 </div>
               </div>
 
-            </div>
+              {matches.length > 0 && (
+                <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                  {matches
+                    .filter((item) => {
+                      if (!headerSearchQuery.trim()) return true;
+                      const q = headerSearchQuery.toLowerCase();
+                      return (
+                        item.homeTeam.toLowerCase().includes(q) ||
+                        item.awayTeam.toLowerCase().includes(q) ||
+                        item.league.toLowerCase().includes(q)
+                      );
+                    })
+                    .slice(0, 12)
+                    .map((item) => {
+                      const selected = activeMatch?.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            handleSelectMatch(item);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className={`w-[225px] shrink-0 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                            selected
+                              ? "bg-[#161F31] border-[#F5B800]"
+                              : "bg-[#0B0F17] border-[#1F2937] hover:border-slate-600"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-mono mb-2">
+                            <span className="text-slate-400 truncate">{item.league}</span>
+                            <span
+                              className={`font-bold shrink-0 ${
+                                item.status === MatchStatus.LIVE
+                                  ? "text-[#F5B800]"
+                                  : "text-slate-500"
+                              }`}
+                            >
+                              {item.status === MatchStatus.LIVE ? `${item.minute}'` : item.time}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs font-bold text-white">
+                            <span className="truncate">{item.homeTeam}</span>
+                            <span className="font-mono tabular-nums">{item.homeScore}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs font-bold text-white mt-1">
+                            <span className="truncate">{item.awayTeam}</span>
+                            <span className="font-mono tabular-nums">{item.awayScore}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
 
-          </div>
+              {activeMatch && (
+                <div className="pt-2 border-t border-[#1F2937] flex flex-col gap-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["commentary", "events", "stats", "lineup"] as const).map((tabKey) => (
+                      <button
+                        key={tabKey}
+                        type="button"
+                        onClick={() => setMatchDetailTab(tabKey)}
+                        className={`h-9 px-3 rounded-lg text-xs font-bold capitalize cursor-pointer transition-colors ${
+                          matchDetailTab === tabKey
+                            ? "bg-[#F5B800] text-[#0B0F17]"
+                            : "bg-[#0B0F17] border border-[#1F2937] text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {tabKey}
+                      </button>
+                    ))}
+                  </div>
+
+                  {matchDetailTab === "stats" && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center">
+                      {[
+                        { label: "Possession", value: `${activeMatch.stats.possession.home}% / ${activeMatch.stats.possession.away}%` },
+                        { label: "xG", value: `${activeMatch.stats.xG.home.toFixed(2)} / ${activeMatch.stats.xG.away.toFixed(2)}` },
+                        { label: "Shots", value: `${activeMatch.stats.shots.home} / ${activeMatch.stats.shots.away}` },
+                        { label: "On Target", value: `${activeMatch.stats.shotsOnTarget.home} / ${activeMatch.stats.shotsOnTarget.away}` },
+                        { label: "Corners", value: `${activeMatch.stats.corners.home} / ${activeMatch.stats.corners.away}` },
+                        { label: "Fouls", value: `${activeMatch.stats.fouls.home} / ${activeMatch.stats.fouls.away}` },
+                      ].map((s) => (
+                        <div key={s.label} className="bg-[#0B0F17] border border-[#1F2937] rounded-xl p-2.5">
+                          <div className="text-sm font-mono font-bold text-white tabular-nums">{s.value}</div>
+                          <div className="text-[10px] font-mono text-slate-400 uppercase mt-0.5">{s.label}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {matchDetailTab === "commentary" && (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {activeMatch.commentary && activeMatch.commentary.length > 0 ? (
+                        activeMatch.commentary.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-xl bg-[#0B0F17] border border-[#1F2937] flex items-start gap-3 text-xs"
+                          >
+                            <span className="font-mono font-bold text-[#F5B800] w-10 shrink-0 tabular-nums">
+                              {item.minute}'
+                            </span>
+                            <p className="text-slate-200">{item.text}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-slate-400 py-3 text-center">
+                          Waiting for live tactical commentary updates.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {matchDetailTab === "events" && (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {activeMatch.events && activeMatch.events.length > 0 ? (
+                        activeMatch.events.map((ev, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-xl bg-[#0B0F17] border border-[#1F2937] flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-white">{ev.player}</span>
+                              <span className="text-slate-400 ml-2">{ev.detail}</span>
+                            </div>
+                            <span className="font-mono font-bold text-[#F5B800] tabular-nums shrink-0">
+                              {ev.minute}'
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-xs text-slate-400 py-3 text-center">
+                          No match events recorded yet.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {matchDetailTab === "lineup" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      {[
+                        { title: activeMatch.homeTeam, xi: activeMatch.lineups?.home?.startingXI || [], formation: activeMatch.lineups?.home?.formation || "4-3-3" },
+                        { title: activeMatch.awayTeam, xi: activeMatch.lineups?.away?.startingXI || [], formation: activeMatch.lineups?.away?.formation || "4-3-3" },
+                      ].map((team) => (
+                        <div key={team.title} className="bg-[#0B0F17] border border-[#1F2937] rounded-xl p-3 space-y-2">
+                          <div className="flex items-center justify-between font-bold text-white">
+                            <span className="truncate">{team.title}</span>
+                            <span className="font-mono text-[10px] text-[#1A73E8]">{team.formation}</span>
+                          </div>
+                          {team.xi.length > 0 ? (
+                            <div className="space-y-1 font-mono text-[11px] text-slate-300 max-h-40 overflow-y-auto">
+                              {team.xi.map((p, i) => (
+                                <div key={i} className="flex justify-between gap-2">
+                                  <span className="truncate">#{p.number} {p.name}</span>
+                                  <span className="text-slate-500">{p.position}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-slate-500 text-[11px]">Squad sheets publish 15 minutes before kickoff.</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
 
           {/* STRONG ESPN LIVE EVENTS & SCOREBOARD DISPLAY */}
           <EspnLiveEventsBoard
@@ -3002,45 +2349,52 @@ export default function App({ authToken: sharedAuthToken, onAuthTokenChange }: A
       </main>
 
       {/* FOOTER METRICS INFO */}
-      <footer className="bg-brand-dark border-t border-white/5 mt-auto py-8 px-4 text-center text-xs text-zinc-400">
+      <footer className="bg-[#111827] border-t border-[#1F2937] mt-auto py-7 px-4 text-xs text-slate-400">
         <div className="max-w-[1600px] mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="text-left space-y-1">
-            <span className="text-base font-bold text-white font-display">AdSLiveTv Sports Broadcast Corp</span>
-            <p className="text-[11px] text-zinc-500">Complying with copyright, feed distribution, and standard streaming credentials rules.</p>
+          <div className="text-center md:text-left space-y-1">
+            <span className="text-base font-extrabold text-white font-display tracking-tight">
+              AdS<span className="text-[#F5B800]">Live</span>Tv
+            </span>
+            <p className="text-[11px] text-slate-500">
+              Live sports, cinema, music &amp; entertainment ecosystem on adslivetv.xyz. Provably Fair · Online.
+            </p>
           </div>
-          <div className="flex flex-wrap justify-center gap-4 text-[11px] font-mono text-zinc-500">
-            <span className="hover:text-white cursor-pointer" onClick={() => setActiveTab("stream")}>Interactive Streaming Feed</span>
-            <span>•</span>
-            <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("wc")}>🎬 AdSMovieHub</span>
-            <span>•</span>
-            <span className="hover:text-yellow-400 cursor-pointer" onClick={() => setActiveTab("schedules")}>🎧 AdSHearMusic</span>
-            <span>•</span>
-            <span className="hover:text-emerald-300 text-emerald-400/90 cursor-pointer" onClick={() => setActiveTab("rewards")}>⚡ Rewards Express</span>
-            <span>•</span>
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-400">
+            <button type="button" className="hover:text-[#F5B800] cursor-pointer" onClick={() => setActiveTab("stream")}>Live Hub</button>
+            <button type="button" className="hover:text-[#F5B800] cursor-pointer" onClick={() => setActiveTab("wc")}>AdSMovieHub</button>
+            <button type="button" className="hover:text-[#F5B800] cursor-pointer" onClick={() => setActiveTab("schedules")}>AdSHearMusic</button>
+            <button type="button" className="hover:text-[#F5B800] cursor-pointer" onClick={() => setActiveTab("rewards")}>Rewards</button>
             <a
               href="/marketplace"
               onClick={(e) => {
                 e.preventDefault();
                 navigateToPath("/marketplace");
               }}
-              className="hover:text-emerald-300 text-emerald-400/90 inline-flex items-center gap-1"
+              className="hover:text-[#F5B800]"
             >
-              🛍️ Deals &amp; Sellers
+              AdsCT Shop
             </a>
-            <span>•</span>
             <a
               href="/casino"
               onClick={(e) => {
                 e.preventDefault();
                 navigateToPath("/casino");
               }}
-              className="hover:text-yellow-400 text-yellow-400/90 inline-flex items-center gap-1"
+              className="hover:text-[#F5B800]"
             >
-              🎰 Casino Hub
+              Casino Arena
             </a>
           </div>
         </div>
       </footer>
+
+      {/* STICKY 5-ITEM MOBILE BOTTOM NAVIGATION */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        onOpenCasino={() => navigateToPath("/casino")}
+        onOpenWallet={() => openWalletModal("DEPOSIT")}
+      />
 
       {/* ---------------- REAL USER LOGIN / REGISTRATION MODAL ---------------- */}
       {authModalOpen && (

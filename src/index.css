@@ -6,10 +6,18 @@
   --font-display: "Barlow Condensed", "Plus Jakarta Sans", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
+  --color-obsidian: #0B0F17;
+  --color-slate-card: #111827;
+  --color-slate-elevated: #161F31;
+  --color-slate-border: #1F2937;
+  --color-broadcast-gold: #F5B800;
+  --color-broadcast-gold-hover: #FFCA28;
+  --color-cobalt-blue: #1A73E8;
+  --color-electric-blue: #2563EB;
   --color-primary-blue: #2563EB;
   --color-secondary-green: #10B981;
-  --color-brand-dark: #0F172A;
-  --color-brand-bg: #020617;
+  --color-brand-dark: #111827;
+  --color-brand-bg: #0B0F17;
 }
 
 /* Custom scrollbar styles */
@@ -18,24 +26,62 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #020617;
+  background: #0B0F17;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #1F2937;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2563eb;
+  background: #F5B800;
 }
 
+html,
 body {
-  background-color: #020617;
-  color: #ffffff;
+  background-color: #0B0F17;
+  color: #F9FAFB;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes ticker-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker-marquee 38s linear infinite;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
+}
